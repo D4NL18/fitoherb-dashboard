@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 from src.core.auth import HTTPBasicAuthASGIMiddleware
 from src.modules.analytics.api.error_handlers import register_analytics_error_handlers
 from src.modules.analytics.api.router import analytics_router
+from src.modules.finance.api.error_handlers import register_finance_error_handlers
+from src.modules.finance.api.router import finance_router
 from src.modules.inventory.api.router import inventory_router
 from src.modules.pricing.api.router import pricing_router
 from src.modules.sales_trend.api.router import sales_trend_router
@@ -91,6 +93,9 @@ app.include_router(analytics_router, prefix="/api/v1")
 register_analytics_error_handlers(app)
 # Tendência de Vendas (ADR-003)
 app.include_router(sales_trend_router, prefix="/api/v1")
+# Financeiro Gerencial (ADR-009)
+app.include_router(finance_router, prefix="/api/v1")
+register_finance_error_handlers(app)
 # Diagnóstico de motivos da Tendência com IA (F7, ADR-009)
 app.include_router(insights_router, prefix="/api/v1")
 # Rota de maquina do Cloud Scheduler (OIDC, isenta do Basic so neste metodo e caminho): ADR-009 DA-06.

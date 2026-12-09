@@ -1,0 +1,1166 @@
+<section class="finance-page" aria-label="Financeiro Gerencial">
+  <!-- Cabeçalho Editorial -->
+  <header class="page-header">
+    <div class="header-copy">
+      <div class="eyebrow-row">
+        <span class="eyebrow">Controladoria &amp; Tesouraria</span>
+      </div>
+      <h1>Financeiro Gerencial</h1>
+      <p class="subtitle">
+        Visão consolidada de caixa, resultado e posição patrimonial com controles de reconciliação.
+      </p>
+    </div>
+
+    <div class="header-actions">
+      <label class="field-control">
+        <span class="label-with-help">
+          Regime Tributário (DRE)
+          <app-finance-help topicLabel="Regime Tributário" [content]="help['regimeTributario']" size="xs"></app-finance-help>
+        </span>
+        <select
+          [ngModel]="regime()"
+          (ngModelChange)="onRegimeChange($event)"
+          aria-label="Selecionar regime tributário"
+        >
+          <option value="presumido">Lucro Presumido</option>
+          <option value="real">Lucro Real</option>
+          <option value="simples">Simples Nacional</option>
+        </select>
+      </label>
+
+      <button type="button" class="btn-secondary" (click)="loadAll()" [disabled]="loading()">
+        Atualizar dados
+      </button>
+    </div>
+  </header>
+
+  @if (errorMessage(); as err) {
+    <div class="alert-bar alert-crit" role="alert">
+      <span>{{ err }}</span>
+      <button type="button" class="btn-secondary" (click)="loadAll()">Tentar novamente</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="skeleton-grid" aria-busy="true" aria-label="Carregando painel financeiro">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div class="kpi-card">
+          <div class="skel skel-sm"></div>
+          <div class="skel skel-lg"></div>
+          <div class="skel skel-md"></div>
+        </div>
+      }
+    </div>
+    <div class="card skeleton-body" aria-busy="true">
+      <div class="skel skel-full"></div>
+      <div class="skel skel-full"></div>
+      <div class="skel skel-full"></div>
+    </div>
+  } @else {
+    <!-- Alerta discreto de chaves sem classificação (leva direto para aba de IA) -->
+    @if (reconciliation()?.alertaNaoClassificado && activeTab() !== 'reconciliation') {
+      <div class="alert-bar alert-warn" role="status">
+        <div>
+          <strong>{{ formatPct(reconciliation()?.percentualNaoClassificado) }} das movimentações estão sem classificação no ERP</strong>
+          ({{ pendingCount() }} chaves pendentes). Isso pode distorcer linhas da DRE e do Fluxo de Caixa.
+        </div>
+        <button type="button" class="btn-primary-sm" (click)="selectTab('reconciliation')">
+          Classificar com IA ({{ pendingCount() }})
+        </button>
+      </div>
+    }
+
+    <!-- Leitura Executiva Rápida (3 semáforos em português claro) -->
+    <section class="executive-strip" aria-label="Leitura executiva">
+      <article class="exec-item" [attr.data-status]="executiveSummary().caixa.status">
+        <span class="exec-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Liquidez (13 semanas)</strong>
+          <p>{{ executiveSummary().caixa.text }}</p>
+        </div>
+      </article>
+      <article class="exec-item" [attr.data-status]="executiveSummary().dre.status">
+        <span class="exec-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Resultado Operacional</strong>
+          <p>{{ executiveSummary().dre.text }}</p>
+        </div>
+      </article>
+      <article class="exec-item" [attr.data-status]="executiveSummary().wc.status">
+        <span class="exec-dot" aria-hidden="true"></span>
+        <div>
+          <strong>Capital de Giro</strong>
+          <p>{{ executiveSummary().wc.text }}</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Faixa de 5 KPIs com Ajuda Contextual -->
+    <section class="kpi-grid" aria-label="Indicadores principais">
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Caixa Atual</span>
+          <app-finance-help topicLabel="Caixa Atual" [content]="help['caixaAtual']" size="xs"></app-finance-help>
+        </div>
+        <strong class="kpi-value mono">{{ formatCompactBrl(cashFlow()?.saldoAtualContas) }}</strong>
+        <span class="kpi-sub mono">{{ formatBrl(cashFlow()?.saldoAtualContas) }}</span>
+      </article>
+
+      <article class="kpi-card" [class.kpi-crit]="(projection()?.saldoMinimoProjetado ?? 0) < 0">
+        <div class="kpi-head">
+          <span class="kpi-label">Piso Projetado (13 sem.)</span>
+          <app-finance-help topicLabel="Saldo Mínimo Projetado" [content]="help['saldoMinimo']" size="xs"></app-finance-help>
+        </div>
+        <strong class="kpi-value mono">{{ formatCompactBrl(projection()?.saldoMinimoProjetado) }}</strong>
+        <span class="kpi-sub">Semana {{ projection()?.semanaSaldoMinimo || '—' }} ({{ scenario() }})</span>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Margem Bruta (DRE)</span>
+          <app-finance-help topicLabel="Margem Bruta" [content]="help['margemBruta']" size="xs"></app-finance-help>
+        </div>
+        <strong class="kpi-value mono">{{ formatPct(referenceDreMonth()?.margemBrutaPct) }}</strong>
+        <span class="kpi-sub">
+          Comercial: {{ formatPct(referenceDreMonth()?.margemComercialPct) }} · {{ referenceDreMonth() ? formatMonthLabel(referenceDreMonth()!.mes) : '—' }}
+        </span>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">EBITDA Gerencial</span>
+          <app-finance-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-finance-help>
+        </div>
+        <strong class="kpi-value mono">{{ formatCompactBrl(referenceDreMonth()?.ebitda) }}</strong>
+        <span class="kpi-sub">Margem {{ formatPct(referenceDreMonth()?.margemEbitdaPct) }}</span>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Ciclo Financeiro</span>
+          <app-finance-help topicLabel="Ciclo Financeiro" [content]="help['cicloFinanceiro']" size="xs"></app-finance-help>
+        </div>
+        <strong class="kpi-value mono">{{ workingCapital()?.cicloFinanceiroDias ?? 0 }} dias</strong>
+        <span class="kpi-sub">NCG: {{ formatCompactBrl(workingCapital()?.ncg) }}</span>
+      </article>
+    </section>
+
+    <!-- Navegação Limpa em 4 Abas -->
+    <nav class="tab-bar" role="tablist" aria-label="Seções do Financeiro">
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'cash-flow'"
+        [class.active]="activeTab() === 'cash-flow'"
+        (click)="selectTab('cash-flow')"
+      >
+        1. Fluxo de Caixa
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'dre'"
+        [class.active]="activeTab() === 'dre'"
+        (click)="selectTab('dre')"
+      >
+        2. DRE Gerencial
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'balance-sheet'"
+        [class.active]="activeTab() === 'balance-sheet'"
+        (click)="selectTab('balance-sheet')"
+      >
+        3. Balanço &amp; Giro
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'reconciliation'"
+        [class.active]="activeTab() === 'reconciliation'"
+        (click)="selectTab('reconciliation')"
+      >
+        4. Classificação IA &amp; Reconciliação
+        @if (pendingCount() > 0) {
+          <span class="tab-count">{{ pendingCount() }}</span>
+        }
+      </button>
+    </nav>
+
+    <!-- =================================================================== -->
+    <!-- ABA 1: FLUXO DE CAIXA                                               -->
+    <!-- =================================================================== -->
+    @if (activeTab() === 'cash-flow') {
+      <!-- Posição por Conta Bancária -->
+      @if (cashFlow()?.contas?.length) {
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="title-with-help">
+                <h2>Onde está o Caixa (Saldos por Conta)</h2>
+                <app-finance-help topicLabel="Contas Bancárias" [content]="help['contasBancarias']" size="xs"></app-finance-help>
+              </div>
+              <p class="card-desc">Saldo acumulado de todas as contas bancárias e aplicações no ERP.</p>
+            </div>
+            @if (cashFlow()?.controleReconciliacao; as ctrl) {
+              <span class="pill" [class.pill-ok]="ctrl.fechou" [class.pill-warn]="!ctrl.fechou">
+                {{ ctrl.fechou ? '✓ Saldo reconciliado' : 'Divergência: ' + formatBrl(ctrl.diferenca) }}
+              </span>
+            }
+          </div>
+
+          <div class="accounts-grid">
+            @for (acc of cashFlow()!.contas; track acc.id) {
+              <div class="account-chip">
+                <div class="acc-top">
+                  <span class="acc-name">{{ acc.descricao }}</span>
+                  <span class="acc-date">{{ acc.ultimaMovimentacao || 'Sem mov.' }}</span>
+                </div>
+                <strong class="mono" [class.neg]="acc.saldo < 0">{{ formatBrl(acc.saldo) }}</strong>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      <!-- Projeção de 13 Semanas com Barras Visuais -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>Projeção de Caixa — Próximas 13 Semanas</h2>
+              <app-finance-help topicLabel="Projeção 13 Semanas" [content]="help['projecao13Semanas']" size="xs"></app-finance-help>
+            </div>
+            <p class="card-desc">
+              @if (scenario() === 'conservador') {
+                Cenário conservador: recebíveis atrasados em {{ projection()?.parametrosConservador?.atrasoMedioDias }} dias e haircut de {{ formatPct(projection()?.parametrosConservador?.haircutInadimplenciaPct) }}. Clique em qualquer semana para ver a origem de entradas e saídas.
+              } @else {
+                Cenário nominal: recebimentos e pagamentos nas datas de vencimento. Clique em qualquer semana para ver as linhas de entradas, saídas e o dia a dia.
+              }
+            </p>
+          </div>
+          <div class="segmented" role="group" aria-label="Cenário de projeção">
+            <button type="button" [class.active]="scenario() === 'nominal'" (click)="onScenarioChange('nominal')">
+              Nominal
+            </button>
+            <button type="button" [class.active]="scenario() === 'conservador'" (click)="onScenarioChange('conservador')">
+              Conservador
+            </button>
+          </div>
+        </div>
+
+        @if (projection()?.semanas?.length) {
+          <div class="table-wrap">
+            <table class="editorial-table">
+              <thead>
+                <tr>
+                  <th>Semana</th>
+                  <th>Período</th>
+                  <th class="num">Entradas</th>
+                  <th class="num">Saídas</th>
+                  <th class="num">Fluxo Líquido</th>
+                  <th class="num">Saldo Acumulado</th>
+                  <th class="bar-col">Visual (Saldo)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of projection()!.semanas; track w.semana) {
+                  <tr
+                    class="clickable-row"
+                    tabindex="0"
+                    [class.row-crit]="w.alertaNegativo"
+                    (click)="toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                    (keydown.enter)="toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                    (keydown.space)="$event.preventDefault(); toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                  >
+                    <td class="mono strong">
+                      <span class="chevron">{{ expandedProjectionWeek() === w.semana ? '▾' : '▸' }}</span>
+                      {{ w.semana }}
+                    </td>
+                    <td class="muted-cell">{{ w.inicio }} → {{ w.fim }}</td>
+                    <td class="num mono pos">{{ formatBrl(w.entradasPrevistas) }}</td>
+                    <td class="num mono neg">{{ formatBrl(w.saidasPrevistas) }}</td>
+                    <td class="num mono" [class.pos]="w.saldoLiquidoSemana >= 0" [class.neg]="w.saldoLiquidoSemana < 0">
+                      {{ formatBrl(w.saldoLiquidoSemana) }}
+                    </td>
+                    <td class="num mono strong" [class.neg]="w.alertaNegativo">
+                      {{ formatBrl(w.saldoAcumulado) }}
+                    </td>
+                    <td class="bar-col">
+                      <div class="bar-track">
+                        <div
+                          class="bar-fill"
+                          [class.bar-pos]="!w.alertaNegativo"
+                          [class.bar-neg]="w.alertaNegativo"
+                          [style.width.%]="barWidthPct(w.saldoAcumulado, maxProjectionBar())"
+                        ></div>
+                      </div>
+                    </td>
+                  </tr>
+
+                  @if (expandedProjectionWeek() === w.semana) {
+                    <tr class="detail-row">
+                      <td colspan="7">
+                        <div class="proj-drilldown">
+                          <!-- Fluxo Dia a Dia -->
+                          @if (w.dias?.length) {
+                            <div class="proj-daily">
+                              <strong>Fluxo Dia a Dia ({{ w.semana }}):</strong>
+                              <div class="daily-chips">
+                                @for (d of w.dias!; track d.data) {
+                                  <div class="daily-chip">
+                                    <span class="mono strong">{{ d.data }}</span>
+                                    <span class="mono pos">+ {{ formatCompactBrl(d.entradas) }}</span>
+                                    <span class="mono neg">{{ formatCompactBrl(d.saidas) }}</span>
+                                    <span class="mono strong" [class.pos]="d.saldoDia >= 0" [class.neg]="d.saldoDia < 0">
+                                      Líq: {{ formatCompactBrl(d.saldoDia) }}
+                                    </span>
+                                  </div>
+                                }
+                              </div>
+                            </div>
+                          }
+
+                          <!-- Barra de filtro: Tipo (Todos / Entradas / Saídas) + Busca -->
+                          <div class="drill-search-row">
+                            <div class="segmented" role="group" aria-label="Filtrar tipo de movimentação">
+                              <button type="button" [class.active]="weekTypeFilter() === 'ALL'" (click)="weekTypeFilter.set('ALL')">
+                                Todos
+                              </button>
+                              <button type="button" [class.active]="weekTypeFilter() === 'ENTRADA'" (click)="weekTypeFilter.set('ENTRADA')">
+                                Só Entradas (+)
+                              </button>
+                              <button type="button" [class.active]="weekTypeFilter() === 'SAIDA'" (click)="weekTypeFilter.set('SAIDA')">
+                                Só Saídas (−)
+                              </button>
+                            </div>
+                            <input
+                              type="search"
+                              class="drill-search"
+                              [ngModel]="weekSearchTerm()"
+                              (ngModelChange)="weekSearchTerm.set($event)"
+                              placeholder="Filtrar por cliente, fornecedor, histórico, complemento ou documento..."
+                              aria-label="Filtrar movimentações da semana"
+                            />
+                          </div>
+
+                          <!-- Extrato Linha a Linha Unificado (Ordem Cronológica) -->
+                          @if (weekTitlesCache()[w.semana]; as wt) {
+                            @if (getUnifiedWeekStatement(wt); as rows) {
+                              <div class="statement-meta">
+                                <strong>Extrato Previsto Linha a Linha ({{ w.semana }}):</strong>
+                                <span class="muted-cell">{{ rows.length }} lançamento(s) exibido(s)</span>
+                              </div>
+                              @if (rows.length > 0) {
+                                <div class="scroll-table">
+                                  <table class="mini-table statement-table">
+                                    <thead>
+                                      <tr>
+                                        <th>Vencimento</th>
+                                        <th>Tipo</th>
+                                        <th>Cliente / Fornecedor</th>
+                                        <th>O Quê (Histórico / Detalhe)</th>
+                                        <th>Doc</th>
+                                        <th class="num">Valor (R$)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      @for (t of rows; track t.tipo + t.documento + t.vencimento + $index) {
+                                        <tr>
+                                          <td class="mono">{{ t.vencimento }}</td>
+                                          <td>
+                                            <span class="pill" [class.pill-ok]="t.tipo === 'ENTRADA'" [class.pill-crit]="t.tipo === 'SAIDA'">
+                                              {{ t.tipo === 'ENTRADA' ? 'Entrada' : 'Saída' }}
+                                            </span>
+                                          </td>
+                                          <td class="strong">{{ t.contraparte }}</td>
+                                          <td>
+                                            {{ t.categoria }}
+                                            @if (t.complemento) {
+                                              <div class="muted-cell">{{ t.complemento }}</div>
+                                            }
+                                          </td>
+                                          <td class="mono">{{ t.documento }}</td>
+                                          <td class="num mono strong" [class.pos]="t.valor >= 0" [class.neg]="t.valor < 0">
+                                            {{ formatBrl(t.valor) }}
+                                          </td>
+                                        </tr>
+                                      }
+                                    </tbody>
+                                  </table>
+                                </div>
+                              } @else {
+                                <p class="muted-cell">Nenhum lançamento encontrado para o filtro selecionado.</p>
+                              }
+                            }
+                          } @else if (weekTitlesLoading()) {
+                            <p class="muted-cell">Carregando extrato linha a linha da semana...</p>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-box">Nenhum título em aberto para as próximas 13 semanas.</div>
+        }
+      </section>
+
+      <!-- DFC Direta Mensal com Drill-down Expansível -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>DFC Direta Realizada (Mensal)</h2>
+              <app-finance-help topicLabel="DFC Direta" [content]="help['dfcDireta']" size="xs"></app-finance-help>
+            </div>
+            <p class="card-desc">Clique em qualquer mês para abrir o extrato real das movimentações bancárias.</p>
+          </div>
+        </div>
+
+        @if (cashFlow()?.meses?.length) {
+          <div class="table-wrap">
+            <table class="editorial-table">
+              <thead>
+                <tr>
+                  <th>Mês</th>
+                  <th class="num">Saldo Inicial</th>
+                  <th class="num">FCO (Operacional)</th>
+                  <th class="num">FCI (Invest.)</th>
+                  <th class="num">FCF (Financ.)</th>
+                  <th class="num">Não Classif.</th>
+                  <th class="num">Saldo Final</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of cashFlow()!.meses; track m.mes) {
+                  <tr
+                    class="clickable-row"
+                    tabindex="0"
+                    (click)="toggleCashMonth(m.mes)"
+                    (keydown.enter)="toggleCashMonth(m.mes)"
+                    (keydown.space)="$event.preventDefault(); toggleCashMonth(m.mes)"
+                  >
+                    <td class="mono strong">
+                      <span class="chevron">{{ expandedCashMonth() === m.mes ? '▾' : '▸' }}</span>
+                      {{ formatMonthLabel(m.mes) }}
+                      @if (isPartialMonth(m.mes)) {
+                        <span class="tag-partial">Parcial</span>
+                      }
+                    </td>
+                    <td class="num mono">{{ formatBrl(m.saldoInicial) }}</td>
+                    <td class="num mono" [class.pos]="m.fco >= 0" [class.neg]="m.fco < 0">{{ formatBrl(m.fco) }}</td>
+                    <td class="num mono">{{ formatBrl(m.fci) }}</td>
+                    <td class="num mono">{{ formatBrl(m.fcf) }}</td>
+                    <td class="num mono" [class.warn-text]="m.alertaNaoClassificado">
+                      {{ formatBrl(m.naoClassificado) }}
+                      <small>({{ formatPct(m.percentualNaoClassificado) }})</small>
+                    </td>
+                    <td class="num mono strong">{{ formatBrl(m.saldoFinal) }}</td>
+                  </tr>
+
+                  @if (expandedCashMonth() === m.mes) {
+                    <tr class="detail-row">
+                      <td colspan="7">
+                        <div class="drilldown-box">
+                          <div class="drill-header-row">
+                            <strong>Extrato Real Bancário Linha a Linha — {{ formatMonthLabel(m.mes) }}</strong>
+                            <div class="drill-controls">
+                              <div class="segmented" role="group" aria-label="Filtrar movimentações do mês">
+                                <button type="button" [class.active]="monthTypeFilter() === 'ALL'" (click)="monthTypeFilter.set('ALL')">
+                                  Todos
+                                </button>
+                                <button type="button" [class.active]="monthTypeFilter() === 'ENTRADA'" (click)="monthTypeFilter.set('ENTRADA')">
+                                  Entradas
+                                </button>
+                                <button type="button" [class.active]="monthTypeFilter() === 'SAIDA'" (click)="monthTypeFilter.set('SAIDA')">
+                                  Saídas
+                                </button>
+                              </div>
+                              <input
+                                type="search"
+                                class="drill-search"
+                                [ngModel]="monthSearchTerm()"
+                                (ngModelChange)="monthSearchTerm.set($event)"
+                                placeholder="Filtrar por conta, histórico, complemento ou documento..."
+                                aria-label="Filtrar movimentações bancárias do mês"
+                              />
+                            </div>
+                          </div>
+
+                          @if (monthMovementsCache()[m.mes]; as mm) {
+                            <div class="scroll-table">
+                              <table class="mini-table">
+                                <thead>
+                                  <tr>
+                                    <th>Data</th>
+                                    <th>Conta</th>
+                                    <th>Histórico / Complemento</th>
+                                    <th>Doc</th>
+                                    <th>Grupo</th>
+                                    <th class="num">Valor</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (mov of filterMovements(mm.movimentacoes); track mov.data + mov.contaId + mov.documento + $index) {
+                                    <tr>
+                                      <td class="mono">{{ mov.data }}</td>
+                                      <td>{{ mov.conta }}</td>
+                                      <td>
+                                        <strong>{{ mov.historico }}</strong>
+                                        @if (mov.complemento) {
+                                          <div class="muted-cell">{{ mov.complemento }}</div>
+                                        }
+                                      </td>
+                                      <td class="mono">{{ mov.documento || '—' }}</td>
+                                      <td><span class="badge-group">{{ mov.grupoDfc }}</span></td>
+                                      <td class="num mono strong" [class.pos]="mov.valor >= 0" [class.neg]="mov.valor < 0">
+                                        {{ formatBrl(mov.valor) }}
+                                      </td>
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                          } @else if (monthMovementsLoading()) {
+                            <p class="muted-cell">Carregando movimentações bancárias do mês...</p>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- =================================================================== -->
+    <!-- ABA 2: DRE GERENCIAL EM CASCATA VERTICAL                            -->
+    <!-- =================================================================== -->
+    @if (activeTab() === 'dre' && dre(); as d) {
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>DRE Gerencial — Cascata Vertical</h2>
+              <app-finance-help topicLabel="DRE em Cascata" [content]="help['dreCascata']" size="sm"></app-finance-help>
+            </div>
+            <p class="card-desc">{{ d.metodoCmv }} · Regime: <strong>{{ d.regimeTributario | titlecase }}</strong></p>
+          </div>
+        </div>
+
+        @if (d.meses.length) {
+          <!-- Legenda clara das duas margens -->
+          <div class="margin-legend" aria-label="Explicação das margens">
+            <div class="legend-item">
+              <span class="legend-tag legend-com">Margem Comercial (~37–39%)</span>
+              <span>Quanto sobra sobre a <strong>Receita Bruta</strong> antes de descontar ICMS, PIS e COFINS sobre vendas.</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-tag legend-dre">Margem Bruta Pós-Impostos (~32–35%)</span>
+              <span>Quanto sobra sobre a <strong>Receita Líquida (ROL)</strong> já depois de descontar impostos sobre vendas e CMV.</span>
+            </div>
+          </div>
+
+          <div class="dre-wrap">
+            <table class="editorial-table dre-cascade-table">
+              <thead>
+                <tr>
+                  <th class="dre-label-col">Linha da DRE</th>
+                  @for (m of d.meses; track m.mes) {
+                    <th class="num dre-month-col">
+                      {{ formatMonthLabel(m.mes) }}
+                      @if (isPartialMonth(m.mes)) {
+                        <span class="tag-partial">Parc.</span>
+                      }
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="dre-label-col strong">
+                    <span class="label-with-help">
+                      Receita Bruta
+                      <app-finance-help topicLabel="Receita Bruta" [content]="help['receitaBruta']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono">{{ formatBrl(m.receitaBruta) }}</td>
+                  }
+                </tr>
+                <tr class="sub-line">
+                  <td class="dre-label-col">(-) Devoluções</td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono neg">{{ formatBrl(m.devolucoes) }}</td>
+                  }
+                </tr>
+                <tr class="sub-line">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (-) Impostos s/ Vendas
+                      <app-finance-help topicLabel="Deduções e Impostos" [content]="help['deducoes']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono neg">{{ formatBrl(m.impostosSobreVendas) }}</td>
+                  }
+                </tr>
+                <tr class="subtotal-row">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (=) Receita Líquida (ROL)
+                      <app-finance-help topicLabel="Receita Líquida" [content]="help['rol']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono strong">
+                      {{ formatBrl(m.receitaLiquida) }}
+                      @if (m.variacaoMomReceitaPct !== null) {
+                        <small class="sub-av">MoM {{ formatPct(m.variacaoMomReceitaPct) }}</small>
+                      }
+                    </td>
+                  }
+                </tr>
+                <tr class="sub-line">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (-) CMV (Líq. ICMS)
+                      <app-finance-help topicLabel="CMV" [content]="help['cmv']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono neg">
+                      {{ formatBrl(m.cmv) }}
+                      <small class="sub-av">{{ avPct(m.cmv, m.receitaLiquida) }} da ROL</small>
+                    </td>
+                  }
+                </tr>
+                <tr class="subtotal-row">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (=) Lucro Bruto
+                      <app-finance-help topicLabel="Lucro Bruto" [content]="help['margemBruta']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono strong">
+                      {{ formatBrl(m.lucroBruto) }}
+                      <small class="sub-av">Pós-imp.: {{ formatPct(m.margemBrutaPct) }}</small>
+                      <small class="sub-av sub-com">Comercial: {{ formatPct(m.margemComercialPct) }}</small>
+                    </td>
+                  }
+                </tr>
+                <tr
+                  class="clickable-row"
+                  tabindex="0"
+                  (click)="toggleOpexBreakdown()"
+                  (keydown.enter)="toggleOpexBreakdown()"
+                  (keydown.space)="$event.preventDefault(); toggleOpexBreakdown()"
+                >
+                  <td class="dre-label-col strong">
+                    <span class="label-with-help">
+                      <span class="chevron">{{ showOpexBreakdown() ? '▾' : '▸' }}</span>
+                      (-) Desp. Operacionais
+                      <app-finance-help topicLabel="Despesas Operacionais" [content]="help['despOperacionais']" size="xs" (click)="$event.stopPropagation()"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono neg">
+                      {{ formatBrl(m.despesasOperacionais.total) }}
+                      <small class="sub-av">{{ avPct(m.despesasOperacionais.total, m.receitaLiquida) }}</small>
+                    </td>
+                  }
+                </tr>
+
+                @if (showOpexBreakdown()) {
+                  <tr class="opex-child">
+                    <td class="dre-label-col">• Comerciais</td>
+                    @for (m of d.meses; track m.mes) {
+                      <td class="num mono neg">{{ formatBrl(m.despesasOperacionais.comerciais) }}</td>
+                    }
+                  </tr>
+                  <tr class="opex-child">
+                    <td class="dre-label-col">• Logísticas / Frete</td>
+                    @for (m of d.meses; track m.mes) {
+                      <td class="num mono neg">{{ formatBrl(m.despesasOperacionais.logisticas) }}</td>
+                    }
+                  </tr>
+                  <tr class="opex-child">
+                    <td class="dre-label-col">• Administrativas</td>
+                    @for (m of d.meses; track m.mes) {
+                      <td class="num mono neg">{{ formatBrl(m.despesasOperacionais.administrativas) }}</td>
+                    }
+                  </tr>
+                  <tr class="opex-child">
+                    <td class="dre-label-col">• Pessoal</td>
+                    @for (m of d.meses; track m.mes) {
+                      <td class="num mono neg">{{ formatBrl(m.despesasOperacionais.pessoal) }}</td>
+                    }
+                  </tr>
+                  <tr class="opex-child">
+                    <td class="dre-label-col">• Não Classificadas</td>
+                    @for (m of d.meses; track m.mes) {
+                      <td class="num mono" [class.warn-text]="m.alertaNaoClassificado">
+                        {{ formatBrl(m.despesasOperacionais.naoClassificadas) }}
+                      </td>
+                    }
+                  </tr>
+                }
+
+                <tr class="highlight-row">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (=) EBITDA Gerencial
+                      <app-finance-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono strong" [class.pos]="m.ebitda >= 0" [class.neg]="m.ebitda < 0">
+                      {{ formatBrl(m.ebitda) }}
+                      <small class="sub-av">{{ formatPct(m.margemEbitdaPct) }} da ROL</small>
+                    </td>
+                  }
+                </tr>
+                <tr class="sub-line">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (±) Result. Financeiro
+                      <app-finance-help topicLabel="Resultado Financeiro" [content]="help['resultadoFinanceiro']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono">{{ formatBrl(m.resultadoFinanceiro) }}</td>
+                  }
+                </tr>
+                <tr class="sub-line">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (-) IRPJ / CSLL (Est.)
+                      <app-finance-help topicLabel="IRPJ e CSLL" [content]="help['irpjCsll']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono neg">{{ formatBrl(m.irpjCsllEstimado) }}</td>
+                  }
+                </tr>
+                <tr class="final-row">
+                  <td class="dre-label-col">
+                    <span class="label-with-help">
+                      (=) Lucro Líquido
+                      <app-finance-help topicLabel="Lucro Líquido" [content]="help['lucroLiquido']" size="xs"></app-finance-help>
+                    </span>
+                  </td>
+                  @for (m of d.meses; track m.mes) {
+                    <td class="num mono strong" [class.pos]="m.lucroLiquido >= 0" [class.neg]="m.lucroLiquido < 0">
+                      {{ formatBrl(m.lucroLiquido) }}
+                      <small class="sub-av">Margem {{ formatPct(m.margemLiquidaPct) }}</small>
+                    </td>
+                  }
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <ul class="premissas-list">
+            @for (p of d.premissas; track p) {
+              <li>{{ p }}</li>
+            }
+          </ul>
+        }
+      </section>
+    }
+
+    <!-- =================================================================== -->
+    <!-- ABA 3: BALANÇO PATRIMONIAL E CAPITAL DE GIRO                        -->
+    <!-- =================================================================== -->
+    @if (activeTab() === 'balance-sheet' && balanceSheet(); as bp) {
+      <div class="bp-columns">
+        <!-- ATIVO -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="title-with-help">
+                <h2>Ativo ({{ bp.dataReferencia }})</h2>
+                <app-finance-help topicLabel="Ativo" [content]="help['ativo']" size="xs"></app-finance-help>
+              </div>
+              <p class="card-desc">Bens e direitos mapeados automaticamente no ERP.</p>
+            </div>
+            <strong class="mono total-badge">{{ formatCompactBrl(bp.ativo.totalAtivo) }}</strong>
+          </div>
+
+          <div class="bp-items">
+            <div class="bp-item">
+              <div class="bp-item-top">
+                <span>Caixa e Bancos</span>
+                <span class="mono strong">{{ formatBrl(bp.ativo.circulante.caixaEBancos) }}</span>
+              </div>
+              <div class="bp-bar-row">
+                <div class="bar-track">
+                  <div class="bar-fill bar-pos" [style.width.%]="barWidthPct(bp.ativo.circulante.caixaEBancos, bp.ativo.totalAtivo)"></div>
+                </div>
+                <span class="mono pct-label">{{ shareOfTotal(bp.ativo.circulante.caixaEBancos, bp.ativo.totalAtivo) }}</span>
+              </div>
+            </div>
+
+            <div class="bp-item">
+              <div class="bp-item-top">
+                <span>Contas a Receber Líquido <small>(Bruto {{ formatCompactBrl(bp.ativo.circulante.contasAReceberBruto) }} − PDD {{ formatCompactBrl(bp.ativo.circulante.pddEstimada) }})</small></span>
+                <span class="mono strong">{{ formatBrl(bp.ativo.circulante.contasAReceberLiquido) }}</span>
+              </div>
+              <div class="bp-bar-row">
+                <div class="bar-track">
+                  <div class="bar-fill bar-brand" [style.width.%]="barWidthPct(bp.ativo.circulante.contasAReceberLiquido, bp.ativo.totalAtivo)"></div>
+                </div>
+                <span class="mono pct-label">{{ shareOfTotal(bp.ativo.circulante.contasAReceberLiquido, bp.ativo.totalAtivo) }}</span>
+              </div>
+            </div>
+
+            <div class="bp-item">
+              <div class="bp-item-top">
+                <span>Estoques (Custo Médio)</span>
+                <span class="mono strong">{{ formatBrl(bp.ativo.circulante.estoques) }}</span>
+              </div>
+              <div class="bp-bar-row">
+                <div class="bar-track">
+                  <div class="bar-fill bar-amber" [style.width.%]="barWidthPct(bp.ativo.circulante.estoques, bp.ativo.totalAtivo)"></div>
+                </div>
+                <span class="mono pct-label">{{ shareOfTotal(bp.ativo.circulante.estoques, bp.ativo.totalAtivo) }}</span>
+              </div>
+            </div>
+
+            <div class="bp-item muted-item">
+              <div class="bp-item-top">
+                <span>Ativo Não Circulante (Imobilizado)</span>
+                <span>{{ bp.ativo.naoCirculante.nota }}</span>
+              </div>
+            </div>
+
+            <div class="bp-total-line">
+              <span>Total do Ativo</span>
+              <strong class="mono">{{ formatBrl(bp.ativo.totalAtivo) }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- PASSIVO + PL -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="title-with-help">
+                <h2>Passivo &amp; PL Gerencial</h2>
+                <app-finance-help topicLabel="Passivo" [content]="help['passivo']" size="xs"></app-finance-help>
+                <app-finance-help topicLabel="PL Gerencial" [content]="help['plResiduo']" size="xs"></app-finance-help>
+              </div>
+              <p class="card-desc">Obrigações em aberto + Patrimônio Líquido residual.</p>
+            </div>
+            <span class="pill pill-ok">✓ Ativo = Passivo + PL</span>
+          </div>
+
+          <div class="bp-items">
+            <div class="bp-item">
+              <div class="bp-item-top">
+                <span>Fornecedores (Contas a Pagar)</span>
+                <span class="mono strong">{{ formatBrl(bp.passivo.circulante.fornecedores) }}</span>
+              </div>
+              <div class="bp-bar-row">
+                <div class="bar-track">
+                  <div class="bar-fill bar-neg" [style.width.%]="barWidthPct(bp.passivo.circulante.fornecedores, bp.ativo.totalAtivo)"></div>
+                </div>
+                <span class="mono pct-label">{{ shareOfTotal(bp.passivo.circulante.fornecedores, bp.ativo.totalAtivo) }}</span>
+              </div>
+            </div>
+
+            <div class="bp-item muted-item">
+              <div class="bp-item-top">
+                <span>Empréstimos e Financiamentos (LP)</span>
+                <span>{{ bp.passivo.naoCirculante.nota }}</span>
+              </div>
+            </div>
+
+            <div class="bp-item pl-highlight">
+              <div class="bp-item-top">
+                <span>{{ bp.patrimonioLiquidoGerencial.rotulo }}</span>
+                <span class="mono strong">{{ formatBrl(bp.patrimonioLiquidoGerencial.valorResiduo) }}</span>
+              </div>
+              <div class="bp-bar-row">
+                <div class="bar-track">
+                  <div class="bar-fill bar-pos" [style.width.%]="barWidthPct(bp.patrimonioLiquidoGerencial.valorResiduo, bp.ativo.totalAtivo)"></div>
+                </div>
+                <span class="mono pct-label">{{ shareOfTotal(bp.patrimonioLiquidoGerencial.valorResiduo, bp.ativo.totalAtivo) }}</span>
+              </div>
+            </div>
+
+            <div class="bp-total-line">
+              <span>Total Passivo + PL</span>
+              <strong class="mono">{{ formatBrl(bp.passivo.totalPassivo + bp.patrimonioLiquidoGerencial.valorResiduo) }}</strong>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Equação Visual do Ciclo Financeiro -->
+      @if (workingCapital(); as wc) {
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <div class="title-with-help">
+                <h2>Equação do Ciclo Financeiro (Janela 90 dias)</h2>
+                <app-finance-help topicLabel="Ciclo Financeiro" [content]="help['pmePmrPmp']" size="xs"></app-finance-help>
+              </div>
+              <p class="card-desc">Tempo médio entre pagar fornecedores e receber das vendas.</p>
+            </div>
+            <span class="label-with-help">
+              <strong class="mono">NCG: {{ formatBrl(wc.ncg) }}</strong>
+              <app-finance-help topicLabel="NCG" [content]="help['ncg']" size="xs"></app-finance-help>
+            </span>
+          </div>
+
+          <div class="cycle-equation">
+            <div class="eq-box">
+              <span class="eq-label">PME (Estoque)</span>
+              <strong class="mono">{{ wc.pmeDias }}d</strong>
+            </div>
+            <span class="eq-op">+</span>
+            <div class="eq-box">
+              <span class="eq-label">PMR (Receber)</span>
+              <strong class="mono">{{ wc.pmrDias }}d</strong>
+            </div>
+            <span class="eq-op">−</span>
+            <div class="eq-box">
+              <span class="eq-label">PMP (Fornecedores)</span>
+              <strong class="mono">{{ wc.pmpDias }}d</strong>
+            </div>
+            <span class="eq-op">=</span>
+            <div class="eq-box eq-result">
+              <span class="eq-label">Ciclo Financeiro</span>
+              <strong class="mono">{{ wc.cicloFinanceiroDias }} dias</strong>
+            </div>
+          </div>
+        </section>
+      }
+
+      <!-- Aging de Recebíveis & PDD -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>Qualidade dos Recebíveis (Aging &amp; PDD Estimada)</h2>
+              <app-finance-help topicLabel="Aging e PDD" [content]="help['agingPdd']" size="xs"></app-finance-help>
+            </div>
+            <p class="card-desc">Provisão gerencial progressiva por faixa de atraso.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Faixa de Atraso</th>
+                <th class="num">Saldo Bruto</th>
+                <th class="num">% PDD</th>
+                <th class="num">PDD Estimada</th>
+                <th class="num">Valor Líquido</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (a of bp.agingRecebiveis; track a.codigo) {
+                <tr>
+                  <td class="strong">{{ a.faixa }}</td>
+                  <td class="num mono">{{ formatBrl(a.valorBruto) }}</td>
+                  <td class="num mono">{{ formatPct(a.percentualPdd) }}</td>
+                  <td class="num mono neg">{{ formatBrl(a.valorPdd) }}</td>
+                  <td class="num mono strong">{{ formatBrl(a.valorBruto + a.valorPdd) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <!-- =================================================================== -->
+    <!-- ABA 4: CLASSIFICAÇÃO IA (gemini-4-hydrogen) & RECONCILIAÇÃO         -->
+    <!-- =================================================================== -->
+    @if (activeTab() === 'reconciliation' && reconciliation(); as rec) {
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>Classificação Assistida por IA (gemini-4-hydrogen)</h2>
+              <app-finance-help topicLabel="Classificação IA" [content]="help['iaClassificacao']" size="sm"></app-finance-help>
+            </div>
+            <p class="card-desc">
+              <strong>{{ pendingCount() }}</strong> chave(s) do ERP sem classificação no período ({{ formatPct(rec.percentualNaoClassificado) }} do volume).
+              Acione a IA sob demanda, revise os grupos sugeridos e clique em aprovar para salvar no overlay.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-primary"
+            (click)="triggerAiClassification()"
+            [disabled]="pendingCount() === 0 || aiLoading()"
+            [attr.aria-busy]="aiLoading()"
+          >
+            @if (aiLoading()) {
+              Classificando com gemini-4-hydrogen...
+            } @else {
+              Classificar pendentes com IA (gemini-4-hydrogen)
+            }
+          </button>
+        </div>
+
+        @if (aiError(); as aErr) {
+          <div class="alert-bar alert-warn" role="alert">{{ aErr }}</div>
+        }
+        @if (approvalFeedback(); as fb) {
+          <div class="alert-bar alert-ok" role="status">{{ fb }}</div>
+        }
+
+        <!-- Sugestões retornadas pela IA para revisão e edição antes de aprovar -->
+        @if (aiSuggestions().length > 0) {
+          <div class="drill-header-row">
+            <h3 class="sub-heading">Sugestões da IA ({{ aiModel() }}) — {{ aiSuggestions().length }} itens</h3>
+            <button type="button" class="btn-primary" (click)="approveAllSuggestions()">
+              Aprovar Tudo ({{ aiSuggestions().length }})
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table class="editorial-table">
+              <thead>
+                <tr>
+                  <th>Chave / Descrição</th>
+                  <th>Grupo DFC</th>
+                  <th>Linha DRE</th>
+                  <th>Grupo Balanço</th>
+                  <th>Confiança &amp; Motivo</th>
+                  <th class="num">Aprovação</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of aiSuggestions(); track s.chave) {
+                  <tr>
+                    <td>
+                      <div class="mono strong">{{ s.chave }}</div>
+                      <div class="muted-cell">{{ s.descricaoSanitizada }}</div>
+                    </td>
+                    <td>
+                      <select [(ngModel)]="s.grupoDfc" class="inline-select" aria-label="Grupo DFC">
+                        @for (opt of dfcOptions; track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <select [(ngModel)]="s.linhaDre" class="inline-select" aria-label="Linha DRE">
+                        @for (opt of dreOptions; track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <select [(ngModel)]="s.grupoBalanco" class="inline-select" aria-label="Grupo Balanço">
+                        @for (opt of bpOptions; track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <span class="pill" [class.pill-ok]="s.confianca === 'ALTA'" [class.pill-warn]="s.confianca !== 'ALTA'">
+                        {{ s.confianca }}
+                      </span>
+                      <div class="justificativa">{{ s.justificativa }}</div>
+                    </td>
+                    <td class="num">
+                      <button type="button" class="btn-primary-sm" (click)="approveSuggestion(s)">
+                        Aprovar
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <!-- Lista prévia das chaves pendentes do ERP -->
+        <h3 class="sub-heading">Entradas sem classificação detectadas no ERP (Top 15 por volume)</h3>
+        @if (rec.chavesPendentes.length > 0) {
+          <div class="table-wrap">
+            <table class="editorial-table">
+              <thead>
+                <tr>
+                  <th>Chave ERP</th>
+                  <th>Descrição (Sanitizada)</th>
+                  <th>Tipo</th>
+                  <th class="num">Ocorrências</th>
+                  <th class="num">Volume Acumulado</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of rec.chavesPendentes.slice(0, 15); track p.chave) {
+                  <tr>
+                    <td class="mono strong">{{ p.chave }}</td>
+                    <td>{{ p.descricaoSanitizada }}</td>
+                    <td><span class="pill pill-neutral">{{ p.tipoMovimento }}</span></td>
+                    <td class="num mono">{{ p.ocorrencias }}</td>
+                    <td class="num mono strong">{{ formatBrl(p.valorTotalAbsoluto) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-box">Todas as entradas do período estão classificadas!</div>
+        }
+      </section>
+
+      <!-- Controle de Reconciliação DFC x DRE -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="title-with-help">
+              <h2>Reconciliação DFC × DRE (P-161)</h2>
+              <app-finance-help topicLabel="Reconciliação DFC x DRE" [content]="help['reconciliacaoDfcDre']" size="xs"></app-finance-help>
+            </div>
+            <p class="card-desc">Compara o Fluxo de Caixa Operacional Direto (FCO) com o EBITDA mensal, exibindo a diferença sem mascarar.</p>
+          </div>
+          <span class="pill" [class.pill-ok]="rec.controleSaldoBancario.fechou" [class.pill-warn]="!rec.controleSaldoBancario.fechou">
+            Saldo Bancário: {{ rec.controleSaldoBancario.fechou ? 'Fechado' : 'Diferença ' + formatBrl(rec.controleSaldoBancario.diferenca) }}
+          </span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Mês</th>
+                <th class="num">FCO Direto</th>
+                <th class="num">EBITDA</th>
+                <th class="num">Diferença (FCO − EBITDA)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rec.reconciliacaoDfcDre; track row.mes) {
+                <tr>
+                  <td class="mono strong">{{ formatMonthLabel(row.mes) }}</td>
+                  <td class="num mono">{{ formatBrl(row.fcoDireto) }}</td>
+                  <td class="num mono">{{ formatBrl(row.ebitda) }}</td>
+                  <td class="num mono strong" [class.warn-text]="row.diferencaReconciliacao !== 0">
+                    {{ formatBrl(row.diferencaReconciliacao) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+</section>

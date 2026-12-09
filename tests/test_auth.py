@@ -35,7 +35,7 @@ def test_auth_enforced_in_production_unauthorized(client, monkeypatch):
     monkeypatch.setenv("AUTH_USERNAME", "testuser")
     monkeypatch.setenv("AUTH_PASSWORD", "testpass")
 
-    response = client.get("/api/v1/pricing/health")
+    response = client.get("/api/v1/pricing/config")
     assert response.status_code == 401
     assert "WWW-Authenticate" in response.headers
     assert 'Basic realm="Fitoherb Pricing Predictor"' in response.headers["WWW-Authenticate"]
@@ -50,7 +50,7 @@ def test_auth_enforced_in_production_wrong_credentials(client, monkeypatch):
 
     wrong_auth = base64.b64encode(b"wronguser:wrongpass").decode("utf-8")
     response = client.get(
-        "/api/v1/pricing/health",
+        "/api/v1/pricing/config",
         headers={"Authorization": f"Basic {wrong_auth}"}
     )
     assert response.status_code == 401
@@ -66,9 +66,20 @@ def test_auth_enforced_in_production_success(client, monkeypatch):
 
     valid_auth = base64.b64encode(b"testuser:testpass").decode("utf-8")
     response = client.get(
-        "/api/v1/pricing/health",
+        "/api/v1/pricing/config",
         headers={"Authorization": f"Basic {valid_auth}"}
     )
+    assert response.status_code == 200
+
+
+def test_auth_health_endpoint_always_allowed(client, monkeypatch):
+    """Garante que GET /api/v1/pricing/health passe sem 401 mesmo em produção para probes/keep-alive."""
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("AUTH_USERNAME", "testuser")
+    monkeypatch.setenv("AUTH_PASSWORD", "testpass")
+
+    response = client.get("/api/v1/pricing/health")
     assert response.status_code == 200
     assert response.json()["status"] == "healthy"
 
@@ -81,3 +92,21 @@ def test_auth_options_preflight_always_allowed(client, monkeypatch):
     response = client.options("/api/v1/pricing/predict")
     # OPTIONS não deve ser bloqueado com 401
     assert response.status_code != 401
+
+
+def test_auth_bruteforce_rate_limit_blocks_after_threshold(client, monkeypatch):
+    """Hardening ADR-009 D8: bloqueia IP com HTTP 429 após exceder tentativas inválidas."""
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("AUTH_USERNAME", "testuser")
+    monkeypatch.setenv("AUTH_PASSWORD", "testpass")
+
+    wrong_auth = base64.b64encode(b"attacker:wrong").decode("utf-8")
+    headers = {"Authorization": f"Basic {wrong_auth}", "X-Forwarded-For": "203.0.113.55"}
+    for _ in range(10):
+        resp = client.get("/api/v1/pricing/config", headers=headers)
+        assert resp.status_code == 401
+
+    blocked = client.get("/api/v1/pricing/config", headers=headers)
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers

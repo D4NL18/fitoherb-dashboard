@@ -17,5 +17,12 @@ export const routes: Routes = [
         (m) => m.SalesTrendPageComponent
       ),
   },
+  {
+    path: 'financeiro',
+    loadComponent: () =>
+      import('./features/finance/pages/finance-page/finance-page.component').then(
+        (m) => m.FinancePageComponent
+      ),
+  },
   { path: '**', redirectTo: 'pricing' }
 ];
