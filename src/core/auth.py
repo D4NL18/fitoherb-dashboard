@@ -13,6 +13,11 @@ from fastapi import Response
 AUTH_MAX_FAILED_ATTEMPTS = 10
 AUTH_LOCKOUT_WINDOW_SECONDS = 300.0
 
+# Unica rota dispensada do Basic: o Cloud Scheduler envia token OIDC, validado pela propria rota (ADR-009 DA-06).
+# Metodo e caminho exatos; qualquer outro /internal/* continua exigindo Basic.
+OIDC_EXEMPT_METHOD = "POST"
+OIDC_EXEMPT_PATH = "/internal/v1/affinity-index/sync"
+
 
 def _extract_client_ip(scope: dict, headers: dict) -> str:
     forwarded = headers.get(b"x-forwarded-for", b"").decode("latin1").strip()
@@ -63,8 +68,11 @@ class HTTPBasicAuthASGIMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Healthcheck de keep-alive sempre liberado sem autenticação
-        if scope.get("method") == "GET" and scope.get("path") == "/api/v1/pricing/health":
+        # Healthcheck de keep-alive e rota OIDC do Cloud Scheduler liberados do HTTP Basic
+        if (
+            (scope.get("method") == "GET" and scope.get("path") == "/api/v1/pricing/health")
+            or (scope.get("method") == OIDC_EXEMPT_METHOD and scope.get("path") == OIDC_EXEMPT_PATH)
+        ):
             await self.app(scope, receive, send)
             return
 
