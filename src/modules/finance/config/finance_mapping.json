@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {"fonte": "HISTORICO", "codigo": 10, "grupoDfc": "FCO", "linhaDre": "recebimentos", "grupoBalanco": "caixa"},
+    {"fonte": "HISTORICO", "codigo": 20901, "grupoDfc": "FCO", "linhaDre": "cmv_compras", "grupoBalanco": "estoques"},
+    {"fonte": "HISTORICO", "codigo": 20902, "grupoDfc": "FCO", "linhaDre": "cmv_compras", "grupoBalanco": "estoques"},
+    {"fonte": "HISTORICO", "codigo": 20201, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20204, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20207, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20208, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20209, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20210, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20213, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20223, "grupoDfc": "FCO", "linhaDre": "pessoal", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20205, "grupoDfc": "FCO", "linhaDre": "comerciais", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20403, "grupoDfc": "FCO", "linhaDre": "logisticas", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20224, "grupoDfc": "FCO", "linhaDre": "administrativas", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "HISTORICO", "codigo": 20501, "grupoDfc": "FCO", "linhaDre": "resultado_financeiro", "grupoBalanco": "caixa"},
+    {"fonte": "HISTORICO", "codigo": 203, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 20301, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 20303, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 20304, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 20305, "grupoDfc": "FCO", "linhaDre": "impostos_lucro", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 20316, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "HISTORICO", "codigo": 5, "grupoDfc": "FCO", "linhaDre": "impostos_lucro", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "CCUSTO", "codigo": 1, "grupoDfc": "FCO", "linhaDre": "cmv_compras", "grupoBalanco": "estoques"},
+    {"fonte": "CCUSTO", "codigo": 2, "grupoDfc": "FCO", "linhaDre": "administrativas", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "CCUSTO", "codigo": 3, "grupoDfc": "FCO", "linhaDre": "impostos", "grupoBalanco": "obrigacoes_fiscais"},
+    {"fonte": "CCUSTO", "codigo": 7, "grupoDfc": "FCO", "linhaDre": "logisticas", "grupoBalanco": "passivo_circulante_outros"},
+    {"fonte": "CCUSTO", "codigo": 10202, "grupoDfc": "FCO", "linhaDre": "resultado_financeiro", "grupoBalanco": "caixa"}
+  ]
+}
