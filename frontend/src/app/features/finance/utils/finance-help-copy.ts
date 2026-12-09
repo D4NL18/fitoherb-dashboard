@@ -1,6 +1,6 @@
-import { InfoHelpContent } from '../../../shared/components/info-help/info-help.component';
+import { FinanceHelpContent } from '../components/finance-help/finance-help.component';
 
-export const FINANCE_HELP: Record<string, InfoHelpContent> = {
+export const FINANCE_HELP: Record<string, FinanceHelpContent> = {
   regimeTributario: {
     title: 'Regime Tributário (Presumido, Real ou Simples)',
     whatIs: 'É a regra que a Receita Federal usa para calcular o Imposto de Renda (IRPJ) e a CSLL da empresa.',

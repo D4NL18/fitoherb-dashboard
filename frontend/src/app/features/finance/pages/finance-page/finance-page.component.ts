@@ -19,7 +19,7 @@ import {
   WorkingCapitalData,
 } from '../../models/finance.model';
 import { FinanceService } from '../../services/finance.service';
-import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { FinanceHelpComponent } from '../../components/finance-help/finance-help.component';
 import { FINANCE_HELP } from '../../utils/finance-help-copy';
 
 export type FinanceViewTab = 'cash-flow' | 'dre' | 'balance-sheet' | 'reconciliation';
@@ -27,7 +27,7 @@ export type FinanceViewTab = 'cash-flow' | 'dre' | 'balance-sheet' | 'reconcilia
 @Component({
   selector: 'app-finance-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, InfoHelpComponent],
+  imports: [CommonModule, FormsModule, FinanceHelpComponent],
   templateUrl: './finance-page.component.html',
   styleUrl: './finance-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

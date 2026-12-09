@@ -15,7 +15,7 @@
       <label class="field-control">
         <span class="label-with-help">
           Regime Tributário (DRE)
-          <app-info-help topicLabel="Regime Tributário" [content]="help['regimeTributario']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="Regime Tributário" [content]="help['regimeTributario']" size="xs"></app-finance-help>
         </span>
         <select
           [ngModel]="regime()"
@@ -100,7 +100,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <span class="kpi-label">Caixa Atual</span>
-          <app-info-help topicLabel="Caixa Atual" [content]="help['caixaAtual']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="Caixa Atual" [content]="help['caixaAtual']" size="xs"></app-finance-help>
         </div>
         <strong class="kpi-value mono">{{ formatCompactBrl(cashFlow()?.saldoAtualContas) }}</strong>
         <span class="kpi-sub mono">{{ formatBrl(cashFlow()?.saldoAtualContas) }}</span>
@@ -109,7 +109,7 @@
       <article class="kpi-card" [class.kpi-crit]="(projection()?.saldoMinimoProjetado ?? 0) < 0">
         <div class="kpi-head">
           <span class="kpi-label">Piso Projetado (13 sem.)</span>
-          <app-info-help topicLabel="Saldo Mínimo Projetado" [content]="help['saldoMinimo']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="Saldo Mínimo Projetado" [content]="help['saldoMinimo']" size="xs"></app-finance-help>
         </div>
         <strong class="kpi-value mono">{{ formatCompactBrl(projection()?.saldoMinimoProjetado) }}</strong>
         <span class="kpi-sub">Semana {{ projection()?.semanaSaldoMinimo || '—' }} ({{ scenario() }})</span>
@@ -118,7 +118,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <span class="kpi-label">Margem Bruta (DRE)</span>
-          <app-info-help topicLabel="Margem Bruta" [content]="help['margemBruta']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="Margem Bruta" [content]="help['margemBruta']" size="xs"></app-finance-help>
         </div>
         <strong class="kpi-value mono">{{ formatPct(referenceDreMonth()?.margemBrutaPct) }}</strong>
         <span class="kpi-sub">
@@ -129,7 +129,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <span class="kpi-label">EBITDA Gerencial</span>
-          <app-info-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-finance-help>
         </div>
         <strong class="kpi-value mono">{{ formatCompactBrl(referenceDreMonth()?.ebitda) }}</strong>
         <span class="kpi-sub">Margem {{ formatPct(referenceDreMonth()?.margemEbitdaPct) }}</span>
@@ -138,7 +138,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <span class="kpi-label">Ciclo Financeiro</span>
-          <app-info-help topicLabel="Ciclo Financeiro" [content]="help['cicloFinanceiro']" size="xs"></app-info-help>
+          <app-finance-help topicLabel="Ciclo Financeiro" [content]="help['cicloFinanceiro']" size="xs"></app-finance-help>
         </div>
         <strong class="kpi-value mono">{{ workingCapital()?.cicloFinanceiroDias ?? 0 }} dias</strong>
         <span class="kpi-sub">NCG: {{ formatCompactBrl(workingCapital()?.ncg) }}</span>
@@ -199,7 +199,7 @@
             <div>
               <div class="title-with-help">
                 <h2>Onde está o Caixa (Saldos por Conta)</h2>
-                <app-info-help topicLabel="Contas Bancárias" [content]="help['contasBancarias']" size="xs"></app-info-help>
+                <app-finance-help topicLabel="Contas Bancárias" [content]="help['contasBancarias']" size="xs"></app-finance-help>
               </div>
               <p class="card-desc">Saldo acumulado de todas as contas bancárias e aplicações no ERP.</p>
             </div>
@@ -230,7 +230,7 @@
           <div>
             <div class="title-with-help">
               <h2>Projeção de Caixa — Próximas 13 Semanas</h2>
-              <app-info-help topicLabel="Projeção 13 Semanas" [content]="help['projecao13Semanas']" size="xs"></app-info-help>
+              <app-finance-help topicLabel="Projeção 13 Semanas" [content]="help['projecao13Semanas']" size="xs"></app-finance-help>
             </div>
             <p class="card-desc">
               @if (scenario() === 'conservador') {
@@ -266,7 +266,14 @@
               </thead>
               <tbody>
                 @for (w of projection()!.semanas; track w.semana) {
-                  <tr class="clickable-row" [class.row-crit]="w.alertaNegativo" (click)="toggleProjectionWeek(w.semana, w.inicio, w.fim)">
+                  <tr
+                    class="clickable-row"
+                    tabindex="0"
+                    [class.row-crit]="w.alertaNegativo"
+                    (click)="toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                    (keydown.enter)="toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                    (keydown.space)="$event.preventDefault(); toggleProjectionWeek(w.semana, w.inicio, w.fim)"
+                  >
                     <td class="mono strong">
                       <span class="chevron">{{ expandedProjectionWeek() === w.semana ? '▾' : '▸' }}</span>
                       {{ w.semana }}
@@ -409,7 +416,7 @@
           <div>
             <div class="title-with-help">
               <h2>DFC Direta Realizada (Mensal)</h2>
-              <app-info-help topicLabel="DFC Direta" [content]="help['dfcDireta']" size="xs"></app-info-help>
+              <app-finance-help topicLabel="DFC Direta" [content]="help['dfcDireta']" size="xs"></app-finance-help>
             </div>
             <p class="card-desc">Clique em qualquer mês para abrir o extrato real das movimentações bancárias.</p>
           </div>
@@ -431,7 +438,13 @@
               </thead>
               <tbody>
                 @for (m of cashFlow()!.meses; track m.mes) {
-                  <tr class="clickable-row" (click)="toggleCashMonth(m.mes)">
+                  <tr
+                    class="clickable-row"
+                    tabindex="0"
+                    (click)="toggleCashMonth(m.mes)"
+                    (keydown.enter)="toggleCashMonth(m.mes)"
+                    (keydown.space)="$event.preventDefault(); toggleCashMonth(m.mes)"
+                  >
                     <td class="mono strong">
                       <span class="chevron">{{ expandedCashMonth() === m.mes ? '▾' : '▸' }}</span>
                       {{ formatMonthLabel(m.mes) }}
@@ -537,7 +550,7 @@
           <div>
             <div class="title-with-help">
               <h2>DRE Gerencial — Cascata Vertical</h2>
-              <app-info-help topicLabel="DRE em Cascata" [content]="help['dreCascata']" size="sm"></app-info-help>
+              <app-finance-help topicLabel="DRE em Cascata" [content]="help['dreCascata']" size="sm"></app-finance-help>
             </div>
             <p class="card-desc">{{ d.metodoCmv }} · Regime: <strong>{{ d.regimeTributario | titlecase }}</strong></p>
           </div>
@@ -576,7 +589,7 @@
                   <td class="dre-label-col strong">
                     <span class="label-with-help">
                       Receita Bruta
-                      <app-info-help topicLabel="Receita Bruta" [content]="help['receitaBruta']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Receita Bruta" [content]="help['receitaBruta']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -593,7 +606,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (-) Impostos s/ Vendas
-                      <app-info-help topicLabel="Deduções e Impostos" [content]="help['deducoes']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Deduções e Impostos" [content]="help['deducoes']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -604,7 +617,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (=) Receita Líquida (ROL)
-                      <app-info-help topicLabel="Receita Líquida" [content]="help['rol']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Receita Líquida" [content]="help['rol']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -620,7 +633,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (-) CMV (Líq. ICMS)
-                      <app-info-help topicLabel="CMV" [content]="help['cmv']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="CMV" [content]="help['cmv']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -634,7 +647,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (=) Lucro Bruto
-                      <app-info-help topicLabel="Lucro Bruto" [content]="help['margemBruta']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Lucro Bruto" [content]="help['margemBruta']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -645,12 +658,18 @@
                     </td>
                   }
                 </tr>
-                <tr class="clickable-row" (click)="toggleOpexBreakdown()">
+                <tr
+                  class="clickable-row"
+                  tabindex="0"
+                  (click)="toggleOpexBreakdown()"
+                  (keydown.enter)="toggleOpexBreakdown()"
+                  (keydown.space)="$event.preventDefault(); toggleOpexBreakdown()"
+                >
                   <td class="dre-label-col strong">
                     <span class="label-with-help">
                       <span class="chevron">{{ showOpexBreakdown() ? '▾' : '▸' }}</span>
                       (-) Desp. Operacionais
-                      <app-info-help topicLabel="Despesas Operacionais" [content]="help['despOperacionais']" size="xs" (click)="$event.stopPropagation()"></app-info-help>
+                      <app-finance-help topicLabel="Despesas Operacionais" [content]="help['despOperacionais']" size="xs" (click)="$event.stopPropagation()"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -700,7 +719,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (=) EBITDA Gerencial
-                      <app-info-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="EBITDA" [content]="help['ebitda']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -714,7 +733,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (±) Result. Financeiro
-                      <app-info-help topicLabel="Resultado Financeiro" [content]="help['resultadoFinanceiro']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Resultado Financeiro" [content]="help['resultadoFinanceiro']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -725,7 +744,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (-) IRPJ / CSLL (Est.)
-                      <app-info-help topicLabel="IRPJ e CSLL" [content]="help['irpjCsll']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="IRPJ e CSLL" [content]="help['irpjCsll']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -736,7 +755,7 @@
                   <td class="dre-label-col">
                     <span class="label-with-help">
                       (=) Lucro Líquido
-                      <app-info-help topicLabel="Lucro Líquido" [content]="help['lucroLiquido']" size="xs"></app-info-help>
+                      <app-finance-help topicLabel="Lucro Líquido" [content]="help['lucroLiquido']" size="xs"></app-finance-help>
                     </span>
                   </td>
                   @for (m of d.meses; track m.mes) {
@@ -770,7 +789,7 @@
             <div>
               <div class="title-with-help">
                 <h2>Ativo ({{ bp.dataReferencia }})</h2>
-                <app-info-help topicLabel="Ativo" [content]="help['ativo']" size="xs"></app-info-help>
+                <app-finance-help topicLabel="Ativo" [content]="help['ativo']" size="xs"></app-finance-help>
               </div>
               <p class="card-desc">Bens e direitos mapeados automaticamente no ERP.</p>
             </div>
@@ -837,8 +856,8 @@
             <div>
               <div class="title-with-help">
                 <h2>Passivo &amp; PL Gerencial</h2>
-                <app-info-help topicLabel="Passivo" [content]="help['passivo']" size="xs"></app-info-help>
-                <app-info-help topicLabel="PL Gerencial" [content]="help['plResiduo']" size="xs"></app-info-help>
+                <app-finance-help topicLabel="Passivo" [content]="help['passivo']" size="xs"></app-finance-help>
+                <app-finance-help topicLabel="PL Gerencial" [content]="help['plResiduo']" size="xs"></app-finance-help>
               </div>
               <p class="card-desc">Obrigações em aberto + Patrimônio Líquido residual.</p>
             </div>
@@ -894,13 +913,13 @@
             <div>
               <div class="title-with-help">
                 <h2>Equação do Ciclo Financeiro (Janela 90 dias)</h2>
-                <app-info-help topicLabel="Ciclo Financeiro" [content]="help['pmePmrPmp']" size="xs"></app-info-help>
+                <app-finance-help topicLabel="Ciclo Financeiro" [content]="help['pmePmrPmp']" size="xs"></app-finance-help>
               </div>
               <p class="card-desc">Tempo médio entre pagar fornecedores e receber das vendas.</p>
             </div>
             <span class="label-with-help">
               <strong class="mono">NCG: {{ formatBrl(wc.ncg) }}</strong>
-              <app-info-help topicLabel="NCG" [content]="help['ncg']" size="xs"></app-info-help>
+              <app-finance-help topicLabel="NCG" [content]="help['ncg']" size="xs"></app-finance-help>
             </span>
           </div>
 
@@ -934,7 +953,7 @@
           <div>
             <div class="title-with-help">
               <h2>Qualidade dos Recebíveis (Aging &amp; PDD Estimada)</h2>
-              <app-info-help topicLabel="Aging e PDD" [content]="help['agingPdd']" size="xs"></app-info-help>
+              <app-finance-help topicLabel="Aging e PDD" [content]="help['agingPdd']" size="xs"></app-finance-help>
             </div>
             <p class="card-desc">Provisão gerencial progressiva por faixa de atraso.</p>
           </div>
@@ -975,7 +994,7 @@
           <div>
             <div class="title-with-help">
               <h2>Classificação Assistida por IA (gemini-4-hydrogen)</h2>
-              <app-info-help topicLabel="Classificação IA" [content]="help['iaClassificacao']" size="sm"></app-info-help>
+              <app-finance-help topicLabel="Classificação IA" [content]="help['iaClassificacao']" size="sm"></app-finance-help>
             </div>
             <p class="card-desc">
               <strong>{{ pendingCount() }}</strong> chave(s) do ERP sem classificação no período ({{ formatPct(rec.percentualNaoClassificado) }} do volume).
@@ -1108,7 +1127,7 @@
           <div>
             <div class="title-with-help">
               <h2>Reconciliação DFC × DRE (P-161)</h2>
-              <app-info-help topicLabel="Reconciliação DFC x DRE" [content]="help['reconciliacaoDfcDre']" size="xs"></app-info-help>
+              <app-finance-help topicLabel="Reconciliação DFC x DRE" [content]="help['reconciliacaoDfcDre']" size="xs"></app-finance-help>
             </div>
             <p class="card-desc">Compara o Fluxo de Caixa Operacional Direto (FCO) com o EBITDA mensal, exibindo a diferença sem mascarar.</p>
           </div>
