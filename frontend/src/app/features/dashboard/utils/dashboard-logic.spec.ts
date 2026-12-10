@@ -6,7 +6,6 @@ import { makeAbc, makeCities, makeComparison, makeForecast, makeOverview, makeRa
 import { buildEvolutionChart, buildMonthlyChart, buildSeriesChart, niceCeil, sparklinePoints } from './chart-geometry';
 import { toDashboardError } from './dashboard-error';
 import { parseFilterParams, toFilterQueryParams } from './dashboard-url';
-import { buildDiscountTable } from './discount-view';
 import { FORECAST_STATUS_VIEW, buildForecastBar, resolveWorkdayState } from './forecast-view';
 import {
   adjustSuggestion,
@@ -256,21 +255,6 @@ describe('mapa, rankings, desconto e busca', () => {
     expect(rows[0].barPct).toBe(100);
     expect(rows[1].barPct).toBeLessThan(100);
     expect(filterRanking(rows, 'vendedor 2').length).toBe(1);
-  });
-
-  it('desconto por vendedor: ordena, marca acima do limite e posiciona o marcador', () => {
-    const view = buildDiscountTable(
-      [
-        { seller: 'A', revenue: 1, discount: 10, discountPct: 0.1, promoSales: 0, promoPct: 0 },
-        { seller: 'B', revenue: 1, discount: 50, discountPct: 0.35, promoSales: 0, promoPct: 0 },
-      ],
-      30,
-    );
-    expect(view.rows[0].seller).toBe('B');
-    expect(view.rows[0].isOverLimit).toBeTrue();
-    expect(view.rows[1].isOverLimit).toBeFalse();
-    expect(view.limitMarkerPct).toBeGreaterThan(0);
-    expect(view.limitMarkerPct).toBeLessThanOrEqual(100);
   });
 
   it('termo de busca ABC: mínimo 2 e máximo 60 caracteres', () => {

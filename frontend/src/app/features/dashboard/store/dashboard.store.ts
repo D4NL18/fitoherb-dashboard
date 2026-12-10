@@ -5,7 +5,7 @@
  *   anteriores são mantidos em caso de falha de atualização.
  * - Auto-refresh do Relatório do Dia a cada 5 min, pausado enquanto a aba está oculta (P-192).
  * Os blocos ③④⑤ (rankings, mapa, Curva ABC) só carregam depois de ativados pelo `@defer (on viewport)`.
- * Não usa localStorage (exceto o limite de alerta, via `DiscountLimitStorageService`).
+ * Não usa localStorage.
  */
 import { DestroyRef, Injectable, WritableSignal, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -32,7 +32,6 @@ import {
   createBlockState,
 } from '../models/dashboard.models';
 import { DashboardApiService, PeriodQuery } from '../services/dashboard-api.service';
-import { DiscountLimitStorageService } from '../services/discount-limit-storage.service';
 import { PageVisibilityService } from '../services/page-visibility.service';
 import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
 import { addDays, isValidDashboardDate, lastDayOfMonth, parseIsoMonth, toIsoDate, todayIso } from '../utils/dashboard-dates';
@@ -48,7 +47,6 @@ export class DashboardStore {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly visibility = inject(PageVisibilityService);
-  private readonly limitStorage = inject(DiscountLimitStorageService);
   private readonly destroyRef = inject(DestroyRef);
 
   // ---- filtro global
@@ -71,7 +69,6 @@ export class DashboardStore {
   readonly detailMetric = signal<SeriesMetric | null>(null);
   readonly detailReference = signal<DashboardReference | null>(null);
 
-  readonly discountLimitPct = signal<number>(this.limitStorage.read());
 
   readonly comparisonPhrase = computed(() =>
     buildComparisonPhrase(this.period(), this.overview().data?.kpis.revenue ?? null),
@@ -142,10 +139,6 @@ export class DashboardStore {
     this.referenceDate.set(date);
     this.syncUrl();
     this.loadPeriodBlocks();
-  }
-
-  setDiscountLimit(value: number): void {
-    this.discountLimitPct.set(this.limitStorage.write(value));
   }
 
   // ------------------------------------------------------------------ carga

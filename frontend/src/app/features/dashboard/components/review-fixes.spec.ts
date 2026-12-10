@@ -12,7 +12,6 @@ import { DASHBOARD_HELP } from '../utils/dashboard-help-copy';
 import { AbcTableComponent } from './abc-table/abc-table.component';
 import { GoalModalComponent } from './goal-modal/goal-modal.component';
 import { KpiCardComponent } from './kpi-card/kpi-card.component';
-import { SellerDiscountTableComponent } from './seller-discount-table/seller-discount-table.component';
 import { TodayCompositionCardComponent } from './today-composition-card/today-composition-card.component';
 import { TodayOpsGridComponent } from './today-ops-grid/today-ops-grid.component';
 
@@ -102,52 +101,6 @@ describe('TodayCompositionCardComponent', () => {
     expect(labels).not.toContain('Ajuda sobre Venda bruta');
     expect(labels).not.toContain('Ajuda sobre Venda líquida');
     expect(labels).toContain('Ajuda sobre CMV');
-  });
-});
-
-describe('SellerDiscountTableComponent', () => {
-  let fixture: ComponentFixture<SellerDiscountTableComponent>;
-  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const input = (): HTMLInputElement => el().querySelector('#dsh-discount-limit') as HTMLInputElement;
-
-  beforeEach(() => {
-    fixture = TestBed.createComponent(SellerDiscountTableComponent);
-    fixture.componentRef.setInput('rows', makeToday().discountBySeller);
-    fixture.componentRef.setInput('limitPct', 30);
-    fixture.detectChanges();
-  });
-
-  it('tem 4 colunas: Vendedor, Receita, Desconto e Em promoção (%)', () => {
-    const headers = Array.from(el().querySelectorAll('thead th')).map((th) => th.textContent?.trim());
-    expect(headers.length).toBe(4);
-    expect(headers[0]).toBe('Vendedor');
-    expect(headers[1]).toBe('Receita');
-    expect(headers[2]).toContain('Desconto');
-    expect(headers[3]).toBe('Em promoção');
-    const firstRow = el().querySelector('tbody tr') as HTMLElement;
-    expect(firstRow.textContent).toContain('R$ 9.000,00');
-    expect(firstRow.textContent).toContain('5%'); // promoção em % (VENDEDOR 2, o de maior desconto)
-  });
-
-  it('limite fora de 0–100 mostra erro junto ao campo e não grava; valor válido limpa o erro e grava', () => {
-    const spy = jasmine.createSpy('limitChange');
-    fixture.componentInstance.limitChange.subscribe(spy);
-
-    input().value = '150';
-    input().dispatchEvent(new Event('input'));
-    input().dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(input().getAttribute('aria-invalid')).toBe('true');
-    expect(el().querySelector('.dsh-field-error')?.textContent).toContain('entre 0 e 100');
-    expect(spy).not.toHaveBeenCalled();
-
-    input().value = '25';
-    input().dispatchEvent(new Event('input'));
-    input().dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(input().getAttribute('aria-invalid')).toBeNull();
-    expect(el().querySelector('.dsh-field-error')).toBeNull();
-    expect(spy).toHaveBeenCalledOnceWith(25);
   });
 });
 

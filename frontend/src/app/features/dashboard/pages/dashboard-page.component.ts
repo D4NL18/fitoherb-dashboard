@@ -16,7 +16,6 @@ import { PeriodEvolutionChartComponent } from '../components/period-evolution-ch
 import { PeriodFilterComponent } from '../components/period-filter/period-filter.component';
 import { RevenueGoalCardComponent } from '../components/revenue-goal-card/revenue-goal-card.component';
 import { SectionSkeletonComponent } from '../components/section-skeleton/section-skeleton.component';
-import { SellerDiscountTableComponent } from '../components/seller-discount-table/seller-discount-table.component';
 import { TodayCompositionCardComponent } from '../components/today-composition-card/today-composition-card.component';
 import { TodayForecastCardComponent } from '../components/today-forecast-card/today-forecast-card.component';
 import { TodayOpsGridComponent } from '../components/today-ops-grid/today-ops-grid.component';
@@ -39,7 +38,6 @@ import { buildDetailTitle } from '../utils/metric-format';
     TodayForecastCardComponent,
     TodayOpsGridComponent,
     TodayCompositionCardComponent,
-    SellerDiscountTableComponent,
     PeriodFilterComponent,
     RevenueGoalCardComponent,
     KpiCardComponent,
@@ -89,9 +87,6 @@ import { buildDetailTitle } from '../utils/metric-format';
             </div>
             <div class="dsh-span-12">
               <app-dsh-today-composition-card [composition]="today.composition" [monthMarginPct]="monthMarginPct()" />
-            </div>
-            <div class="dsh-span-12">
-              <app-dsh-seller-discount-table [rows]="today.discountBySeller" [limitPct]="store.discountLimitPct()" (limitChange)="store.setDiscountLimit($event)" />
             </div>
           </div>
           }

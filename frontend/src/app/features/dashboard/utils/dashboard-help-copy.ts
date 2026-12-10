@@ -54,12 +54,6 @@ export const DASHBOARD_HELP = {
     howToAnalyze: 'Exibido apenas como informação: a margem exibida é venda líquida menos CMV.',
     insight: 'Use só como referência de custo tributário; a margem exibida não desconta este valor.',
   },
-  discountBySeller: {
-    title: 'Desconto por vendedor',
-    whatIs: 'Para cada vendedor, quanto foi cedido sobre o preço de tabela hoje e quanto da receita foi em promoção.',
-    howToAnalyze: 'A barra mostra o percentual sobre a tabela; o traço marca o limite de alerta que você definiu.',
-    insight: 'Vendedor acima do limite aparece em vermelho; abra a venda para entender se foi promoção ou negociação.',
-  },
   revenue: {
     title: 'Faturamento',
     whatIs: 'Faturamento líquido do período, com devoluções abatidas.',

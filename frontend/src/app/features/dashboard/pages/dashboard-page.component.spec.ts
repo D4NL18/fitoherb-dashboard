@@ -6,7 +6,6 @@ import { DeferBlockBehavior, TestBed, ComponentFixture } from '@angular/core/tes
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { DashboardApiService } from '../services/dashboard-api.service';
-import { DiscountLimitStorageService } from '../services/discount-limit-storage.service';
 import { META, envelope, makeComparison, makeOverview, makeSeries, makeToday } from '../testing/dashboard-fixtures';
 import { DashboardPageComponent } from './dashboard-page.component';
 
@@ -25,7 +24,6 @@ describe('DashboardPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: DashboardApiService, useValue: api },
-        { provide: DiscountLimitStorageService, useValue: { read: () => 30, write: (v: number) => v } },
       ],
     }).compileComponents();
   });
@@ -41,7 +39,7 @@ describe('DashboardPageComponent', () => {
     expect(text).toContain('Relatório do dia');
     expect(text).toContain('R$ 280.000,00');
     expect(text).toContain('Composição da venda de hoje');
-    expect(text).toContain('Desconto por vendedor');
+    expect(text).not.toContain('Desconto por vendedor');
     expect(text).toContain('atualizado às');
     expect(el().querySelectorAll('[role="radio"]').length).toBe(4);
     expect(el().querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('Mês');

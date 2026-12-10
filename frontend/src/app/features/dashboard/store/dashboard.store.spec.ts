@@ -7,7 +7,6 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { AbcData, DashboardEnvelope, TodayData, TodayMeta } from '../models/dashboard.models';
 import { DashboardApiService } from '../services/dashboard-api.service';
-import { DiscountLimitStorageService } from '../services/discount-limit-storage.service';
 import { PageVisibilityService } from '../services/page-visibility.service';
 import { META, envelope, makeAbc, makeAbcItems, makeCities, makeOverview, makeRanking, makeSeries, makeToday } from '../testing/dashboard-fixtures';
 import { TODAY_REFRESH_MS } from '../utils/dashboard-constants';
@@ -34,7 +33,6 @@ describe('DashboardStore', () => {
   let router: jasmine.SpyObj<Router>;
   let query$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let visibility: FakeVisibility;
-  let limitStorage: { read: jasmine.Spy; write: jasmine.Spy };
 
   function createStore(params: Record<string, string> = {}): DashboardStore {
     query$ = new BehaviorSubject(convertToParamMap(params));
@@ -45,7 +43,6 @@ describe('DashboardStore', () => {
         { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { queryParamMap: query$.asObservable() } },
         { provide: PageVisibilityService, useValue: visibility },
-        { provide: DiscountLimitStorageService, useValue: limitStorage },
       ],
     });
     return TestBed.inject(DashboardStore);
@@ -53,7 +50,6 @@ describe('DashboardStore', () => {
 
   beforeEach(() => {
     visibility = new FakeVisibility();
-    limitStorage = { read: jasmine.createSpy('read').and.returnValue(30), write: jasmine.createSpy('write').and.callFake((v: number) => v) };
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
     api = jasmine.createSpyObj<DashboardApiService>('DashboardApiService', [
@@ -250,13 +246,6 @@ describe('DashboardStore', () => {
       expect(store.detail().data?.points.length).toBe(2);
       store.closeDetail();
       expect(store.detailMetric()).toBeNull();
-    });
-
-    it('persiste o limite de alerta de desconto pelo serviço de armazenamento', () => {
-      const store = createStore();
-      store.setDiscountLimit(25);
-      expect(limitStorage.write).toHaveBeenCalledWith(25);
-      expect(store.discountLimitPct()).toBe(25);
     });
 
     it('"ver semana anterior" volta 7 dias e usa o período SEMANA', () => {
