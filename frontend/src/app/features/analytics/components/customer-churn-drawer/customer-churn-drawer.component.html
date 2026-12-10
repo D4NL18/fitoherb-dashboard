@@ -134,7 +134,10 @@
           }
 
           <div class="score-box">
-            <span id="drawer-score-heading" class="metric-label">Score de prioridade</span>
+            <span id="drawer-score-heading" class="metric-label metric-label-inline">
+              Score de prioridade
+              <app-info-help topicLabel="Score de prioridade" [content]="helpCopy.priorityScore" size="xs" preferredAlign="end" />
+            </span>
             <span class="score-value tabular">{{ c.scorePrioridade | brl }}</span>
           </div>
         </div>
@@ -147,11 +150,17 @@
 
         <dl class="metrics-grid">
           <div class="metric-item">
-            <dt class="metric-label">Dias sem comprar</dt>
+            <dt class="metric-label metric-label-inline">
+              Dias sem comprar
+              <app-info-help topicLabel="Dias sem comprar" [content]="helpCopy.daysWithoutPurchase" size="xs" preferredAlign="start" />
+            </dt>
             <dd class="metric-val tabular">{{ c.diasSemComprar | ptDecimal }} dias</dd>
           </div>
           <div class="metric-item">
-            <dt class="metric-label">Último pedido</dt>
+            <dt class="metric-label metric-label-inline">
+              Último pedido
+              <app-info-help topicLabel="Último pedido" [content]="helpCopy.lastOrder" size="xs" preferredAlign="end" />
+            </dt>
             <dd class="metric-val tabular">
               @if (c.dataUltimoPedido) {
                 {{ c.dataUltimoPedido | ptDate }}
@@ -161,7 +170,10 @@
             </dd>
           </div>
           <div class="metric-item">
-            <dt class="metric-label">Cadência típica</dt>
+            <dt class="metric-label metric-label-inline">
+              Cadência típica
+              <app-info-help topicLabel="Cadência típica" [content]="helpCopy.typicalCadence" size="xs" preferredAlign="start" />
+            </dt>
             <dd class="metric-val tabular">
               @if (!c.historicoCurto && c.gapTipico !== null) {
                 {{ c.gapTipico | ptDecimal: 1 }} dias (régua {{ c.diasReferencia | ptDecimal }}d)
@@ -173,14 +185,20 @@
             </dd>
           </div>
           <div class="metric-item">
-            <dt class="metric-label">Faturamento médio</dt>
+            <dt class="metric-label metric-label-inline">
+              Faturamento médio
+              <app-info-help topicLabel="Faturamento médio mensal" [content]="helpCopy.avgMonthlyRevenue" size="xs" preferredAlign="end" />
+            </dt>
             <dd class="metric-val tabular">{{ c.faturamentoMedioMensal | brl }}/mês</dd>
           </div>
         </dl>
       </section>
 
       <section class="detail-section" aria-labelledby="drawer-trend-heading">
-        <h3 id="drawer-trend-heading" class="section-heading">Tendência trimestral</h3>
+        <h3 id="drawer-trend-heading" class="section-heading metric-label-inline">
+          Tendência trimestral
+          <app-info-help topicLabel="Tendência trimestral" [content]="helpCopy.quarterlyTrend" size="xs" preferredAlign="start" />
+        </h3>
         @if (quarterlyTrend(); as trend) {
           <div class="trend-card" [class]="trend.cssClass">
             <span class="trend-symbol" aria-hidden="true">{{ trend.symbol }}</span>
@@ -199,7 +217,10 @@
       </section>
 
       <section class="detail-section" aria-labelledby="drawer-history-heading">
-        <h3 id="drawer-history-heading" class="section-heading">Faturamento mensal recente</h3>
+        <h3 id="drawer-history-heading" class="section-heading metric-label-inline">
+          Faturamento mensal recente
+          <app-info-help topicLabel="Faturamento mensal recente" [content]="helpCopy.monthlyHistory" size="xs" preferredAlign="start" />
+        </h3>
         @if (sortedHistory().length > 0) {
           <ul class="history-list">
             @for (month of sortedHistory(); track month.anoMes) {
@@ -227,8 +248,9 @@
       </section>
 
       <section class="detail-section" aria-labelledby="drawer-products-heading">
-        <h3 id="drawer-products-heading" class="section-heading">
+        <h3 id="drawer-products-heading" class="section-heading metric-label-inline">
           Produtos que deixou de comprar (&gt; 60 dias)
+          <app-info-help topicLabel="Produtos que deixou de comprar" [content]="helpCopy.lostProducts" size="xs" preferredAlign="start" />
         </h3>
         @if (c.produtosPerdidos.length > 0) {
           <ul class="lost-products-list">

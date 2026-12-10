@@ -28,6 +28,8 @@ import { TrendRowComponent } from '../trend-row/trend-row.component';
 import { TrendRowValuesComponent } from '../trend-row-values/trend-row-values.component';
 import { TrendPagerComponent } from '../trend-pager/trend-pager.component';
 import { TrendErrorBannerComponent } from '../trend-error-banner/trend-error-banner.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SALES_TREND_HELP_COPY } from '../../utils/sales-trend-help-copy';
 
 @Component({
   selector: 'tbody[appTrendSupplierGroup]',
@@ -39,6 +41,7 @@ import { TrendErrorBannerComponent } from '../trend-error-banner/trend-error-ban
     TrendRowValuesComponent,
     TrendPagerComponent,
     TrendErrorBannerComponent,
+    InfoHelpComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -94,8 +97,9 @@ import { TrendErrorBannerComponent } from '../trend-error-banner/trend-error-ban
           <div class="detail-header">
             <div class="detail-header-info">
               <span class="detail-caption">Produtos de {{ supplier().fornecedor }}</span>
-              <span class="detail-subcaption">
+              <span class="detail-subcaption metric-label-inline">
                 Contribuição calculada sobre a soma de vendas do fornecedor
+                <app-info-help topicLabel="Contribuição no fornecedor" [content]="helpCopy.supplierContribution" size="xs" preferredAlign="start" />
               </span>
             </div>
 
@@ -438,6 +442,7 @@ import { TrendErrorBannerComponent } from '../trend-error-banner/trend-error-ban
   `],
 })
 export class TrendSupplierGroupComponent {
+  protected readonly helpCopy = SALES_TREND_HELP_COPY;
   readonly supplier = input.required<TrendSupplierRow>();
   readonly detailState = input<SupplierDetailState | null>(null);
   readonly metric = input.required<TrendMetric>();

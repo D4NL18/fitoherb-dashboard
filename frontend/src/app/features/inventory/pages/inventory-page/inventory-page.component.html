@@ -5,10 +5,6 @@
       <div class="title-group">
         <div class="title-with-badge">
           <h2 class="hero-title">Previsão de Estoque e Compras</h2>
-          <span class="tag tag-neutral">
-            <span aria-hidden="true">Política {{ appliedPolicy().minCoverageDays }}–{{ appliedPolicy().maxCoverageDays }} dias</span>
-            <span class="sr-only">Política de {{ appliedPolicy().minCoverageDays }} a {{ appliedPolicy().maxCoverageDays }} dias de estoque</span>
-          </span>
         </div>
         <p class="hero-subtitle">
           Compra quando o estoque chega ao mínimo ({{ appliedPolicy().minCoverageDays }}d) e repõe até o máximo ({{ appliedPolicy().maxCoverageDays }}d).
@@ -95,18 +91,20 @@
       @if (kpis(); as kpi) {
         <div class="proof-bar" aria-busy="false">
           <div class="kpi-card card-danger">
-            <div class="kpi-label">
+            <div class="kpi-label metric-label-inline">
               <span class="status-dot dot-danger" aria-hidden="true"></span>
-              Ruptura Iminente
+              <span>Ruptura Iminente</span>
+              <app-info-help topicLabel="Ruptura iminente" [content]="helpCopy.criticalStockout" size="xs" preferredAlign="start" />
             </div>
             <div class="kpi-value">{{ kpi.skusEmRupturaCritica }} <span class="kpi-unit">SKUs</span></div>
             <div class="kpi-sub">Estoque acaba antes de um pedido chegar ({{ appliedPolicy().leadTimeDays }} dias)</div>
           </div>
 
           <div class="kpi-card card-warning">
-            <div class="kpi-label">
+            <div class="kpi-label metric-label-inline">
               <span class="status-dot dot-warning" aria-hidden="true"></span>
-              Abaixo do Mínimo
+              <span>Abaixo do Mínimo</span>
+              <app-info-help topicLabel="Abaixo do mínimo" [content]="helpCopy.belowMin" size="xs" />
             </div>
             <div class="kpi-value">{{ kpi.skusNecessitamReposicao }} <span class="kpi-unit">SKUs</span></div>
             <div class="kpi-sub">
@@ -115,9 +113,10 @@
           </div>
 
           <div class="kpi-card card-healthy">
-            <div class="kpi-label">
+            <div class="kpi-label metric-label-inline">
               <span class="status-dot dot-healthy" aria-hidden="true"></span>
-              Estoque Saudável
+              <span>Estoque Saudável</span>
+              <app-info-help topicLabel="Estoque saudável" [content]="helpCopy.healthyStock" size="xs" />
             </div>
             <div class="kpi-value">{{ kpi.skusEstoqueSaudavel }} <span class="kpi-unit">SKUs</span></div>
             <div class="kpi-sub">
@@ -126,9 +125,10 @@
           </div>
 
           <div class="kpi-card card-overstock">
-            <div class="kpi-label">
+            <div class="kpi-label metric-label-inline">
               <span class="status-dot dot-overstock" aria-hidden="true"></span>
-              Acima do Máximo
+              <span>Acima do Máximo</span>
+              <app-info-help topicLabel="Acima do máximo" [content]="helpCopy.overstock" size="xs" />
             </div>
             <div class="kpi-value">{{ kpi.skusEmOverstock }} <span class="kpi-unit">SKUs</span></div>
             <div class="kpi-sub">
@@ -137,12 +137,13 @@
           </div>
 
           <div class="kpi-card card-financial">
-            <div class="kpi-label">
+            <div class="kpi-label metric-label-inline">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                 <line x1="12" y1="1" x2="12" y2="23"></line>
                 <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
               </svg>
-              Investimento Sugerido
+              <span>Investimento Sugerido</span>
+              <app-info-help topicLabel="Investimento sugerido" [content]="helpCopy.suggestedInvestment" size="xs" preferredAlign="end" />
             </div>
             <div class="kpi-value-highlight">R$ {{ kpi.investimentoTotalSugerido | number:'1.2-2' }}</div>
             <div class="kpi-sub">
@@ -331,18 +332,29 @@
               }
             </th>
             <th scope="col" class="col-fornecedor">Laboratório</th>
-            <th scope="col" class="text-center col-curva">Curva</th>
+            <th scope="col" class="text-center col-curva">
+              <span class="metric-label-inline is-centered">
+                Curva
+                <app-info-help topicLabel="Curva ABC" [content]="helpCopy.abcCurve" size="xs" />
+              </span>
+            </th>
             <th scope="col" (click)="toggleSort('estoqueAtual')" (keydown.enter)="toggleSort('estoqueAtual')" tabindex="0" class="sortable text-center col-estoque">
-              Est. Atual
-              @if (sortColumn() === 'estoqueAtual') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Est. Atual
+                <app-info-help topicLabel="Estoque atual" [content]="helpCopy.currentStock" size="xs" />
+                @if (sortColumn() === 'estoqueAtual') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
             <th scope="col" (click)="toggleSort('vmd')" (keydown.enter)="toggleSort('vmd')" tabindex="0" class="sortable text-center col-vmd">
-              Giro/Dia
-              @if (sortColumn() === 'vmd') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Giro/Dia
+                <app-info-help topicLabel="Giro por dia (VMD)" [content]="helpCopy.vmd" size="xs" />
+                @if (sortColumn() === 'vmd') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
             <th
               scope="col"
@@ -350,12 +362,14 @@
               (keydown.enter)="toggleSort('diasCobertura')"
               tabindex="0"
               class="sortable text-center col-autonomia"
-              [title]="'Dias de cobertura = estoque atual ÷ giro/dia. Política: ' + appliedPolicy().minCoverageDays + '–' + appliedPolicy().maxCoverageDays + ' dias.'"
             >
-              Autonomia
-              @if (sortColumn() === 'diasCobertura') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Autonomia
+                <app-info-help topicLabel="Autonomia de estoque" [content]="helpCopy.coverageDays" size="xs" />
+                @if (sortColumn() === 'diasCobertura') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
             <th
               scope="col"
@@ -363,9 +377,11 @@
               (keydown.enter)="toggleSort('estoqueMinimo')"
               tabindex="0"
               class="sortable text-center col-min"
-              [title]="'Estoque mínimo: ' + appliedPolicy().minCoverageDays + ' dias de venda, em unidades'"
             >
-              <span class="th-main">Est. Mínimo</span>
+              <span class="th-main metric-label-inline is-centered">
+                Est. Mínimo
+                <app-info-help topicLabel="Estoque mínimo" [content]="helpCopy.minStock" size="xs" />
+              </span>
               <span class="th-sub">{{ appliedPolicy().minCoverageDays }}d</span>
               @if (sortColumn() === 'estoqueMinimo') {
                 <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
@@ -377,32 +393,48 @@
               (keydown.enter)="toggleSort('estoqueMaximo')"
               tabindex="0"
               class="sortable text-center col-max"
-              [title]="'Estoque máximo: ' + appliedPolicy().maxCoverageDays + ' dias de venda, em unidades'"
             >
-              <span class="th-main">Est. Máximo</span>
+              <span class="th-main metric-label-inline is-centered">
+                Est. Máximo
+                <app-info-help topicLabel="Estoque máximo" [content]="helpCopy.maxStock" size="xs" />
+              </span>
               <span class="th-sub">{{ appliedPolicy().maxCoverageDays }}d</span>
               @if (sortColumn() === 'estoqueMaximo') {
                 <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
               }
             </th>
             <th scope="col" (click)="toggleSort('qtdSugeridaCompra')" (keydown.enter)="toggleSort('qtdSugeridaCompra')" tabindex="0" class="sortable text-center highlight-col col-compra">
-              Sug. Compra
-              @if (sortColumn() === 'qtdSugeridaCompra') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Sug. Compra
+                <app-info-help topicLabel="Sugestão de compra" [content]="helpCopy.suggestedQty" size="xs" />
+                @if (sortColumn() === 'qtdSugeridaCompra') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
-            <th scope="col" class="text-center col-custo">Custo</th>
+            <th scope="col" class="text-center col-custo">
+              <span class="metric-label-inline is-centered">
+                Custo
+                <app-info-help topicLabel="Custo unitário" [content]="helpCopy.unitCost" size="xs" />
+              </span>
+            </th>
             <th scope="col" (click)="toggleSort('investimentoTotalItem')" (keydown.enter)="toggleSort('investimentoTotalItem')" tabindex="0" class="sortable text-center highlight-col col-investimento">
-              Investimento
-              @if (sortColumn() === 'investimentoTotalItem') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Investimento
+                <app-info-help topicLabel="Investimento do item" [content]="helpCopy.itemInvestment" size="xs" preferredAlign="end" />
+                @if (sortColumn() === 'investimentoTotalItem') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
             <th scope="col" (click)="toggleSort('status')" (keydown.enter)="toggleSort('status')" tabindex="0" class="sortable text-center col-status">
-              Status
-              @if (sortColumn() === 'status') {
-                <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
-              }
+              <span class="metric-label-inline is-centered">
+                Status
+                <app-info-help topicLabel="Status operacional" [content]="helpCopy.status" size="xs" preferredAlign="end" />
+                @if (sortColumn() === 'status') {
+                  <span class="sort-indicator">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
             </th>
           </tr>
         </thead>

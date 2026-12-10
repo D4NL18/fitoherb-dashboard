@@ -4,8 +4,10 @@
  * Gráfico de Faixas + Tabela Mensal, Bloco Segregado P75 e Lista Top-10 Similares.
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { InfoHelpComponent } from '../../../../../../shared/components/info-help/info-help.component';
 import { NewProductForecastData, SimilarProductItem } from '../../../../models/new-product.model';
 import { BrlPipe, PtDecimalPipe, PtPercentPipe } from '../../../../pipes/pt-br-format.pipes';
+import { NEW_PRODUCT_HELP_COPY } from '../../../../utils/new-product-help-copy';
 import { NewProductBandChartComponent } from '../new-product-band-chart/new-product-band-chart.component';
 
 interface ViabilityBadgeView {
@@ -34,7 +36,7 @@ const NEUTRAL_CONFIDENCES = new Set(['BAIXA', 'INSUFICIENTE', 'PADRAO']);
 @Component({
   selector: 'app-new-product-results',
   standalone: true,
-  imports: [BrlPipe, PtDecimalPipe, PtPercentPipe, NewProductBandChartComponent],
+  imports: [BrlPipe, PtDecimalPipe, PtPercentPipe, NewProductBandChartComponent, InfoHelpComponent],
   templateUrl: './new-product-results.component.html',
   styleUrl: './new-product-results.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +47,8 @@ export class NewProductResultsComponent {
   readonly selectedSimilarSku = input<string | null>(null);
 
   readonly explainSimilar = output<{ similar: SimilarProductItem; trigger: HTMLElement | null }>();
+
+  protected readonly helpCopy = NEW_PRODUCT_HELP_COPY;
 
   protected readonly horizonMonths = computed(() => {
     const reqHorizon = this.data().inputSummary.horizonMonths;

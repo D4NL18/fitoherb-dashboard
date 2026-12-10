@@ -17,6 +17,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
 import { CustomerChurnDetailData } from '../../models/churn.model';
 import {
   ChurnStatusDisplay,
@@ -25,6 +26,7 @@ import {
   sortMonthlyHistoryAsc,
 } from '../../pages/churn-page/churn-page.helpers';
 import { BrlPipe, PtDatePipe, PtDecimalPipe } from '../../pipes/pt-br-format.pipes';
+import { CHURN_HELP_COPY } from '../../utils/churn-help-copy';
 
 export interface QuarterlyTrendView {
   symbol: '▲' | '▼' | '▬';
@@ -48,12 +50,13 @@ const MIN_BAR_PERCENT = 4;
 @Component({
   selector: 'app-customer-churn-drawer',
   standalone: true,
-  imports: [BrlPipe, PtDecimalPipe, PtDatePipe],
+  imports: [BrlPipe, PtDecimalPipe, PtDatePipe, InfoHelpComponent],
   templateUrl: './customer-churn-drawer.component.html',
   styleUrl: './customer-churn-drawer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CustomerChurnDrawerComponent {
+  protected readonly helpCopy = CHURN_HELP_COPY;
   readonly customer = input<CustomerChurnDetailData | null>(null);
   readonly customerCode = input<number | null>(null);
   readonly isOpen = input<boolean>(false);

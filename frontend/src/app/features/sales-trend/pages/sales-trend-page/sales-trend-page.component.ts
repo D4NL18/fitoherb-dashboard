@@ -26,6 +26,8 @@ import { PeriodLegendComponent } from '../../components/period-legend/period-leg
 import { ReadingGuideComponent } from '../../components/reading-guide/reading-guide.component';
 import { InlineNoticeComponent } from '../../components/inline-notice/inline-notice.component';
 import { getDisplayErrorMessage } from '../../utils/trend-error';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SALES_TREND_HELP_COPY } from '../../utils/sales-trend-help-copy';
 
 @Component({
   selector: 'app-sales-trend-page',
@@ -42,6 +44,7 @@ import { getDisplayErrorMessage } from '../../utils/trend-error';
     PeriodLegendComponent,
     ReadingGuideComponent,
     InlineNoticeComponent,
+    InfoHelpComponent,
   ],
   providers: [SalesTrendStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,7 +54,15 @@ import { getDisplayErrorMessage } from '../../utils/trend-error';
         <!-- Hero da Feature -->
         <header class="feature-hero">
           <div class="hero-main">
-            <h1 class="hero-title">Tendência de Vendas</h1>
+            <h1 class="hero-title metric-label-inline">
+              Tendência de Vendas
+              <app-info-help
+                topicLabel="Tendência de Vendas"
+                [content]="helpCopy.overview"
+                size="md"
+                preferredAlign="start"
+              />
+            </h1>
             <p class="hero-subtitle">
               {{ subtitleText() }}
             </p>
@@ -344,6 +355,7 @@ export class SalesTrendPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   formatIsoDate = formatIsoDate;
+  protected readonly helpCopy = SALES_TREND_HELP_COPY;
 
   // Set local para controle de linhas de produto expandidas
   readonly expandedProductSkus = signal<Set<string | number>>(new Set());

@@ -1,4 +1,4 @@
-import { InfoHelpContent } from '../components/info-help/info-help.component';
+import { InfoHelpContent } from '../../../shared/components/info-help/info-help.component';
 import { ProductElasticityMetrics } from '../models/elasticity.models';
 import { formatPriceReactionHint, formatPriceReactionRangeHint } from './elasticity-view';
 import { formatDecimal, formatPercent } from './pt-br-format';

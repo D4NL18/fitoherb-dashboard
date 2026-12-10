@@ -19,7 +19,10 @@
           </div>
         </div>
       }
-      <h1 class="feature-title">Pricing Predictor</h1>
+      <h1 class="feature-title metric-label-inline">
+        Pricing Predictor
+        <app-info-help topicLabel="Pricing Predictor" [content]="helpCopy.overview" size="md" preferredAlign="start" />
+      </h1>
       <p class="feature-subtitle">Inteligência Comercial B2B • Precificação Compensatória em Cesta Fechada</p>
     </div>
 
@@ -296,30 +299,35 @@
               <th class="cursor-pointer" (click)="toggleSort('papelEstrategico')">
                 <div class="th-content">
                   <span>Papel</span>
+                  <app-info-help topicLabel="Papel estratégico" [content]="helpCopy.strategicRole" size="xs" />
                   <span class="sort-icon">{{ sortColumn() === 'papelEstrategico' ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
                 </div>
               </th>
               <th class="text-right cursor-pointer" (click)="toggleSort('precoAtual')">
                 <div class="th-content justify-end">
                   <span>Preço Vigente</span>
+                  <app-info-help topicLabel="Preço vigente" [content]="helpCopy.currentPrice" size="xs" />
                   <span class="sort-icon">{{ sortColumn() === 'precoAtual' ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
                 </div>
               </th>
               <th class="text-right cursor-pointer" (click)="toggleSort('novoPreco')">
                 <div class="th-content justify-end">
                   <span>Novo Preço</span>
+                  <app-info-help topicLabel="Novo preço sugerido" [content]="helpCopy.newPrice" size="xs" />
                   <span class="sort-icon">{{ sortColumn() === 'novoPreco' ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
                 </div>
               </th>
               <th class="text-right cursor-pointer" (click)="toggleSort('variacaoPct')">
                 <div class="th-content justify-end">
                   <span>Variação</span>
+                  <app-info-help topicLabel="Variação percentual" [content]="helpCopy.variationPct" size="xs" />
                   <span class="sort-icon">{{ sortColumn() === 'variacaoPct' ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
                 </div>
               </th>
               <th class="cursor-pointer" (click)="toggleSort('regraComercial')">
                 <div class="th-content">
                   <span>Regra Comercial</span>
+                  <app-info-help topicLabel="Regra comercial" [content]="helpCopy.commercialRule" size="xs" preferredAlign="end" />
                   <span class="sort-icon">{{ sortColumn() === 'regraComercial' ? (sortDirection() === 'asc' ? '▲' : '▼') : '↕' }}</span>
                 </div>
               </th>

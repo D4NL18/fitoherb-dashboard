@@ -271,7 +271,7 @@ describe('ProductCatalogExplorerComponent', () => {
       expect(text).toContain('0,77x');
       expect(text).toContain('Mai–Jul');
       expect(text).toContain('Nov–Jan');
-      expect(text).toContain('Venda esporádica (< 6 meses)');
+      expect(text).toContain('Venda esporádica (< 50% meses ativos)');
       expect(element.querySelector('.supplier-group-row th')?.getAttribute('colspan')).toBe('11');
     });
 

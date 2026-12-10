@@ -17,8 +17,10 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { InfoHelpComponent } from '../../../../../../shared/components/info-help/info-help.component';
 import { NewProductForecastRequest, SimilarProductItem } from '../../../../models/new-product.model';
 import { BrlPipe, PtDatePipe, PtDecimalPipe, PtPercentPipe } from '../../../../pipes/pt-br-format.pipes';
+import { NEW_PRODUCT_HELP_COPY } from '../../../../utils/new-product-help-copy';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -32,7 +34,7 @@ const FOCUSABLE_SELECTOR = [
 @Component({
   selector: 'app-new-product-similars-drawer',
   standalone: true,
-  imports: [BrlPipe, PtDatePipe, PtDecimalPipe, PtPercentPipe],
+  imports: [BrlPipe, PtDatePipe, PtDecimalPipe, PtPercentPipe, InfoHelpComponent],
   templateUrl: './new-product-similars-drawer.component.html',
   styleUrl: './new-product-similars-drawer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +45,8 @@ export class NewProductSimilarsDrawerComponent {
   readonly returnFocusTo = input<HTMLElement | null>(null);
 
   readonly closeDrawer = output<void>();
+
+  protected readonly helpCopy = NEW_PRODUCT_HELP_COPY;
 
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);

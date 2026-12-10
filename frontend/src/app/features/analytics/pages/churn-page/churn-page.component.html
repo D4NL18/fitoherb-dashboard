@@ -32,7 +32,10 @@
     @if (resumo(); as kpi) {
       <div class="kpi-banner">
         <article class="kpi-card kpi-critical">
-          <span class="kpi-label">Em risco</span>
+          <span class="kpi-label metric-label-inline">
+            Em risco
+            <app-info-help topicLabel="Clientes em risco" [content]="helpCopy.kpiAtRisk" size="xs" preferredAlign="start" />
+          </span>
           <span class="kpi-value tabular">{{ kpi.totalEmRisco | ptDecimal }}</span>
           <span class="kpi-meta tabular">
             Receita em risco: {{ kpi.receitaMensalEmRisco | brl }}/mês
@@ -40,19 +43,28 @@
         </article>
 
         <article class="kpi-card kpi-warning">
-          <span class="kpi-label">Em alerta</span>
+          <span class="kpi-label metric-label-inline">
+            Em alerta
+            <app-info-help topicLabel="Clientes em alerta" [content]="helpCopy.kpiAlert" size="xs" />
+          </span>
           <span class="kpi-value tabular">{{ kpi.totalAlerta | ptDecimal }}</span>
           <span class="kpi-meta">Acima da cadência típica (1,0×)</span>
         </article>
 
         <article class="kpi-card kpi-positive">
-          <span class="kpi-label">Saudáveis</span>
+          <span class="kpi-label metric-label-inline">
+            Saudáveis
+            <app-info-help topicLabel="Clientes saudáveis" [content]="helpCopy.kpiHealthy" size="xs" />
+          </span>
           <span class="kpi-value tabular">{{ kpi.totalSaudavel | ptDecimal }}</span>
           <span class="kpi-meta">Dentro do ritmo esperado</span>
         </article>
 
         <article class="kpi-card kpi-neutral">
-          <span class="kpi-label">Inativos antigos (&gt; 180d)</span>
+          <span class="kpi-label metric-label-inline">
+            Inativos antigos (&gt; 180d)
+            <app-info-help topicLabel="Inativos antigos" [content]="helpCopy.kpiInactive" size="xs" preferredAlign="end" />
+          </span>
           <span class="kpi-value tabular">{{ kpi.totalInativos | ptDecimal }}</span>
           <span class="kpi-meta">Fila separada de reativação</span>
         </article>
@@ -255,43 +267,57 @@
                 </button>
               </th>
               <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('diasSemComprar')">
-                <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('diasSemComprar')">
-                  <span>Dias s/ comprar</span>
-                  <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'diasSemComprar' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
-                </button>
+                <div class="metric-label-inline is-end">
+                  <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('diasSemComprar')">
+                    <span>Dias s/ comprar</span>
+                    <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'diasSemComprar' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                  </button>
+                  <app-info-help topicLabel="Dias sem comprar" [content]="helpCopy.daysWithoutPurchase" size="xs" />
+                </div>
               </th>
               @if (isInactiveView()) {
                 <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('dataUltimoPedido')">
-                  <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('dataUltimoPedido')">
-                    <span>Último pedido</span>
-                    <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'dataUltimoPedido' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
-                  </button>
+                  <div class="metric-label-inline is-end">
+                    <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('dataUltimoPedido')">
+                      <span>Último pedido</span>
+                      <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'dataUltimoPedido' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                    </button>
+                    <app-info-help topicLabel="Último pedido" [content]="helpCopy.lastOrder" size="xs" />
+                  </div>
                 </th>
               } @else {
                 <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('gapTipico')">
-                  <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('gapTipico')">
-                    <span>Cadência típica</span>
-                    <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'gapTipico' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
-                  </button>
+                  <div class="metric-label-inline is-end">
+                    <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('gapTipico')">
+                      <span>Cadência típica</span>
+                      <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'gapTipico' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                    </button>
+                    <app-info-help topicLabel="Cadência típica" [content]="helpCopy.typicalCadence" size="xs" />
+                  </div>
                 </th>
               }
               <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('faturamentoMedioMensal')">
-                <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('faturamentoMedioMensal')">
-                  <span>Fat. médio/mês</span>
-                  <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'faturamentoMedioMensal' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
-                </button>
+                <div class="metric-label-inline is-end">
+                  <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('faturamentoMedioMensal')">
+                    <span>Fat. médio/mês</span>
+                    <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'faturamentoMedioMensal' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                  </button>
+                  <app-info-help topicLabel="Faturamento médio mensal" [content]="helpCopy.avgMonthlyRevenue" size="xs" />
+                </div>
               </th>
               @if (!isInactiveView()) {
                 <th
                   scope="col"
                   class="num-col"
                   [attr.aria-sort]="getAriaSort('scorePrioridade')"
-                  title="Receita em risco ponderada: Faturamento médio mensal × Fator de urgência (dias sem comprar ÷ régua, máx. 2,0×)"
                 >
-                  <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('scorePrioridade')">
-                    <span>Score prioridade</span>
-                    <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'scorePrioridade' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
-                  </button>
+                  <div class="metric-label-inline is-end">
+                    <button type="button" class="sort-btn sort-btn-num" (click)="toggleSort('scorePrioridade')">
+                      <span>Score prioridade</span>
+                      <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'scorePrioridade' ? (sortDir() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                    </button>
+                    <app-info-help topicLabel="Score de prioridade" [content]="helpCopy.priorityScore" size="xs" preferredAlign="end" />
+                  </div>
                 </th>
               }
               <th scope="col" class="action-col">Diagnóstico</th>

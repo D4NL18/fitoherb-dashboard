@@ -292,6 +292,22 @@ button, input, select, textarea {
   }
 }
 
+/* Utilitário global para alinhamento de rótulos de métricas com <app-info-help> */
+.metric-label-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.metric-label-inline.is-centered {
+  justify-content: center;
+}
+
+.metric-label-inline.is-end {
+  justify-content: flex-end;
+}
+
 @media (max-width: 768px) {
   :root {
     --navbar-height: 58px;

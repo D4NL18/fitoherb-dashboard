@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { InfoHelpComponent } from '../../../../../../shared/components/info-help/info-help.component';
 import { ListPagerComponent } from '../../../../components/list-pager/list-pager.component';
 import {
   CannibalizationMechanism,
@@ -12,6 +13,7 @@ import {
   SignedBrlPipe,
   SignedPercentPipe,
 } from '../../../../pipes/pt-br-format.pipes';
+import { CANNIBALIZATION_HELP_COPY } from '../../../../utils/cannibalization-help-copy';
 import {
   MECHANISM_VISUAL_META,
   MechanismVisualMeta,
@@ -44,6 +46,7 @@ let nextTableId = 0;
     SignedPercentPipe,
     ListPagerComponent,
     SearchableComboboxComponent,
+    InfoHelpComponent,
   ],
   templateUrl: './cannibalization-report-table.component.html',
   styleUrl: './cannibalization-report-table.component.scss',
@@ -74,6 +77,7 @@ export class CannibalizationReportTableComponent {
   readonly selectVictim = output<VictimSelectEvent>();
 
   protected readonly ids = createTableIds();
+  protected readonly helpCopy = CANNIBALIZATION_HELP_COPY;
 
   protected readonly rangeSummary = computed(() => {
     const total = this.totalFilteredCount();

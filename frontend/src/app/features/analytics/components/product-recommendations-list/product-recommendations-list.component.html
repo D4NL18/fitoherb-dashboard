@@ -17,8 +17,14 @@
       </div>
 
       <div class="row-signals">
-        <span class="chip" aria-hidden="true">▲ {{ item.lift | ptDecimal: chipLiftDigits }}× mais que o normal</span>
-        <span class="chip mono" aria-hidden="true">{{ item.pedidosEmComum | ptDecimal }} pedidos</span>
+        <span class="chip metric-label-inline">
+          <span aria-hidden="true">▲ {{ item.lift | ptDecimal: chipLiftDigits }}× mais que o normal</span>
+          <app-info-help topicLabel="Lift da recomendação" [content]="helpCopy.lift" size="xs" preferredAlign="end" />
+        </span>
+        <span class="chip mono metric-label-inline">
+          <span aria-hidden="true">{{ item.pedidosEmComum | ptDecimal }} pedidos</span>
+          <app-info-help topicLabel="Pedidos em comum" [content]="helpCopy.commonOrders" size="xs" preferredAlign="end" />
+        </span>
         @if (item.semEstoque) {
           <span class="tag tag-critical">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
