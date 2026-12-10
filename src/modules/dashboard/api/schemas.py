@@ -193,10 +193,17 @@ class MetricPoint(CamelSchema):
     last_year: Optional[float] = None
 
 
+class ChartPoint(MetricPoint):
+    end: Optional[str] = None  # último dia do agrupamento (semana); None quando o ponto é um dia
+
+
 class SeriesData(CamelSchema):
     metric: str
     granularity: Literal["HOUR", "DAY", "MONTH"]
     points: List[MetricPoint]
+    # Gráfico agrupado por semana no `MES` (P-193); a tabela segue com `points` diários.
+    chart_granularity: Optional[Literal["WEEK"]] = None
+    chart_points: Optional[List[ChartPoint]] = None
 
 
 # ------------------------------------------------------------------ rankings / cidades / ABC

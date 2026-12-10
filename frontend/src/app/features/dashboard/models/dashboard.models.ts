@@ -199,10 +199,19 @@ export interface SeriesPoint {
   lastYear: number | null;
 }
 
+/** Ponto do gráfico agrupado (semana): `label` = primeiro dia, `end` = último dia (ISO). */
+export interface ChartPoint extends SeriesPoint {
+  end: string | null;
+}
+
 export interface SeriesData {
   metric: SeriesMetric;
   granularity: SeriesGranularity;
+  /** Pontos da tabela (um por dia/hora/mês). */
   points: SeriesPoint[];
+  /** No `MES` o gráfico agrupa por semana; nos demais períodos vem `null` e o gráfico usa `points`. */
+  chartGranularity?: 'WEEK' | null;
+  chartPoints?: ChartPoint[] | null;
 }
 
 // ---------------------------------------------------------------- /rankings

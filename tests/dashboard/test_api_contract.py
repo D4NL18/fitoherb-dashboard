@@ -155,6 +155,22 @@ def test_series_dia_receita_por_hora_e_metrica_invalida(client):
     assert bad.status_code == 400 and bad.json()["code"] == "DSH-001" and bad.json()["fields"] == ["metric"]
 
 
+def test_series_mes_grafico_por_semana_e_tabela_por_dia(client):
+    data = client.get(f"{BASE}/series/revenue?period=MES&date=2026-12-09").json()["data"]
+    assert data["granularity"] == "DAY" and len(data["points"]) == 9
+    assert data["chartGranularity"] == "WEEK"
+    weeks = [(p["label"], p["end"]) for p in data["chartPoints"]]
+    assert weeks == [("2026-12-01", "2026-12-06"), ("2026-12-07", "2026-12-09")]
+    total_days = sum(p["value"] or 0 for p in data["points"])
+    assert round(sum(p["value"] or 0 for p in data["chartPoints"]), 2) == round(total_days, 2)
+
+
+@pytest.mark.parametrize("period", ["DIA", "SEMANA", "ANO"])
+def test_series_sem_grafico_semanal_fora_do_mes(client, period):
+    data = client.get(f"{BASE}/series/revenue?period={period}&date=2026-12-09").json()["data"]
+    assert data["chartGranularity"] is None and data["chartPoints"] is None
+
+
 def test_rankings_vendedor_top_e_demais(client):
     body = client.get(f"{BASE}/rankings?period=MES&date=2026-12-09&dimension=SELLER&limit=2").json()
     _assert_envelope(body)
