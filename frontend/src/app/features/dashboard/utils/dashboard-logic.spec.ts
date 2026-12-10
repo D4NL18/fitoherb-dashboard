@@ -212,8 +212,12 @@ describe('gráficos SVG', () => {
 
   it('série do modal e sparkline', () => {
     const chart = buildSeriesChart([{ label: '2026-12-01', value: 10, previous: 5 }, { label: '2026-12-02', value: 20, previous: null }], (v) => String(v));
-    expect(chart.bars.length).toBe(2);
-    expect(chart.previousMarks.length).toBe(1);
+    expect(chart.groups.length).toBe(2);
+    expect(chart.groups[0].current).not.toBeNull();
+    expect(chart.groups[0].previous).not.toBeNull();
+    expect(chart.groups[1].previous).toBeNull();
+    expect(chart.groups[0].previous!.x).toBeLessThan(chart.groups[0].current!.x);
+    expect(chart.xLabels.length).toBe(2);
     expect(sparklinePoints([1, 2], 120, 32, 3).split(' ').length).toBe(2);
     expect(sparklinePoints([1], 120, 32, 3)).toBe('');
   });

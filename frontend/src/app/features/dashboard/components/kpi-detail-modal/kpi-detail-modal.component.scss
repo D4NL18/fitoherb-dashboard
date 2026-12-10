@@ -6,8 +6,18 @@
 .chart { display: block; width: 100%; height: auto; margin-bottom: var(--space-4); }
 .grid { stroke: var(--border-subtle); stroke-width: 1; }
 .axis { fill: var(--text-muted); font-size: 11px; font-family: var(--font-family-body); }
-.bar { fill: var(--color-primary); }
-.mark { fill: var(--bg-surface); stroke: var(--border-strong); stroke-width: 2; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); list-style: none; font-size: 0.8125rem; color: var(--text-secondary); }
+.legend__hint { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: var(--dsh-space-xs); vertical-align: -1px; border-radius: 2px;
+  &.is-current { background-color: var(--color-primary); }
+  &.is-previous { background-color: var(--border-strong); }
+  &.is-empty { height: 2px; background-color: var(--text-muted); }
+}
+.axis.is-sub { font-size: 9.5px; }
+.empty-mark { stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; }
+.hit { fill: transparent; }
+.group:hover .hit { fill: var(--bg-subtle); }
+.bar { &.is-current { fill: var(--color-primary); } &.is-previous { fill: var(--border-strong); } }
 
 .table-wrap { max-height: 280px; }
 .row-label { text-align: left; font-weight: 600; color: var(--text-primary); background: none; position: static; font-size: 0.875rem; letter-spacing: 0; }

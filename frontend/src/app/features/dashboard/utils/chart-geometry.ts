@@ -32,6 +32,17 @@ export interface AxisTick {
 export interface XLabel {
   x: number;
   label: string;
+  /** Segunda linha opcional (dia da semana em séries diárias). */
+  sub?: string;
+}
+
+const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/** Dia da semana abreviado de uma data ISO (yyyy-mm-dd), sem fuso; `undefined` para rótulos que não são datas. */
+export function weekdayShort(label: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(label)) return undefined;
+  const [y, m, d] = label.split('-').map(Number);
+  return WEEKDAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
 export interface Rect {
@@ -264,16 +275,33 @@ export function sparklinePoints(values: (number | null)[], width: number, height
 
 // ------------------------------------------------------------------ série do modal de detalhe
 
+export interface SeriesChartGroup {
+  label: string;
+  /** Barra do período atual (null quando o valor é 0 ou ausente). */
+  current: Rect | null;
+  /** Barra do período anterior, mais clara, ao lado da atual (null quando não há comparação). */
+  previous: Rect | null;
+  /** Faixa clicável/hover que cobre o ponto inteiro (dica com os valores). */
+  hit: Rect;
+  value: number | null;
+  previousValue: number | null;
+  /** Nem o período atual nem o anterior tiveram valor no ponto (ex.: fim de semana, feriado, dia sem nota). */
+  isEmpty: boolean;
+  /** Centro X do ponto, para o marcador de "sem movimento". */
+  centerX: number;
+}
+
 export interface SeriesChartView {
-  bars: Rect[];
-  /** Pontos do período anterior (marcadores) alinhados às barras. */
-  previousMarks: { x: number; y: number }[];
+  groups: SeriesChartGroup[];
   ticks: AxisTick[];
   xLabels: XLabel[];
   max: number;
 }
 
-/** Barras do valor + marcadores do período anterior no mesmo eixo (modal de detalhe, P-193). */
+/** Até este número de pontos, todos os rótulos do eixo X aparecem (ex.: dias de um mês parcial). */
+const SERIES_ALL_LABELS_UP_TO = 16;
+
+/** Barras agrupadas por ponto: atual (escura) ao lado do período anterior (clara) no mesmo eixo (modal, P-193). */
 export function buildSeriesChart(
   points: { label: string; value: number | null; previous: number | null }[],
   formatTick: (value: number) => string,
@@ -282,18 +310,33 @@ export function buildSeriesChart(
   const max = niceCeil(maxOf(points.flatMap((p) => [p.value, p.previous])));
   const slot = plotWidth(l) / Math.max(points.length, 1);
   const baseline = l.top + plotHeight(l);
-  const step = Math.max(1, Math.ceil(points.length / MAX_X_LABELS));
-  const centerX = (i: number): number => l.left + slot * (i + 0.5);
+  const step = points.length <= SERIES_ALL_LABELS_UP_TO ? 1 : Math.max(1, Math.ceil(points.length / MAX_X_LABELS));
+  const hasPrevious = points.some((p) => p.previous !== null);
+  const groupWidth = slot * (hasPrevious ? 0.72 : BAR_WIDTH_RATIO);
+  const barWidth = hasPrevious ? groupWidth / 2 - 1 : groupWidth;
+  const bar = (value: number | null, x: number): Rect | null => {
+    if (!value || value <= 0) return null;
+    const y = yFor(value, max, l);
+    return { x, y, width: barWidth, height: baseline - y };
+  };
   return {
-    bars: points.flatMap((p, i) => {
-      if (!p.value || p.value <= 0) return [];
-      const width = slot * BAR_WIDTH_RATIO;
-      const y = yFor(p.value, max, l);
-      return [{ x: centerX(i) - width / 2, y, width, height: baseline - y }];
+    groups: points.map((p, i) => {
+      const start = l.left + slot * i + (slot - groupWidth) / 2;
+      return {
+        label: p.label,
+        previous: hasPrevious ? bar(p.previous, start) : null,
+        current: bar(p.value, hasPrevious ? start + groupWidth / 2 + 1 : start),
+        hit: { x: l.left + slot * i, y: l.top, width: slot, height: plotHeight(l) },
+        value: p.value,
+        previousValue: p.previous,
+        isEmpty: !(p.value && p.value > 0) && !(p.previous && p.previous > 0),
+        centerX: l.left + slot * (i + 0.5),
+      };
     }),
-    previousMarks: points.flatMap((p, i) => (p.previous === null ? [] : [{ x: centerX(i), y: yFor(p.previous, max, l) }])),
     ticks: buildAxisTicks(max, l, formatTick),
-    xLabels: points.flatMap((p, i) => (i % step === 0 ? [{ x: centerX(i), label: seriesLabel(p.label) }] : [])),
+    xLabels: points.flatMap((p, i) =>
+      i % step === 0 ? [{ x: l.left + slot * (i + 0.5), label: seriesLabel(p.label), sub: step === 1 ? weekdayShort(p.label) : undefined }] : [],
+    ),
     max,
   };
 }
