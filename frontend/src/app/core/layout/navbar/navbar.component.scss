@@ -1,3 +1,12 @@
+/* O host fica sticky (não só o <nav> interno): o <app-navbar> tem a altura da própria barra, então um sticky
+   interno não tem para onde "grudar" e a navbar rolava junto com a página. */
+:host {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
 .platform-navbar {
   position: sticky;
   top: 0;
@@ -133,7 +142,7 @@
 /*
  * Seis itens + pílula do catálogo precisam de ~1290 px (sem a pílula, ~1130 px). Faixas:
  *  - até 1439 px: links mais compactos (padding 12px);
- *  - até 1279 px: some a pílula do catálogo (informação secundária);
+ *  - até 1365 px: some a pílula do catálogo (informação secundária; a 1280 px a barra de rolagem já a empurrava para fora);
  *  - até 1149 px: menu hambúrguer (links em lista vertical).
  */
 @media (max-width: 1439.98px) {
@@ -142,7 +151,7 @@
   }
 }
 
-@media (max-width: 1279.98px) {
+@media (max-width: 1365.98px) {
   .navbar-meta {
     display: none;
   }
