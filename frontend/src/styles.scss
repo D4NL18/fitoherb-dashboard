@@ -154,6 +154,11 @@
   --abc-a: var(--color-primary);
   --abc-b: var(--feedback-warning-bg);
   --abc-c: var(--feedback-neutral-bg);
+  /* Escala de calor do mapa de cidades (participação da cidade em relação à maior praça). */
+  --map-heat-1: #8CC084;
+  --map-heat-2: #2F8F57;
+  --map-heat-3: #E3A12F;
+  --map-heat-4: #D2552B;
   --pattern-to-invoice: repeating-linear-gradient(45deg, var(--color-primary) 0 2px, var(--color-primary-subtle) 2px 6px);
 }
 

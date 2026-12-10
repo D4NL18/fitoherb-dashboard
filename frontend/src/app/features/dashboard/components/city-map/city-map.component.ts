@@ -46,6 +46,23 @@ const HIGHLIGHT_WEIGHT = 3;
 const BASE_WEIGHT = 1.5;
 /** Sem o token `--color-primary` resolvido, o Leaflet herda a cor do texto (nunca um hex fixo no código). */
 const FALLBACK_COLOR = 'currentColor';
+/** Faixas de calor pela posição da cidade no ranking do filtro (tokens `--map-heat-*`, do mais frio ao mais quente). */
+const HEAT_TIERS = [
+  { token: '--map-heat-1', topShare: 1, label: 'Demais' },
+  { token: '--map-heat-2', topShare: 0.6, label: 'Top 60%' },
+  { token: '--map-heat-3', topShare: 0.3, label: 'Top 30%' },
+  { token: '--map-heat-4', topShare: 0.1, label: 'Top 10%' },
+] as const;
+
+/** Índice da faixa para a cidade na posição `rank` (0 = maior receita) entre `count` cidades. */
+export function heatTier(rank: number, count: number): number {
+  const position = count > 0 ? (rank + 1) / count : 1;
+  let tier = 0;
+  HEAT_TIERS.forEach((t, i) => {
+    if (position <= t.topShare) tier = i;
+  });
+  return tier;
+}
 
 @Component({
   selector: 'app-dsh-city-map',
@@ -85,6 +102,11 @@ const FALLBACK_COLOR = 'currentColor';
             @if (isMapShown()) {
               <div #mapWrap class="map-wrap">
                 <div #mapEl class="map" aria-hidden="true"></div>
+                <ul class="heat-legend" aria-hidden="true">
+                  @for (tier of heatLegend; track tier.token) {
+                    <li><span class="heat-legend__dot" [style.background-color]="'var(' + tier.token + ')'"></span>{{ tier.label }}</li>
+                  }
+                </ul>
                 @if (isMapLoading()) {
                   <div class="map__loading skeleton-box" aria-hidden="true"></div>
                 }
@@ -165,6 +187,7 @@ const FALLBACK_COLOR = 'currentColor';
   `,
 })
 export class CityMapComponent {
+  protected readonly heatLegend = [...HEAT_TIERS].reverse();
   private readonly zone = inject(NgZone);
   private readonly document = inject(DOCUMENT);
   private readonly viewport = inject(DashboardViewportService);
@@ -291,18 +314,21 @@ export class CityMapComponent {
     const L = this.leaflet;
     if (!L || !this.map || !this.layer) return;
     const layer = this.layer;
-    const color = this.themeColor();
+    const palette = HEAT_TIERS.map((tier) => this.cssColor(tier.token));
     this.zone.runOutsideAngular(() => {
       layer.clearLayers();
       this.markers.clear();
       const max = this.maxRevenue();
-      items.filter(hasCoordinates).forEach((city) => {
+      const located = items.filter(hasCoordinates);
+      const rankOf = new Map([...located].sort((x, y) => y.revenue - x.revenue).map((c, i) => [cityKey(c), i]));
+      located.forEach((city) => {
+        const color = palette[heatTier(rankOf.get(cityKey(city)) ?? located.length, located.length)];
         const marker = L.circleMarker([city.lat, city.lng], {
           radius: bubbleRadius(city.revenue, max),
           color,
           weight: BASE_WEIGHT,
           fillColor: color,
-          fillOpacity: 0.6,
+          fillOpacity: 0.7,
         });
         marker.bindTooltip(`${city.city} ${city.uf} · ${formatCompactMoney(city.revenue)}`);
         marker.on('mouseover', () => this.zone.run(() => this.activeKey.set(cityKey(city))));
@@ -329,7 +355,7 @@ export class CityMapComponent {
   private highlight(active: string | null): void {
     this.markers.forEach((marker, key) => {
       const isActive = key === active;
-      marker.setStyle({ weight: isActive ? HIGHLIGHT_WEIGHT : BASE_WEIGHT, fillOpacity: isActive ? 0.85 : 0.6 });
+      marker.setStyle({ weight: isActive ? HIGHLIGHT_WEIGHT : BASE_WEIGHT, fillOpacity: isActive ? 0.9 : 0.7 });
       if (isActive) marker.bringToFront();
     });
   }
@@ -339,8 +365,8 @@ export class CityMapComponent {
     this.document.querySelector<HTMLElement>(`[data-city-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest' });
   }
 
-  private themeColor(): string {
-    const value = getComputedStyle(this.document.documentElement).getPropertyValue('--color-primary').trim();
+  private cssColor(token: string): string {
+    const value = getComputedStyle(this.document.documentElement).getPropertyValue(token).trim();
     return value || FALLBACK_COLOR;
   }
 }
