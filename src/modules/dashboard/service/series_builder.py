@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Dict, List, Optional
 
 from src.modules.dashboard.domain.goals import month_key
-from src.modules.dashboard.domain.periods import DateRange, Period, last_year_range
+from src.modules.dashboard.domain.periods import DateRange, Period, last_day_of_month, last_year_range
 from src.modules.dashboard.service.data_access import DashboardData
 from src.modules.dashboard.service.history import DailyHistory
 from src.modules.dashboard.service.overview_builder import (
@@ -23,6 +23,8 @@ from src.modules.dashboard.service.service_models import ResolvedRequest
 SERIES_HOURS_LABEL = "{:02d}:00"
 REVENUE_METRIC = "revenue"
 DETAIL_WINDOW_DAYS = 7  # métricas sem curva horária em `DIA`: últimos 7 dias terminando na data
+CHART_GRANULARITY_WEEK = "WEEK"
+SUNDAY = 6
 
 
 def hourly_points(data: DashboardData, day: date) -> List[dict]:
@@ -44,7 +46,11 @@ def build_series(data: DashboardData, metric: str, request: ResolvedRequest) -> 
     if request.period is Period.DIA:
         window = DateRange(request.ref - timedelta(days=DETAIL_WINDOW_DAYS - 1), request.ref)
         spans = PeriodSpans(window, None, last_year_range(Period.SEMANA, request.ref))
-    return {"metric": metric, "granularity": GRANULARITY_DAY, "points": _day_points(data, metric, history, spans)}
+    result = {"metric": metric, "granularity": GRANULARITY_DAY, "points": _day_points(data, metric, history, spans)}
+    if request.period is Period.MES:
+        result["chart_granularity"] = CHART_GRANULARITY_WEEK
+        result["chart_points"] = _week_points(data, metric, history, spans)
+    return result
 
 
 def _customer_map(data: DashboardData, metric: str, span: Optional[DateRange], monthly: bool) -> Dict[date, int]:
@@ -89,3 +95,46 @@ def _month_points(data: DashboardData, metric: str, history: DailyHistory, reque
             "last_year": metric_value(metric, ly, ly_c.get(ly_first, 0)),
         })
     return points
+
+
+def month_weeks(span: DateRange) -> List[DateRange]:
+    """Semanas de calendário (segunda a domingo) do intervalo, cortadas nas pontas."""
+    weeks, start = [], span.start
+    while start <= span.end:
+        end = min(start + timedelta(days=SUNDAY - start.weekday()), span.end)
+        weeks.append(DateRange(start, end))
+        start = end + timedelta(days=1)
+    return weeks
+
+
+def _same_days(span: Optional[DateRange], week: DateRange) -> Optional[DateRange]:
+    """Mesmos dias do mês da semana `week` no mês de `span`, cortados em `span` (None se não houver)."""
+    if span is None:
+        return None
+    last = last_day_of_month(span.start.year, span.start.month)
+    start = span.start.replace(day=min(week.start.day, last))
+    end = min(span.start.replace(day=min(week.end.day, last)), span.end)
+    if week.start.day > last or start > end:
+        return None
+    return DateRange(start, end)
+
+
+def _week_value(data: DashboardData, metric: str, history: DailyHistory, span: Optional[DateRange]) -> Optional[float]:
+    if span is None:
+        return None
+    customers = data.customers(span) if needs_customers(metric) else 0
+    return metric_value(metric, history.totals(span), customers)
+
+
+def _week_points(data: DashboardData, metric: str, history: DailyHistory, spans: PeriodSpans) -> List[dict]:
+    """Gráfico do `MES`: uma barra por semana; anterior e ano anterior somam os mesmos dias do mês."""
+    return [
+        {
+            "label": week.start.isoformat(),
+            "end": week.end.isoformat(),
+            "value": _week_value(data, metric, history, week),
+            "previous": _week_value(data, metric, history, _same_days(spans.previous, week)),
+            "last_year": _week_value(data, metric, history, _same_days(spans.last_year, week)),
+        }
+        for week in month_weeks(spans.current)
+    ]

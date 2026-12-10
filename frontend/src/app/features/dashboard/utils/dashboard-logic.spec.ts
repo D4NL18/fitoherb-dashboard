@@ -3,7 +3,7 @@
  */
 import { GoalSuggestion } from '../models/dashboard.models';
 import { makeAbc, makeCities, makeComparison, makeForecast, makeOverview, makeRanking, makeSuggestions } from '../testing/dashboard-fixtures';
-import { buildEvolutionChart, buildMonthlyChart, buildSeriesChart, niceCeil, sparklinePoints } from './chart-geometry';
+import { buildEvolutionChart, buildMonthlyChart, buildSeriesChart, niceCeil, sparklinePoints, weekChartPoints } from './chart-geometry';
 import { toDashboardError } from './dashboard-error';
 import { parseFilterParams, toFilterQueryParams } from './dashboard-url';
 import { FORECAST_STATUS_VIEW, buildForecastBar, resolveWorkdayState } from './forecast-view';
@@ -219,6 +219,17 @@ describe('gráficos SVG', () => {
     expect(chart.xLabels.length).toBe(2);
     expect(sparklinePoints([1, 2], 120, 32, 3).split(' ').length).toBe(2);
     expect(sparklinePoints([1], 120, 32, 3)).toBe('');
+  });
+
+  it('gráfico do mês agrupa por semana com rótulo de intervalo', () => {
+    const weeks = weekChartPoints([
+      { label: '2026-12-01', end: '2026-12-06', value: 35.5, previous: 40, lastYear: null },
+      { label: '2026-12-07', end: '2026-12-07', value: 14, previous: null, lastYear: null },
+    ]);
+    expect(weeks.map((w) => w.label)).toEqual(['01–06/12', '07/12']);
+    expect(weeks.map((w) => w.sub)).toEqual(['semana 1', 'semana 2']);
+    const chart = buildSeriesChart(weeks, (v) => String(v));
+    expect(chart.xLabels.map((l) => [l.label, l.sub])).toEqual([['01–06/12', 'semana 1'], ['07/12', 'semana 2']]);
   });
 
   it('formata tabela e título do detalhe', () => {
