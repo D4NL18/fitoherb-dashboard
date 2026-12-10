@@ -293,7 +293,7 @@ def list_catalog_products(
     )
 
 
-# ------------------------------------------------------------------ sazonalidade por produto (P-106..P-116; ADR-005)
+# ------------------------------------------------------------------ sazonalidade por produto (P-106..P-116, P-166..P-172; ADR-005, ADR-010)
 
 import pandas as pd
 from src.modules.analytics.api.schemas import (
@@ -301,18 +301,29 @@ from src.modules.analytics.api.schemas import (
     AnalyticsMeta,
     MonthlySeasonalityPointSchema,
     PagedMeta,
+    PeerBenchmarkSchema,
+    SEASONALITY_CONTRACT_VERSION,
+    SeasonalityAiFactorSchema,
+    SeasonalityAiInsightsData,
+    SeasonalityAiInsightsResponse,
+    SeasonalityAiProductProfileSchema,
+    SeasonalityAiSourceSchema,
     SeasonalityData,
     SeasonalityPeakValleySchema,
     SeasonalityProduct,
     SeasonalityRankingItemSchema,
     SeasonalityRankingResponse,
     SeasonalityResponse,
+    YearlyRatioPointSchema,
 )
 from src.modules.analytics.domain.seasonality import (
+    build_peer_benchmark_context,
     calculate_seasonality_rankings,
     calculate_seasonality_summaries,
+    compute_company_baseline,
     get_seasonality_index,
 )
+from src.modules.analytics.service import seasonality_ai_service
 
 
 def _get_monthly_sales_df() -> pd.DataFrame:
@@ -321,13 +332,14 @@ def _get_monthly_sales_df() -> pd.DataFrame:
 
 
 def _get_catalog_dict() -> dict[int, dict[str, Any]]:
-    """Obtém mapa do catálogo ativo em cache."""
+    """Obtém mapa do catálogo ativo em cache (incluindo `Tipo`, ADR-010 DA-02)."""
     cat = analytics_cache.get_catalog()
     return {
         entry.code: {
             "Codigo": entry.code,
             "Descricao": entry.description,
             "Fornecedor": entry.supplier,
+            "Tipo": entry.category,
             "Estoque": entry.stock,
             "Pc.Ultimo Custo": entry.unit_cost,
             "Pc.Venda": entry.price,
@@ -336,20 +348,51 @@ def _get_catalog_dict() -> dict[int, dict[str, Any]]:
     }
 
 
+def _resolve_seasonality_reference_date() -> str:
+    """Data de referência para metadados e chave de cache de IA."""
+    now = analytics_cache._utc_now()
+    return analytics_cache.business_date(now).isoformat()
+
+
 def get_product_seasonality(sku: int) -> SeasonalityResponse:
-    """Caso de uso: Detecção de sazonalidade por produto (P-106 a P-113)."""
+    """Caso de uso: Detecção de sazonalidade relativa à empresa por produto (P-106..P-113, P-166..P-169)."""
     sales_df = _get_monthly_sales_df()
     catalog = _get_catalog_dict()
-    res = get_seasonality_index(sku=sku, monthly_sales_df=sales_df, catalog_dict=catalog)
+    company_baseline = compute_company_baseline(sales_df)
+    peer_context = build_peer_benchmark_context(sales_df, catalog, company_baseline)
+    res = get_seasonality_index(
+        sku=sku,
+        monthly_sales_df=sales_df,
+        catalog_dict=catalog,
+        company_baseline=company_baseline,
+        peer_context=peer_context,
+    )
 
-    now_iso = datetime.now(timezone.utc).isoformat()
-    meta = AnalyticsMeta(timestamp=now_iso, version=ANALYTICS_CONTRACT_VERSION, data_referencia=None)
+    now_iso = mappers.utc_timestamp()
+    meta = AnalyticsMeta(
+        timestamp=now_iso,
+        version=SEASONALITY_CONTRACT_VERSION,
+        data_referencia=_resolve_seasonality_reference_date(),
+    )
+
+    benchmark_schema = (
+        PeerBenchmarkSchema(
+            escopo=res.benchmark_pares.escopo,
+            nome_grupo=res.benchmark_pares.nome_grupo,
+            total_pares=res.benchmark_pares.total_pares,
+            amplitude_mediana=res.benchmark_pares.amplitude_mediana,
+            curva_mensal=list(res.benchmark_pares.curva_mensal),
+        )
+        if res.benchmark_pares is not None
+        else None
+    )
 
     data = SeasonalityData(
         produto=SeasonalityProduct(
             codigo=res.produto.codigo,
             descricao=res.produto.descricao,
             fornecedor=res.produto.fornecedor,
+            tipo=res.produto.tipo,
             estoque=res.produto.estoque,
             preco_venda=res.produto.preco_venda,
         ),
@@ -358,6 +401,10 @@ def get_product_seasonality(sku: int) -> SeasonalityResponse:
         motivo_insuficiencia=res.motivo_insuficiencia,
         amplitude=res.amplitude,
         correlacao_yoy=res.correlacao_yoy,
+        correlacao_com_empresa=res.correlacao_com_empresa,
+        percentil_sazonalidade=res.percentil_sazonalidade,
+        anos_observados=list(res.anos_observados),
+        benchmark_pares=benchmark_schema,
         pico=SeasonalityPeakValleySchema(
             mes_inicio=res.pico.mes_inicio,
             mes_fim=res.pico.mes_fim,
@@ -377,10 +424,20 @@ def get_product_seasonality(sku: int) -> SeasonalityResponse:
                 mes=p.mes,
                 nome_mes=p.nome_mes,
                 indice=p.indice,
+                indice_bruto_produto=p.indice_bruto_produto,
+                indice_empresa=p.indice_empresa,
                 confianca=p.confianca,
                 observacoes_disponiveis=p.observacoes_disponiveis,
                 razao_2025=p.razao_2025,
                 razao_2026=p.razao_2026,
+                razoes_por_ano={
+                    str(year): YearlyRatioPointSchema(
+                        razao_produto=yr.razao_produto,
+                        razao_empresa=yr.razao_empresa,
+                        razao_relativa=yr.razao_relativa,
+                    )
+                    for year, yr in sorted(p.razoes_por_ano.items())
+                },
                 volume_liquido_historico=p.volume_liquido_historico,
                 receita_liquida_historica=p.receita_liquida_historica,
             )
@@ -391,8 +448,66 @@ def get_product_seasonality(sku: int) -> SeasonalityResponse:
     return SeasonalityResponse(data=data, meta=meta)
 
 
+async def generate_seasonality_ai_insights(
+    sku: int,
+    force_refresh: bool = False,
+) -> SeasonalityAiInsightsResponse:
+    """Caso de uso: Investigação qualitativa de sazonalidade por IA sob demanda (P-170 a P-172)."""
+    sales_df = _get_monthly_sales_df()
+    catalog = _get_catalog_dict()
+    company_baseline = compute_company_baseline(sales_df)
+    peer_context = build_peer_benchmark_context(sales_df, catalog, company_baseline)
+    res = get_seasonality_index(
+        sku=sku,
+        monthly_sales_df=sales_df,
+        catalog_dict=catalog,
+        company_baseline=company_baseline,
+        peer_context=peer_context,
+    )
+
+    data_ref = _resolve_seasonality_reference_date()
+    ai_res = await seasonality_ai_service.get_or_generate_ai_insights(
+        seasonality_result=res,
+        data_referencia=data_ref,
+        force_refresh=force_refresh,
+    )
+
+    meta = AnalyticsMeta(
+        timestamp=mappers.utc_timestamp(),
+        version=SEASONALITY_CONTRACT_VERSION,
+        data_referencia=data_ref,
+    )
+    data = SeasonalityAiInsightsData(
+        sku=ai_res.sku,
+        perfil_produto=SeasonalityAiProductProfileSchema(
+            resumo=ai_res.payload.perfil_produto.resumo,
+            principio_ativo_ou_composicao=ai_res.payload.perfil_produto.principio_ativo_ou_composicao,
+            finalidade=ai_res.payload.perfil_produto.finalidade,
+            perfil_consumo=ai_res.payload.perfil_produto.perfil_consumo,
+        ),
+        resumo_sazonal=ai_res.payload.resumo_sazonal,
+        fatores_explicativos=[
+            SeasonalityAiFactorSchema(
+                categoria=f.categoria,
+                titulo=f.titulo,
+                descricao=f.descricao,
+                meses_impactados=list(f.meses_impactados),
+                confianca_hipoteses=f.confianca_hipoteses,
+            )
+            for f in ai_res.payload.fatores_explicativos
+        ],
+        recomendacoes=list(ai_res.payload.recomendacoes),
+        fontes=[SeasonalityAiSourceSchema(titulo=s.titulo, url=s.url) for s in ai_res.fontes],
+        aviso_metodologico=ai_res.payload.aviso_metodologico,
+        modelo=ai_res.modelo,
+        cached=ai_res.cached,
+        gerado_em=ai_res.gerado_em,
+    )
+    return SeasonalityAiInsightsResponse(data=data, meta=meta)
+
+
 def get_seasonality_ranking(order: str, page_request: PageRequest) -> SeasonalityRankingResponse:
-    """Caso de uso: Rankings de sazonalidade paginados (P-114)."""
+    """Caso de uso: Rankings de sazonalidade paginados (P-114, P-166..P-168)."""
     sales_df = _get_monthly_sales_df()
     catalog = _get_catalog_dict()
     items, total = calculate_seasonality_rankings(
@@ -403,14 +518,14 @@ def get_seasonality_ranking(order: str, page_request: PageRequest) -> Seasonalit
         offset=page_request.offset,
     )
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = mappers.utc_timestamp()
     total_pages = (total + page_request.limit - 1) // page_request.limit if total > 0 else 0
     current_page = (page_request.offset // page_request.limit) + 1 if page_request.limit > 0 else 1
 
     paged_meta = PagedMeta(
         timestamp=now_iso,
-        version=ANALYTICS_CONTRACT_VERSION,
-        data_referencia=None,
+        version=SEASONALITY_CONTRACT_VERSION,
+        data_referencia=_resolve_seasonality_reference_date(),
         page=current_page,
         limit=page_request.limit,
         offset=page_request.offset,

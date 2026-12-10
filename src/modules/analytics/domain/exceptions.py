@@ -117,11 +117,14 @@ class SeasonalityProductNotFoundError(AnalyticsDomainException):
 
 
 class SeasonalityInvalidParametersError(AnalyticsDomainException):
-    """SEA-002: Parâmetros inválidos na consulta de sazonalidade (P-116)."""
+    """SEA-002: Parâmetros inválidos na consulta de sazonalidade (P-116, P-170)."""
 
-    def __init__(self, fields: Sequence[str] = ()) -> None:
+    def __init__(self, fields: Sequence[str] = (), message: str | None = None) -> None:
         field_list = tuple(fields)
-        msg = f"Parâmetros inválidos: {', '.join(field_list)}." if field_list else "Parâmetros inválidos."
+        if message is not None:
+            msg = message
+        else:
+            msg = f"Parâmetros inválidos: {', '.join(field_list)}." if field_list else "Parâmetros inválidos."
         super().__init__(
             code="SEA-002",
             message=msg,
@@ -129,13 +132,38 @@ class SeasonalityInvalidParametersError(AnalyticsDomainException):
         )
 
 
+SeasonalityInvalidParamError = SeasonalityInvalidParametersError
+
+
 class SeasonalityInsufficientBaseError(AnalyticsDomainException):
-    """SEA-003: Base de dados agregada insuficiente para análise de sazonalidade (P-116)."""
+    """SEA-003: Base de dados agregada insuficiente para análise de sazonalidade (P-116, P-166)."""
 
     def __init__(self) -> None:
         super().__init__(
             code="SEA-003",
             message="Base de vendas insuficiente para calcular sazonalidade dos produtos.",
+            fields=(),
+        )
+
+
+class SeasonalityAiUnavailableError(AnalyticsDomainException):
+    """SEA-004: Serviço de investigação por IA indisponível ou não configurado (P-172)."""
+
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__(
+            code="SEA-004",
+            message=message or "Serviço de investigação por IA indisponível ou não configurado no momento.",
+            fields=(),
+        )
+
+
+class SeasonalityAiRateLimitError(AnalyticsDomainException):
+    """SEA-005: Limite de requisições / cooldown da investigação por IA atingido (P-172)."""
+
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__(
+            code="SEA-005",
+            message=message or "Limite de requisições de investigação por IA atingido. Aguarde antes de solicitar nova análise.",
             fields=(),
         )
 

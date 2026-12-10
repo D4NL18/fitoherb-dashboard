@@ -376,7 +376,14 @@ def test_catalog_list_include_seasonality_true_returns_summaries_without_baskets
         months_count=8,
         base_qty=50.0,
     )
-    combined_sales = pd.concat([df_forte, df_fraca, df_curto], ignore_index=True)
+    df_ballast = _build_synthetic_monthly_sales(
+        sku=9999,
+        start_year=2025,
+        start_month=1,
+        months_count=22,
+        base_qty=5000.0,
+    )
+    combined_sales = pd.concat([df_forte, df_fraca, df_curto, df_ballast], ignore_index=True)
 
     monthly_sales_calls = []
 

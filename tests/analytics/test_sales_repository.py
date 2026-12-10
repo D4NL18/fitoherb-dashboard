@@ -37,10 +37,10 @@ ORDER_BASKET_ROWS = [
     (2, 2002, 63421, 9020),
 ]
 
-CATALOG_DESCRIPTION = [(name, None, None, None, None, None, None) for name in CATALOG_COLUMNS]
+CATALOG_DESCRIPTION = [(name, None, None, None, None, None, None) for name in repo.CATALOG_COLUMNS]
 CATALOG_ROWS = [
-    (1001, "CHA VERDE 100G", "CATARINENSE", 50.0, 8.0, 15.0),
-    (2002, "CAPSULA DE HIBISCO", "HERBARIUM", 84.0, 0.0, 12.5),
+    (1001, "CHA VERDE 100G", "CATARINENSE", "CHAS", 50.0, 8.0, 15.0),
+    (2002, "CAPSULA DE HIBISCO", "HERBARIUM", "FITOTERAPICOS", 84.0, 0.0, 12.5),
 ]
 
 
@@ -241,12 +241,12 @@ def test_catalog_sql_selects_exact_minimal_columns(connect_spy):
     selected = re.findall(r"\[([^\]]+)\]", select_part)
 
     assert is_readonly_query(sql)
-    assert sorted(selected) == sorted(CATALOG_COLUMNS)
+    assert sorted(selected) == sorted(repo.CATALOG_COLUMNS)
     assert "*" not in select_part
     assert "Externo01.Produto" in sql
     assert "[Pc.Venda] > 0" in sql
-    assert re.search(r"\bEAN\b|\bTipo\b", sql) is None
-    assert list(frame.columns) == CATALOG_COLUMNS
+    assert re.search(r"\bEAN\b", sql) is None
+    assert list(frame.columns) == repo.CATALOG_COLUMNS
     assert len(frame) == len(CATALOG_ROWS)
 
 

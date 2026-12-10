@@ -39,6 +39,8 @@ ERROR_STATUS_BY_CODE: Dict[str, int] = {
     "SEA-001": 404,
     "SEA-002": 400,
     "SEA-003": 422,
+    "SEA-004": 503,
+    "SEA-005": 429,
     "ANL-001": 503,
     "ANL-002": 429,
     "CHU-001": 404,

@@ -17,22 +17,30 @@ import { SeasonalityService } from '../../services/seasonality.service';
 import {
   MonthlySeasonalityPoint,
   SEASONALITY_ERROR_CODES,
+  SeasonalityAiFactorCategory,
+  SeasonalityAiInsightsData,
   SeasonalityApiError,
   SeasonalityConfidence,
   SeasonalityData,
   SeasonalityErrorCode,
+  SeasonalityPeerBenchmarkScope,
   SeasonalityReason,
   SeasonalityStrength,
+  YearlySeasonalityRatio,
 } from '../../models/seasonality.model';
 import { AnalyticsMeta } from '../../models/analytics.model';
 import { CatalogProductItem } from '../../models/cross-sell.model';
 import { ProductCatalogExplorerComponent } from '../../components/product-catalog-explorer/product-catalog-explorer.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
 import {
   BrlPipe,
   PtDatePipe,
   PtDecimalPipe,
   PtPercentPipe,
 } from '../../pipes/pt-br-format.pipes';
+import { SEASONALITY_HELP_COPY } from '../../utils/seasonality-help-copy';
+
+type ChartMode = 'relative' | 'compare';
 
 interface ProductSelectionOptions {
   scrollAndFocus?: boolean;
@@ -46,7 +54,32 @@ interface ParsedHttpError {
   retryable: boolean;
 }
 
+interface YearlyRatioEntry {
+  year: string;
+  ratio: YearlySeasonalityRatio;
+}
+
+interface CompanyCorrelationBadge {
+  label: string;
+  tagClass: string;
+}
+
 const POSITIVE_INT_REGEX = /^[1-9]\d*$/;
+const AI_REANALYZE_COOLDOWN_SECONDS = 60;
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+] as const;
 
 const SEASONALITY_ERROR_COPY: Record<
   SeasonalityErrorCode,
@@ -67,6 +100,18 @@ const SEASONALITY_ERROR_COPY: Record<
     isNotFound: false,
     retryable: false,
   },
+  'SEA-004': {
+    message:
+      'O serviço de investigação por IA está temporariamente indisponível ou não configurado neste ambiente. Os dados do gráfico continuam disponíveis normalmente.',
+    isNotFound: false,
+    retryable: true,
+  },
+  'SEA-005': {
+    message:
+      'Limite de reanálises atingido para este produto. Aguarde o fim da contagem de 60 segundos antes de solicitar uma nova atualização.',
+    isNotFound: false,
+    retryable: true,
+  },
   'ANL-001': {
     message: 'Os dados de sazonalidade ainda estão sendo preparados ou o serviço está temporariamente indisponível.',
     isNotFound: false,
@@ -82,12 +127,13 @@ const SEASONALITY_ERROR_COPY: Record<
 @Component({
   selector: 'app-seasonality-page',
   standalone: true,
-  imports: [ProductCatalogExplorerComponent, PtDecimalPipe, PtPercentPipe, BrlPipe, PtDatePipe],
+  imports: [ProductCatalogExplorerComponent, InfoHelpComponent, PtDecimalPipe, PtPercentPipe, BrlPipe, PtDatePipe],
   templateUrl: './seasonality-page.component.html',
   styleUrl: './seasonality-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SeasonalityPageComponent implements OnInit {
+  protected readonly helpCopy = SEASONALITY_HELP_COPY;
   private readonly seasonalityService = inject(SeasonalityService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router, { optional: true });
@@ -102,7 +148,13 @@ export class SeasonalityPageComponent implements OnInit {
     syncUrl: boolean;
   }>();
 
+  private readonly aiRequest$ = new Subject<{
+    sku: number;
+    forceRefresh: boolean;
+  } | null>();
+
   private pendingFocusTimer: ReturnType<typeof setTimeout> | null = null;
+  private aiCooldownTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly selectedSku = signal<number | null>(null);
   protected readonly productData = signal<SeasonalityData | null>(null);
@@ -112,16 +164,55 @@ export class SeasonalityPageComponent implements OnInit {
   protected readonly productErrorDetail = signal<ParsedHttpError | null>(null);
   protected readonly urlValidationError = signal<string | null>(null);
 
+  protected readonly chartMode = signal<ChartMode>('relative');
   protected readonly hoveredMonth = signal<number | null>(null);
   protected readonly focusedMonth = signal<number | null>(null);
   protected readonly selectedMonth = signal<number | null>(null);
+
+  protected readonly aiInsights = signal<SeasonalityAiInsightsData | null>(null);
+  protected readonly aiInsightsLoading = signal(false);
+  protected readonly aiInsightsError = signal<ParsedHttpError | null>(null);
+  protected readonly aiCooldownSeconds = signal(0);
+
+  protected readonly canRequestAiInsights = computed(() => {
+    const data = this.productData();
+    return data !== null && (data.forca === 'FORTE' || data.forca === 'MODERADA');
+  });
+
+  protected readonly observedYears = computed<number[]>(() => {
+    const data = this.productData();
+    if (!data) return [];
+    if (Array.isArray(data.anosObservados) && data.anosObservados.length > 0) {
+      return [...data.anosObservados].sort((a, b) => a - b);
+    }
+    const yearsSet = new Set<number>();
+    for (const pt of data.serieMensal) {
+      for (const yearKey of Object.keys(pt.razoesPorAno ?? {})) {
+        const parsed = Number(yearKey);
+        if (Number.isInteger(parsed)) {
+          yearsSet.add(parsed);
+        }
+      }
+      if (pt.razao2025 !== null) yearsSet.add(2025);
+      if (pt.razao2026 !== null) yearsSet.add(2026);
+    }
+    return Array.from(yearsSet).sort((a, b) => a - b);
+  });
 
   protected readonly chartMaxScale = computed(() => {
     const data = this.productData();
     if (!data || data.serieMensal.length === 0) {
       return 2.0;
     }
-    const maxVal = Math.max(1.2, ...data.serieMensal.map((m) => m.indice));
+    const mode = this.chartMode();
+    const values =
+      mode === 'compare'
+        ? data.serieMensal.flatMap((m) => [
+            m.indiceBrutoProduto ?? m.indice,
+            m.indiceEmpresa ?? 1.0,
+          ])
+        : data.serieMensal.map((m) => m.indice);
+    const maxVal = Math.max(1.2, ...values);
     return Math.ceil(maxVal * 1.18 * 10) / 10;
   });
 
@@ -151,6 +242,7 @@ export class SeasonalityPageComponent implements OnInit {
         clearTimeout(this.pendingFocusTimer);
         this.pendingFocusTimer = null;
       }
+      this.stopAiCooldown();
     });
 
     this.productRequest$
@@ -178,6 +270,36 @@ export class SeasonalityPageComponent implements OnInit {
             }),
           ),
         ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+
+    this.aiRequest$
+      .pipe(
+        switchMap((req) => {
+          if (req === null) {
+            return EMPTY;
+          }
+          return this.seasonalityService.getAiInsights(req.sku, req.forceRefresh).pipe(
+            tap((res) => {
+              this.aiInsights.set(res.data);
+              this.aiInsightsError.set(null);
+              this.aiInsightsLoading.set(false);
+              if (req.forceRefresh) {
+                this.startAiCooldown(AI_REANALYZE_COOLDOWN_SECONDS);
+              }
+            }),
+            catchError((err: unknown) => {
+              const parsed = this.parseHttpError(err);
+              this.aiInsightsError.set(parsed);
+              this.aiInsightsLoading.set(false);
+              if (parsed.code === 'SEA-005') {
+                this.startAiCooldown(AI_REANALYZE_COOLDOWN_SECONDS);
+              }
+              return EMPTY;
+            }),
+          );
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -242,7 +364,9 @@ export class SeasonalityPageComponent implements OnInit {
     this.productError.set(null);
     this.productErrorDetail.set(null);
     this.urlValidationError.set(null);
+    this.chartMode.set('relative');
     this.clearMonthInspection();
+    this.resetAiState();
 
     if (syncUrl) {
       this.syncSkuQueryParam(sku);
@@ -256,6 +380,27 @@ export class SeasonalityPageComponent implements OnInit {
     if (sku !== null) {
       this.selectProductBySku(sku, { scrollAndFocus: false, syncUrl: false });
     }
+  }
+
+  protected setChartMode(mode: ChartMode): void {
+    this.chartMode.set(mode);
+  }
+
+  protected requestAiInsights(forceRefresh = false): void {
+    const data = this.productData();
+    if (!data || !this.canRequestAiInsights()) {
+      return;
+    }
+    if (this.aiInsightsLoading()) {
+      return;
+    }
+    if (forceRefresh && this.aiCooldownSeconds() > 0) {
+      return;
+    }
+
+    this.aiInsightsLoading.set(true);
+    this.aiInsightsError.set(null);
+    this.aiRequest$.next({ sku: data.produto.codigo, forceRefresh });
   }
 
   protected onBarHover(month: number | null): void {
@@ -280,11 +425,24 @@ export class SeasonalityPageComponent implements OnInit {
     return this.activeMonthPoint()?.mes === month;
   }
 
+  protected getProductBarValue(pt: MonthlySeasonalityPoint): number {
+    return this.chartMode() === 'compare' ? (pt.indiceBrutoProduto ?? pt.indice) : pt.indice;
+  }
+
   protected getBarHeightPercent(indice: number): number {
     if (indice <= 0) return 0;
     const maxScale = this.chartMaxScale();
     if (maxScale <= 0) return 0;
     return Math.min(100, Math.max(3, (indice / maxScale) * 100));
+  }
+
+  protected getBarLabelBottomPercent(pt: MonthlySeasonalityPoint): number {
+    const productHeight = this.getBarHeightPercent(this.getProductBarValue(pt));
+    if (this.chartMode() === 'compare') {
+      const companyHeight = this.getBarHeightPercent(pt.indiceEmpresa ?? 1.0);
+      return Math.max(productHeight, companyHeight);
+    }
+    return productHeight;
   }
 
   protected getBaselineBottomPercent(): number {
@@ -317,6 +475,120 @@ export class SeasonalityPageComponent implements OnInit {
     if (this.isPeakMonth(pt.mes)) return 'Mês de pico sazonal';
     if (this.isValleyMonth(pt.mes)) return 'Mês de vale sazonal';
     return 'Comportamento próximo à média';
+  }
+
+  protected getMonthYearEntries(pt: MonthlySeasonalityPoint): YearlyRatioEntry[] {
+    const map = pt.razoesPorAno ?? {};
+    const keys = Object.keys(map);
+    if (keys.length > 0) {
+      return keys
+        .sort((a, b) => Number(a) - Number(b))
+        .map((year) => ({ year, ratio: map[year] }));
+    }
+
+    const fallback: YearlyRatioEntry[] = [];
+    if (pt.razao2025 !== null) {
+      fallback.push({
+        year: '2025',
+        ratio: {
+          razaoProduto: pt.razao2025,
+          razaoEmpresa: pt.indiceEmpresa ?? 1.0,
+          razaoRelativa: pt.razao2025,
+        },
+      });
+    }
+    if (pt.razao2026 !== null) {
+      fallback.push({
+        year: '2026',
+        ratio: {
+          razaoProduto: pt.razao2026,
+          razaoEmpresa: pt.indiceEmpresa ?? 1.0,
+          razaoRelativa: pt.razao2026,
+        },
+      });
+    }
+    return fallback;
+  }
+
+  protected getYearRelativeRatio(pt: MonthlySeasonalityPoint, year: number): number | null {
+    const entry = pt.razoesPorAno?.[String(year)];
+    if (entry) {
+      return entry.razaoRelativa;
+    }
+    if (year === 2025) return pt.razao2025;
+    if (year === 2026) return pt.razao2026;
+    return null;
+  }
+
+  protected getCompanyCorrelationBadge(r: number | null): CompanyCorrelationBadge {
+    if (r === null) {
+      return { label: 'Sem referência', tagClass: 'tag-neutral' };
+    }
+    if (r >= 0.6) {
+      return { label: 'Acompanha a empresa', tagClass: 'tag-info' };
+    }
+    if (r >= 0.25) {
+      return { label: 'Mista', tagClass: 'tag-neutral' };
+    }
+    return { label: 'Comportamento próprio', tagClass: 'tag-positive' };
+  }
+
+  protected getBenchmarkScopeLabel(scope: SeasonalityPeerBenchmarkScope): string {
+    switch (scope) {
+      case 'CATEGORIA':
+        return 'Categoria';
+      case 'FORNECEDOR':
+        return 'Fornecedor';
+      case 'EMPRESA':
+        return 'Base geral da empresa';
+    }
+  }
+
+  protected getPercentileClamped(percentile: number | null): number {
+    if (percentile === null || !Number.isFinite(percentile)) return 0;
+    return Math.min(100, Math.max(0, Math.round(percentile)));
+  }
+
+  protected getFactorCategoryLabel(category: SeasonalityAiFactorCategory): string {
+    switch (category) {
+      case 'CLIMA':
+        return 'Clima';
+      case 'EVENTOS_CALENDARIO':
+        return 'Eventos';
+      case 'POLITICA_ECONOMIA':
+        return 'Política & Economia';
+      case 'MERCADO_PRODUTO':
+        return 'Mercado';
+    }
+  }
+
+  protected getFactorCategoryTagClass(category: SeasonalityAiFactorCategory): string {
+    switch (category) {
+      case 'CLIMA':
+        return 'tag-info';
+      case 'EVENTOS_CALENDARIO':
+        return 'tag-warning';
+      case 'POLITICA_ECONOMIA':
+        return 'tag-neutral';
+      case 'MERCADO_PRODUTO':
+        return 'tag-positive';
+    }
+  }
+
+  protected formatImpactMonths(months: number[]): string {
+    if (!Array.isArray(months) || months.length === 0) return 'Ciclo anual';
+    return months
+      .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+      .map((m) => SHORT_MONTH_NAMES[m - 1])
+      .join(', ');
+  }
+
+  protected getSafeSourceUrl(url: string): string | null {
+    const trimmed = (url ?? '').trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    return null;
   }
 
   protected getStrengthTagClass(strength: SeasonalityStrength): string {
@@ -359,7 +631,7 @@ export class SeasonalityPageComponent implements OnInit {
   protected getConfidenceLabel(conf: SeasonalityConfidence): string {
     switch (conf) {
       case 'ALTA':
-        return 'Confiança Alta (2 anos)';
+        return 'Confiança Alta (2+ anos)';
       case 'MEDIA':
         return 'Confiança Média';
       case 'BAIXA':
@@ -370,7 +642,7 @@ export class SeasonalityPageComponent implements OnInit {
   protected getConfidenceShortLabel(conf: SeasonalityConfidence): string {
     switch (conf) {
       case 'ALTA':
-        return '2 anos';
+        return '2+ anos';
       case 'MEDIA':
         return 'Média';
       case 'BAIXA':
@@ -380,29 +652,62 @@ export class SeasonalityPageComponent implements OnInit {
 
   protected getReasonText(reason: SeasonalityReason): string {
     if (reason === 'HISTORICO_CURTO') {
-      return 'Histórico inferior a 12 meses com vendas válidas';
+      return 'Histórico inferior a 18 meses com vendas válidas';
     }
     if (reason === 'VENDA_ESPORADICA') {
-      return 'Venda esporádica (inferior a 6 meses ativos no ano)';
+      return 'Venda esporádica (menos de 50% dos meses ativos)';
     }
     return 'Sem restrições de mensuração';
   }
 
   protected getReasonDetailedGuidance(reason: SeasonalityReason): string {
     if (reason === 'HISTORICO_CURTO') {
-      return 'Este produto ainda não acumulou ao menos 12 meses completos desde a primeira venda com faturamento líquido positivo. Assim que completar um ciclo anual completo, a curva sazonal será liberada automaticamente.';
+      return 'Este produto ainda não acumulou ao menos 18 meses completos desde a primeira venda com faturamento líquido positivo. Assim que atingir o histórico mínimo de 18 meses, a curva sazonal será liberada automaticamente.';
     }
     if (reason === 'VENDA_ESPORADICA') {
-      return 'O produto possui vendas em menos de 6 meses nos últimos 12 meses analisados. Com demanda muito concentrada ou esporádica, o índice mensal estatístico não representa um padrão confiável de reposição.';
+      return 'O produto registrou vendas em menos de 50% dos meses do seu período ativo. Com demanda muito concentrada ou esporádica, o índice mensal estatístico não representa um padrão confiável de reposição.';
     }
     return 'Este produto ainda não atingiu os critérios mínimos de consistência histórica para geração da curva sazonal.';
   }
 
   protected formatMonthAriaLabel(pt: MonthlySeasonalityPoint): string {
-    const idxFormatted = pt.indice.toFixed(2).replace('.', ',');
+    const val = this.getProductBarValue(pt).toFixed(2).replace('.', ',');
+    const modeLabel =
+      this.chartMode() === 'compare'
+        ? `índice bruto ${val}x, empresa ${(pt.indiceEmpresa ?? 1).toFixed(2).replace('.', ',')}x`
+        : `índice relativo ${val}x`;
     const state = this.getBarStateLabel(pt);
     const conf = this.getConfidenceLabel(pt.confianca);
-    return `${pt.nomeMes}: índice ${idxFormatted}x, ${state}, ${conf}. Selecione para detalhar volume e faturamento.`;
+    return `${pt.nomeMes}: ${modeLabel}, ${state}, ${conf}. Selecione para detalhar volume, faturamento e ciclos anuais.`;
+  }
+
+  private resetAiState(): void {
+    this.aiRequest$.next(null);
+    this.aiInsights.set(null);
+    this.aiInsightsLoading.set(false);
+    this.aiInsightsError.set(null);
+    this.stopAiCooldown();
+  }
+
+  private startAiCooldown(seconds: number): void {
+    this.stopAiCooldown();
+    this.aiCooldownSeconds.set(seconds);
+    this.aiCooldownTimer = setInterval(() => {
+      const next = this.aiCooldownSeconds() - 1;
+      if (next <= 0) {
+        this.stopAiCooldown();
+      } else {
+        this.aiCooldownSeconds.set(next);
+      }
+    }, 1000);
+  }
+
+  private stopAiCooldown(): void {
+    if (this.aiCooldownTimer !== null) {
+      clearInterval(this.aiCooldownTimer);
+      this.aiCooldownTimer = null;
+    }
+    this.aiCooldownSeconds.set(0);
   }
 
   private clearSelectedProductState(): void {
@@ -412,7 +717,9 @@ export class SeasonalityPageComponent implements OnInit {
     this.isLoadingProduct.set(false);
     this.productError.set(null);
     this.productErrorDetail.set(null);
+    this.chartMode.set('relative');
     this.clearMonthInspection();
+    this.resetAiState();
   }
 
   private focusProductPanelDeferred(): void {
@@ -476,6 +783,14 @@ export class SeasonalityPageComponent implements OnInit {
           message: SEASONALITY_ERROR_COPY['SEA-001'].message,
           isNotFound: true,
           retryable: false,
+        };
+      }
+      if (err.status === 429) {
+        return {
+          code: 'SEA-005',
+          message: SEASONALITY_ERROR_COPY['SEA-005'].message,
+          isNotFound: false,
+          retryable: true,
         };
       }
       if (err.status >= 500) {

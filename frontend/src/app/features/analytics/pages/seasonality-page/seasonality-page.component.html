@@ -2,7 +2,7 @@
   <header class="page-intro">
     <h2 id="seasonality-page-title" class="section-title">Sazonalidade por produto</h2>
     <p class="section-subtitle">
-      Consulte a curva anual de demanda, identifique meses de pico e vale e planeje a reposição com base nos últimos 24 meses de vendas líquidas.
+      Consulte a curva anual relativa à empresa, compare ciclos multi-ano e investigue fatores externos sob demanda para planejar reposição.
     </p>
   </header>
 
@@ -63,373 +63,768 @@
     </div>
   } @else {
     @if (productData(); as data) {
-    <section
-      #productPanel
-      class="product-diagnostic-panel"
-      aria-labelledby="product-diagnostic-heading"
-    >
-      <div class="product-header">
-        <div class="product-title-block">
-          <div class="product-heading-group">
-            <span class="sku-pill tabular-nums">SKU {{ data.produto.codigo }}</span>
-            <h3
-              #productHeading
-              id="product-diagnostic-heading"
-              class="product-title"
-              tabindex="-1"
-            >
-              {{ data.produto.descricao }}
-            </h3>
-            @if (productMeta()?.dataReferencia; as dataRef) {
-              <span class="meta-ref-badge">Base até {{ dataRef | ptDate }}</span>
-            }
-          </div>
-
-          <dl class="product-meta-secondary">
-            <div class="meta-item">
-              <dt>Fornecedor</dt>
-              <dd>{{ data.produto.fornecedor }}</dd>
-            </div>
-            <div class="meta-item">
-              <dt>Estoque atual</dt>
-              <dd class="tabular-nums">{{ data.produto.estoque | ptDecimal:0 }} un.</dd>
-            </div>
-            <div class="meta-item">
-              <dt>Preço de venda</dt>
-              <dd class="tabular-nums">{{ data.produto.precoVenda | brl }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="product-strength-wrap">
-          <span class="tag" [class]="getStrengthTagClass(data.forca)">
-            <span class="tag-dot" aria-hidden="true"></span>
-            <span>{{ getStrengthLabel(data.forca) }}</span>
-          </span>
-          <button
-            type="button"
-            class="btn-secondary-action btn-back-catalog"
-            (click)="clearSelectedProduct()"
-          >
-            ← Voltar para tabela de produtos
-          </button>
-        </div>
-      </div>
-
-      @if (!data.elegivel) {
-        <div class="insufficient-banner" role="status">
-          <span class="insufficient-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-          </span>
-          <div class="insufficient-body">
-            <h4 class="insufficient-title">{{ getReasonText(data.motivoInsuficiencia) }}</h4>
-            <p class="insufficient-description">
-              {{ getReasonDetailedGuidance(data.motivoInsuficiencia) }}
-            </p>
-          </div>
-        </div>
-      } @else {
-        <div class="metrics-grid">
-          <article class="metric-card">
-            <div class="metric-label">Pico sazonal</div>
-            <div class="metric-value">{{ data.pico.nomePeriodo }}</div>
-            <div class="metric-sub">
-              Índice médio <strong class="tabular-nums">{{ data.pico.indice | ptDecimal:2 }}x</strong> da base anual
-            </div>
-            <div class="metric-badge-row">
-              <span class="tag" [class]="getConfidenceTagClass(data.pico.confianca)">
-                <span class="tag-dot" aria-hidden="true"></span>
-                <span>{{ getConfidenceLabel(data.pico.confianca) }}</span>
-              </span>
-            </div>
-          </article>
-
-          <article class="metric-card">
-            <div class="metric-label">Vale sazonal</div>
-            <div class="metric-value">{{ data.vale.nomePeriodo }}</div>
-            <div class="metric-sub">
-              Índice médio <strong class="tabular-nums">{{ data.vale.indice | ptDecimal:2 }}x</strong> da base anual
-            </div>
-            <div class="metric-badge-row">
-              <span class="tag" [class]="getConfidenceTagClass(data.vale.confianca)">
-                <span class="tag-dot" aria-hidden="true"></span>
-                <span>{{ getConfidenceLabel(data.vale.confianca) }}</span>
-              </span>
-            </div>
-          </article>
-
-          <article class="metric-card">
-            <div class="metric-label">Amplitude sazonal</div>
-            <div class="metric-value tabular-nums">{{ data.amplitude | ptDecimal:2 }}x</div>
-            <div class="metric-sub">
-              Diferença entre o mês mais forte e o mais fraco do ciclo.
-            </div>
-          </article>
-
-          <article class="metric-card">
-            <div class="metric-label">Consistência anual (YoY)</div>
-            @if (data.correlacaoYoy !== null) {
-              <div class="metric-value tabular-nums">{{ data.correlacaoYoy | ptPercent:0 }}</div>
-            } @else {
-              <div class="metric-value">—</div>
-            }
-            <div class="metric-sub">
-              Correlação do comportamento mensal entre os últimos dois anos.
-            </div>
-          </article>
-        </div>
-
-        @if (hasLowConfidenceMonth()) {
-          <div class="confidence-notice" role="note">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-              <line x1="12" y1="9" x2="12" y2="13"></line>
-              <line x1="12" y1="17" x2="12.01" y2="17"></line>
-            </svg>
-            <span>
-              <strong>Atenção à janela histórica:</strong> meses sinalizados com <em>Confiança Baixa (1 ano)</em> contam com apenas um ciclo completo observado e pedem validação antes de ampliar estoques.
-            </span>
-          </div>
-        }
-
-        @if (hasFlatSeries()) {
-          <div class="confidence-notice is-neutral" role="note">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="16" x2="12" y2="12"></line>
-              <line x1="12" y1="8" x2="12.01" y2="8"></line>
-            </svg>
-            <span>
-              Demanda uniforme ao longo dos 12 meses (amplitude 0,00x), sem concentração sazonal expressiva.
-            </span>
-          </div>
-        }
-
-        <div class="chart-card">
-          <div class="chart-header">
-            <h4 class="chart-title">Curva de Sazonalidade Mensal (Últimos 24 Meses)</h4>
-            <div class="chart-legend" aria-label="Legenda do gráfico mensal">
-              <span class="legend-item">
-                <span class="legend-swatch swatch-peak" aria-hidden="true"></span>
-                <span>Pico</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-swatch swatch-valley" aria-hidden="true"></span>
-                <span>Vale</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-swatch swatch-normal" aria-hidden="true"></span>
-                <span>Médio</span>
-              </span>
-              <span class="legend-item">
-                <span class="legend-baseline-sample" aria-hidden="true"></span>
-                <span>Média (1,00x)</span>
-              </span>
-            </div>
-          </div>
-
-          <div class="chart-viewport">
-            <div class="chart-y-axis" aria-hidden="true">
-              <span class="y-tick y-tick-top tabular-nums">{{ chartMaxScale() | ptDecimal:2 }}x</span>
-              <span
-                class="y-tick y-tick-baseline tabular-nums"
-                [style.bottom.%]="getBaselineBottomPercent()"
+      <section
+        #productPanel
+        class="product-diagnostic-panel"
+        aria-labelledby="product-diagnostic-heading"
+      >
+        <div class="product-header">
+          <div class="product-title-block">
+            <div class="product-heading-group">
+              <span class="sku-pill tabular-nums">SKU {{ data.produto.codigo }}</span>
+              <h3
+                #productHeading
+                id="product-diagnostic-heading"
+                class="product-title"
+                tabindex="-1"
               >
-                1,00x
-              </span>
-              <span class="y-tick y-tick-bottom tabular-nums">0,00x</span>
+                {{ data.produto.descricao }}
+              </h3>
+              @if (productMeta()?.dataReferencia; as dataRef) {
+                <span class="meta-ref-badge">Base até {{ dataRef | ptDate }}</span>
+              }
             </div>
 
-            <div class="chart-columns-scroll">
-              <div class="chart-scroll-inner">
-                <div class="plot-field">
-                  <div
-                    class="chart-baseline"
-                    [style.bottom.%]="getBaselineBottomPercent()"
-                    aria-hidden="true"
-                  ></div>
+            <dl class="product-meta-secondary">
+              <div class="meta-item">
+                <dt>Fornecedor</dt>
+                <dd>{{ data.produto.fornecedor }}</dd>
+              </div>
+              @if (data.produto.tipo) {
+                <div class="meta-item">
+                  <dt>Categoria</dt>
+                  <dd>{{ data.produto.tipo }}</dd>
+                </div>
+              }
+              <div class="meta-item">
+                <dt>Estoque atual</dt>
+                <dd class="tabular-nums">{{ data.produto.estoque | ptDecimal:0 }} un.</dd>
+              </div>
+              <div class="meta-item">
+                <dt>Preço de venda</dt>
+                <dd class="tabular-nums">{{ data.produto.precoVenda | brl }}</dd>
+              </div>
+            </dl>
+          </div>
 
-                  <div class="bars-row">
-                    @for (pt of data.serieMensal; track pt.mes) {
-                      <button
-                        type="button"
-                        class="chart-bar-btn"
-                        [class.is-peak]="isPeakMonth(pt.mes)"
-                        [class.is-valley]="isValleyMonth(pt.mes)"
-                        [class.is-low-confidence]="pt.confianca === 'BAIXA'"
-                        [class.is-inspected]="isMonthInspected(pt.mes)"
-                        [attr.aria-label]="formatMonthAriaLabel(pt)"
-                        [attr.aria-pressed]="selectedMonth() === pt.mes"
-                        (mouseenter)="onBarHover(pt.mes)"
-                        (mouseleave)="onBarHover(null)"
-                        (focus)="onBarFocus(pt.mes)"
-                        (blur)="onBarFocus(null)"
-                        (click)="toggleMonthSelection(pt.mes)"
-                      >
-                        <span
-                          class="bar-value-label tabular-nums"
-                          [style.bottom.%]="getBarHeightPercent(pt.indice)"
+          <div class="product-strength-wrap">
+            <span class="tag" [class]="getStrengthTagClass(data.forca)">
+              <span class="tag-dot" aria-hidden="true"></span>
+              <span>{{ getStrengthLabel(data.forca) }}</span>
+            </span>
+            <button
+              type="button"
+              class="btn-secondary-action btn-back-catalog"
+              (click)="clearSelectedProduct()"
+            >
+              ← Voltar para tabela de produtos
+            </button>
+          </div>
+        </div>
+
+        @if (!data.elegivel) {
+          <div class="insufficient-banner" role="status">
+            <span class="insufficient-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </span>
+            <div class="insufficient-body">
+              <h4 class="insufficient-title">{{ getReasonText(data.motivoInsuficiencia) }}</h4>
+              <p class="insufficient-description">
+                {{ getReasonDetailedGuidance(data.motivoInsuficiencia) }}
+              </p>
+            </div>
+          </div>
+        } @else {
+          <div class="metrics-grid">
+            <article class="metric-card">
+              <div class="metric-label metric-label-inline">
+                Pico sazonal
+                <app-info-help topicLabel="Pico sazonal" [content]="helpCopy.peak" size="xs" preferredAlign="start" />
+              </div>
+              <div class="metric-value">{{ data.pico.nomePeriodo }}</div>
+              <div class="metric-sub">
+                Índice relativo <strong class="tabular-nums">{{ data.pico.indice | ptDecimal:2 }}x</strong> da curva da empresa
+              </div>
+              <div class="metric-badge-row">
+                <span class="tag" [class]="getConfidenceTagClass(data.pico.confianca)">
+                  <span class="tag-dot" aria-hidden="true"></span>
+                  <span>{{ getConfidenceLabel(data.pico.confianca) }}</span>
+                </span>
+              </div>
+            </article>
+
+            <article class="metric-card">
+              <div class="metric-label metric-label-inline">
+                Vale sazonal
+                <app-info-help topicLabel="Vale sazonal" [content]="helpCopy.valley" size="xs" />
+              </div>
+              <div class="metric-value">{{ data.vale.nomePeriodo }}</div>
+              <div class="metric-sub">
+                Índice relativo <strong class="tabular-nums">{{ data.vale.indice | ptDecimal:2 }}x</strong> da curva da empresa
+              </div>
+              <div class="metric-badge-row">
+                <span class="tag" [class]="getConfidenceTagClass(data.vale.confianca)">
+                  <span class="tag-dot" aria-hidden="true"></span>
+                  <span>{{ getConfidenceLabel(data.vale.confianca) }}</span>
+                </span>
+              </div>
+            </article>
+
+            <article class="metric-card">
+              <div class="metric-label metric-label-inline">
+                Amplitude relativa
+                <app-info-help topicLabel="Amplitude relativa" [content]="helpCopy.relativeAmplitude" size="xs" />
+              </div>
+              <div class="metric-value tabular-nums">{{ data.amplitude | ptDecimal:2 }}x</div>
+              <div class="metric-sub">
+                Diferença entre o mês mais forte e o mais fraco descontando o calendário da empresa.
+              </div>
+            </article>
+
+            <article class="metric-card">
+              <div class="metric-label metric-label-inline">
+                Consistência multi-ano (YoY)
+                <app-info-help topicLabel="Consistência multi-ano" [content]="helpCopy.yoyConsistency" size="xs" preferredAlign="end" />
+              </div>
+              @if (data.correlacaoYoy !== null) {
+                <div class="metric-value tabular-nums">{{ data.correlacaoYoy | ptPercent:0 }}</div>
+              } @else {
+                <div class="metric-value">—</div>
+              }
+              <div class="metric-sub">
+                Correlação da curva relativa entre os anos observados.
+              </div>
+            </article>
+          </div>
+
+          @if (
+            data.percentilSazonalidade !== null ||
+            data.correlacaoComEmpresa !== null ||
+            data.benchmarkPares !== null
+          ) {
+            <section class="benchmark-strip" aria-label="Benchmark comparativo no catálogo">
+              <article class="benchmark-cell">
+                <span class="benchmark-label metric-label-inline">
+                  Percentil no catálogo elegível
+                  <app-info-help topicLabel="Percentil no catálogo elegível" [content]="helpCopy.catalogPercentile" size="xs" preferredAlign="start" />
+                </span>
+                @if (data.percentilSazonalidade !== null) {
+                  <div class="benchmark-value-row">
+                    <strong class="benchmark-metric tabular-nums">
+                      P{{ getPercentileClamped(data.percentilSazonalidade) }}
+                    </strong>
+                    <span class="benchmark-caption">
+                      Mais sazonal que {{ getPercentileClamped(data.percentilSazonalidade) }}% dos SKUs
+                    </span>
+                  </div>
+                  <div
+                    class="percentile-track"
+                    role="progressbar"
+                    [attr.aria-valuenow]="getPercentileClamped(data.percentilSazonalidade)"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-label="Percentil de sazonalidade no catálogo"
+                  >
+                    <div
+                      class="percentile-fill"
+                      [style.width.%]="getPercentileClamped(data.percentilSazonalidade)"
+                    ></div>
+                  </div>
+                } @else {
+                  <span class="benchmark-caption">Sem percentil calculado</span>
+                }
+              </article>
+
+              <article class="benchmark-cell">
+                <span class="benchmark-label metric-label-inline">
+                  Correlação com a empresa
+                  <app-info-help topicLabel="Correlação com a empresa" [content]="helpCopy.companyCorrelation" size="xs" />
+                </span>
+                @if (data.correlacaoComEmpresa !== null) {
+                  @let corrBadge = getCompanyCorrelationBadge(data.correlacaoComEmpresa);
+                  <div class="benchmark-value-row">
+                    <strong class="benchmark-metric tabular-nums">
+                      r = {{ data.correlacaoComEmpresa | ptDecimal:2 }}
+                    </strong>
+                    <span class="tag" [class]="corrBadge.tagClass">
+                      <span class="tag-dot" aria-hidden="true"></span>
+                      <span>{{ corrBadge.label }}</span>
+                    </span>
+                  </div>
+                } @else {
+                  <span class="benchmark-caption">Sem correlação disponível</span>
+                }
+              </article>
+
+              <article class="benchmark-cell">
+                <span class="benchmark-label metric-label-inline">
+                  Grupo de comparação
+                  <app-info-help topicLabel="Grupo de comparação" [content]="helpCopy.peerGroup" size="xs" preferredAlign="end" />
+                </span>
+                @if (data.benchmarkPares; as peers) {
+                  <div class="benchmark-value-row">
+                    <strong class="benchmark-group-name">{{ peers.nomeGrupo }}</strong>
+                    <span class="benchmark-scope-pill">{{ getBenchmarkScopeLabel(peers.escopo) }}</span>
+                  </div>
+                  <span class="benchmark-caption tabular-nums">
+                    {{ peers.totalPares }} SKUs · amplitude mediana {{ peers.amplitudeMediana | ptDecimal:2 }}x
+                  </span>
+                } @else {
+                  <span class="benchmark-caption">Base geral da empresa</span>
+                }
+              </article>
+            </section>
+          }
+
+          @if (hasLowConfidenceMonth()) {
+            <div class="confidence-notice" role="note">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <span>
+                <strong>Atenção à janela histórica:</strong> meses sinalizados com <em>Confiança Baixa (1 ano)</em> contam com apenas um ciclo completo observado e pedem validação antes de ampliar estoques.
+              </span>
+            </div>
+          }
+
+          @if (hasFlatSeries()) {
+            <div class="confidence-notice is-neutral" role="note">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span>
+                Demanda uniforme ao longo dos 12 meses (amplitude 0,00x), sem concentração sazonal expressiva.
+              </span>
+            </div>
+          }
+
+          <div class="chart-card">
+            <div class="chart-header">
+              <div class="chart-title-group">
+                <h4 class="chart-title">Curva de Sazonalidade Mensal</h4>
+                <div
+                  class="chart-mode-toggle"
+                  role="group"
+                  aria-label="Modo de exibição do gráfico sazonal"
+                >
+                  <button
+                    type="button"
+                    class="mode-btn"
+                    [class.is-active]="chartMode() === 'relative'"
+                    [attr.aria-pressed]="chartMode() === 'relative'"
+                    (click)="setChartMode('relative')"
+                  >
+                    Relativo à Empresa
+                  </button>
+                  <button
+                    type="button"
+                    class="mode-btn"
+                    [class.is-active]="chartMode() === 'compare'"
+                    [attr.aria-pressed]="chartMode() === 'compare'"
+                    (click)="setChartMode('compare')"
+                  >
+                    Produto vs Empresa
+                  </button>
+                </div>
+              </div>
+
+              <div class="chart-legend" aria-label="Legenda do gráfico mensal">
+                <span class="legend-item">
+                  <span class="legend-swatch swatch-peak" aria-hidden="true"></span>
+                  <span>Pico</span>
+                </span>
+                <span class="legend-item">
+                  <span class="legend-swatch swatch-valley" aria-hidden="true"></span>
+                  <span>Vale</span>
+                </span>
+                <span class="legend-item">
+                  <span class="legend-swatch swatch-normal" aria-hidden="true"></span>
+                  <span>{{ chartMode() === 'compare' ? 'Produto' : 'Médio' }}</span>
+                </span>
+                @if (chartMode() === 'compare') {
+                  <span class="legend-item">
+                    <span class="legend-swatch swatch-company" aria-hidden="true"></span>
+                    <span>Empresa</span>
+                  </span>
+                }
+                <span class="legend-item">
+                  <span class="legend-baseline-sample" aria-hidden="true"></span>
+                  <span>Média (1,00x)</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="chart-viewport">
+              <div class="chart-y-axis" aria-hidden="true">
+                <span class="y-tick y-tick-top tabular-nums">{{ chartMaxScale() | ptDecimal:2 }}x</span>
+                <span
+                  class="y-tick y-tick-baseline tabular-nums"
+                  [style.bottom.%]="getBaselineBottomPercent()"
+                >
+                  1,00x
+                </span>
+                <span class="y-tick y-tick-bottom tabular-nums">0,00x</span>
+              </div>
+
+              <div class="chart-columns-scroll">
+                <div class="chart-scroll-inner">
+                  <div class="plot-field">
+                    <div
+                      class="chart-baseline"
+                      [style.bottom.%]="getBaselineBottomPercent()"
+                      aria-hidden="true"
+                    ></div>
+
+                    <div
+                      class="bars-row"
+                      [class.is-compare-mode]="chartMode() === 'compare'"
+                      (mouseleave)="onBarHover(null)"
+                    >
+                      @for (pt of data.serieMensal; track pt.mes) {
+                        @let barValue = getProductBarValue(pt);
+                        <button
+                          type="button"
+                          class="chart-bar-btn"
+                          [class.is-peak]="isPeakMonth(pt.mes)"
+                          [class.is-valley]="isValleyMonth(pt.mes)"
+                          [class.is-low-confidence]="pt.confianca === 'BAIXA'"
+                          [class.is-inspected]="isMonthInspected(pt.mes)"
+                          [attr.aria-label]="formatMonthAriaLabel(pt)"
+                          [attr.aria-pressed]="selectedMonth() === pt.mes"
+                          (mouseenter)="onBarHover(pt.mes)"
+                          (focus)="onBarFocus(pt.mes)"
+                          (blur)="onBarFocus(null)"
+                          (click)="toggleMonthSelection(pt.mes)"
                         >
-                          {{ pt.indice | ptDecimal:2 }}x
-                        </span>
+                          <span
+                            class="bar-value-label tabular-nums"
+                            [style.bottom.%]="getBarLabelBottomPercent(pt)"
+                          >
+                            {{ barValue | ptDecimal:2 }}x
+                          </span>
+                          <span
+                            class="bar-fill"
+                            [class.is-zero]="barValue <= 0"
+                            [style.height.%]="getBarHeightPercent(barValue)"
+                            aria-hidden="true"
+                          ></span>
+                          @if (chartMode() === 'compare') {
+                            <span
+                              class="bar-fill-company"
+                              [class.is-zero]="pt.indiceEmpresa <= 0"
+                              [style.height.%]="getBarHeightPercent(pt.indiceEmpresa)"
+                              aria-hidden="true"
+                            ></span>
+                          }
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="chart-x-axis" aria-hidden="true">
+                    @for (pt of data.serieMensal; track pt.mes) {
+                      <div
+                        class="x-axis-cell"
+                        [class.is-inspected]="isMonthInspected(pt.mes)"
+                      >
+                        <span class="x-month-name">{{ pt.nomeMes.slice(0, 3) }}</span>
                         <span
-                          class="bar-fill"
-                          [class.is-zero]="pt.indice <= 0"
-                          [style.height.%]="getBarHeightPercent(pt.indice)"
-                          aria-hidden="true"
-                        ></span>
-                      </button>
+                          class="x-confidence-badge"
+                          [class.is-low]="pt.confianca === 'BAIXA'"
+                          [class.is-medium]="pt.confianca === 'MEDIA'"
+                        >
+                          @if (pt.confianca === 'BAIXA') {
+                            <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                              <path d="M8 1.5L14.5 13.5H1.5L8 1.5ZM8 5.7A.75.75 0 0 0 7.25 6.45V9.45A.75.75 0 0 0 8.75 9.45V6.45A.75.75 0 0 0 8 5.7ZM8 12.5A.9.9 0 1 0 8 10.7A.9.9 0 0 0 8 12.5Z"/>
+                            </svg>
+                          }
+                          <span>{{ getConfidenceShortLabel(pt.confianca) }}</span>
+                        </span>
+                      </div>
                     }
                   </div>
                 </div>
-
-                <div class="chart-x-axis" aria-hidden="true">
-                  @for (pt of data.serieMensal; track pt.mes) {
-                    <div
-                      class="x-axis-cell"
-                      [class.is-inspected]="isMonthInspected(pt.mes)"
-                    >
-                      <span class="x-month-name">{{ pt.nomeMes.slice(0, 3) }}</span>
-                      <span
-                        class="x-confidence-badge"
-                        [class.is-low]="pt.confianca === 'BAIXA'"
-                        [class.is-medium]="pt.confianca === 'MEDIA'"
-                      >
-                        @if (pt.confianca === 'BAIXA') {
-                          <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                            <path d="M8 1.5L14.5 13.5H1.5L8 1.5ZM8 5.7A.75.75 0 0 0 7.25 6.45V9.45A.75.75 0 0 0 8.75 9.45V6.45A.75.75 0 0 0 8 5.7ZM8 12.5A.9.9 0 1 0 8 10.7A.9.9 0 0 0 8 12.5Z"/>
-                          </svg>
-                        }
-                        <span>{{ getConfidenceShortLabel(pt.confianca) }}</span>
-                      </span>
-                    </div>
-                  }
-                </div>
               </div>
             </div>
-          </div>
 
-          <div class="month-inspector" aria-live="polite">
-            @if (activeMonthPoint(); as pt) {
-              <div class="inspector-header">
-                <div class="inspector-title-group">
-                  <strong class="inspector-month">{{ pt.nomeMes }}</strong>
-                  <span class="inspector-state">{{ getBarStateLabel(pt) }}</span>
-                  <span class="tag" [class]="getConfidenceTagClass(pt.confianca)">
-                    <span class="tag-dot" aria-hidden="true"></span>
-                    <span>{{ getConfidenceLabel(pt.confianca) }}</span>
-                  </span>
+            <div class="month-inspector" aria-live="polite">
+              @if (activeMonthPoint(); as pt) {
+                <div class="inspector-header">
+                  <div class="inspector-title-group">
+                    <strong class="inspector-month">{{ pt.nomeMes }}</strong>
+                    <span class="inspector-state">{{ getBarStateLabel(pt) }}</span>
+                    <span class="tag" [class]="getConfidenceTagClass(pt.confianca)">
+                      <span class="tag-dot" aria-hidden="true"></span>
+                      <span>{{ getConfidenceLabel(pt.confianca) }}</span>
+                    </span>
+                  </div>
+                  @if (selectedMonth() === pt.mes) {
+                    <button
+                      type="button"
+                      class="btn-unpin-month"
+                      (click)="clearMonthInspection()"
+                    >
+                      Desafixar mês
+                    </button>
+                  }
                 </div>
-                @if (selectedMonth() === pt.mes) {
-                  <button
-                    type="button"
-                    class="btn-unpin-month"
-                    (click)="clearMonthInspection()"
-                  >
-                    Desafixar mês
-                  </button>
+
+                <dl class="inspector-metrics">
+                  <div class="inspector-stat">
+                    <dt class="metric-label-inline">
+                      Índice relativo
+                      <app-info-help topicLabel="Índice relativo mensal" [content]="helpCopy.relativeIndex" size="xs" preferredAlign="start" />
+                    </dt>
+                    <dd class="tabular-nums">{{ pt.indice | ptDecimal:2 }}x</dd>
+                  </div>
+                  <div class="inspector-stat">
+                    <dt class="metric-label-inline">
+                      Bruto produto
+                      <app-info-help topicLabel="Índice bruto do produto" [content]="helpCopy.rawProductIndex" size="xs" />
+                    </dt>
+                    <dd class="tabular-nums">{{ pt.indiceBrutoProduto | ptDecimal:2 }}x</dd>
+                  </div>
+                  <div class="inspector-stat">
+                    <dt class="metric-label-inline">
+                      Curva empresa
+                      <app-info-help topicLabel="Curva da empresa" [content]="helpCopy.companyCurve" size="xs" />
+                    </dt>
+                    <dd class="tabular-nums">{{ pt.indiceEmpresa | ptDecimal:2 }}x</dd>
+                  </div>
+                  <div class="inspector-stat">
+                    <dt class="metric-label-inline">
+                      Volume líquido
+                      <app-info-help topicLabel="Volume líquido histórico" [content]="helpCopy.netVolume" size="xs" />
+                    </dt>
+                    <dd class="tabular-nums">{{ pt.volumeLiquidoHistorico | ptDecimal:0 }} un.</dd>
+                  </div>
+                  <div class="inspector-stat">
+                    <dt class="metric-label-inline">
+                      Faturamento líquido
+                      <app-info-help topicLabel="Faturamento líquido histórico" [content]="helpCopy.netRevenue" size="xs" preferredAlign="end" />
+                    </dt>
+                    <dd class="tabular-nums">{{ pt.receitaLiquidaHistorica | brl }}</dd>
+                  </div>
+                </dl>
+
+                @let yearEntries = getMonthYearEntries(pt);
+                @if (yearEntries.length > 0) {
+                  <div class="inspector-years-strip" aria-label="Razões por ciclo anual">
+                    <span class="years-strip-label">Ciclos anuais:</span>
+                    @for (entry of yearEntries; track entry.year) {
+                      <span class="year-chip tabular-nums">
+                        <strong>{{ entry.year }}</strong>
+                        <span>Rel. {{ entry.ratio.razaoRelativa | ptDecimal:2 }}x</span>
+                        <span class="year-chip-sep" aria-hidden="true">·</span>
+                        <span>Prod. {{ entry.ratio.razaoProduto | ptDecimal:2 }}x</span>
+                      </span>
+                    }
+                  </div>
+                }
+              } @else {
+                <div class="inspector-placeholder-wrap">
+                  <p class="inspector-placeholder">
+                    Passe o cursor, navegue com Tab ou selecione uma barra do gráfico para inspecionar índice relativo, comparação com a empresa, volume líquido, faturamento e ciclos anuais.
+                  </p>
+                </div>
+              }
+            </div>
+
+            <table class="sr-only">
+              <caption>Sazonalidade mensal detalhada do produto {{ data.produto.descricao }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Mês</th>
+                  <th scope="col">Índice Relativo</th>
+                  <th scope="col">Índice Bruto Produto</th>
+                  <th scope="col">Índice Empresa</th>
+                  <th scope="col">Volume Líquido</th>
+                  <th scope="col">Faturamento Líquido</th>
+                  @for (year of observedYears(); track year) {
+                    <th scope="col">Ciclo {{ year }}</th>
+                  }
+                  <th scope="col">Confiança</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (pt of data.serieMensal; track pt.mes) {
+                  <tr>
+                    <td>{{ pt.nomeMes }}</td>
+                    <td>{{ pt.indice | ptDecimal:2 }}x</td>
+                    <td>{{ pt.indiceBrutoProduto | ptDecimal:2 }}x</td>
+                    <td>{{ pt.indiceEmpresa | ptDecimal:2 }}x</td>
+                    <td>{{ pt.volumeLiquidoHistorico | ptDecimal:0 }} un.</td>
+                    <td>{{ pt.receitaLiquidaHistorica | brl }}</td>
+                    @for (year of observedYears(); track year) {
+                      @let yearVal = getYearRelativeRatio(pt, year);
+                      <td>{{ yearVal !== null ? (yearVal | ptDecimal:2) + 'x' : 'Não disponível' }}</td>
+                    }
+                    <td>{{ getConfidenceLabel(pt.confianca) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <section
+          class="ai-investigation-section"
+          aria-labelledby="ai-investigation-heading"
+        >
+          @if (aiInsightsLoading()) {
+            <div
+              class="ai-skeleton"
+              role="status"
+              aria-label="Pesquisando fatores externos da sazonalidade com IA"
+            >
+              <div class="ai-skeleton-head">
+                <div class="skeleton-line ai-sk-title"></div>
+                <div class="skeleton-line ai-sk-sub"></div>
+              </div>
+              <div class="ai-skeleton-profile">
+                <div class="skeleton-box ai-sk-profile-card"></div>
+                <div class="skeleton-box ai-sk-profile-card"></div>
+              </div>
+              <div class="skeleton-box ai-sk-summary"></div>
+              <div class="ai-skeleton-factors">
+                <div class="skeleton-box ai-sk-factor"></div>
+                <div class="skeleton-box ai-sk-factor"></div>
+                <div class="skeleton-box ai-sk-factor"></div>
+                <div class="skeleton-box ai-sk-factor"></div>
+              </div>
+              <div class="skeleton-box ai-sk-recs"></div>
+            </div>
+          } @else if (aiInsightsError()) {
+            @let aiErr = aiInsightsError()!;
+            <div class="ai-error-box" role="alert">
+              <div class="ai-error-content">
+                <span class="ai-error-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                </span>
+                <div class="ai-error-text">
+                  <h4 id="ai-investigation-heading" class="ai-error-title">
+                    {{ aiErr.code === 'SEA-005' ? 'Aguarde antes de atualizar a análise' : 'Não foi possível concluir a investigação por IA' }}
+                  </h4>
+                  <p class="ai-error-message">{{ aiErr.message }}</p>
+                </div>
+              </div>
+              <div class="ai-error-actions">
+                <button
+                  type="button"
+                  class="btn-primary-action btn-ai-retry"
+                  [disabled]="aiCooldownSeconds() > 0"
+                  (click)="requestAiInsights(aiInsights() !== null)"
+                >
+                  @if (aiCooldownSeconds() > 0) {
+                    Aguarde {{ aiCooldownSeconds() }}s
+                  } @else {
+                    Tentar novamente
+                  }
+                </button>
+              </div>
+            </div>
+          } @else if (aiInsights()) {
+            @let ai = aiInsights()!;
+            <article class="ai-report">
+              <header class="ai-report-header">
+                <div class="ai-report-title-group">
+                  <h4 id="ai-investigation-heading" class="ai-report-title">
+                    Ficha de Investigação Sazonal (IA)
+                  </h4>
+                  @if (ai.cached) {
+                    <span class="tag tag-neutral ai-cache-badge">
+                      <span class="tag-dot" aria-hidden="true"></span>
+                      <span>Análise em cache</span>
+                    </span>
+                  }
+                </div>
+
+                <button
+                  type="button"
+                  class="btn-secondary-action btn-ai-refresh"
+                  [disabled]="aiCooldownSeconds() > 0"
+                  (click)="requestAiInsights(true)"
+                >
+                  @if (aiCooldownSeconds() > 0) {
+                    <span class="tabular-nums">Aguarde {{ aiCooldownSeconds() }}s</span>
+                  } @else {
+                    Atualizar análise
+                  }
+                </button>
+              </header>
+
+              <div class="ai-section-block">
+                <h5 class="ai-block-heading">Perfil do Produto</h5>
+                <p class="ai-lead-text">{{ ai.perfilProduto.resumo }}</p>
+                <dl class="ai-profile-grid">
+                  <div class="ai-profile-item">
+                    <dt>Princípio ativo / Composição</dt>
+                    <dd>{{ ai.perfilProduto.principioAtivoOuComposicao }}</dd>
+                  </div>
+                  <div class="ai-profile-item">
+                    <dt>Finalidade</dt>
+                    <dd>{{ ai.perfilProduto.finalidade }}</dd>
+                  </div>
+                  <div class="ai-profile-item ai-profile-item-wide">
+                    <dt>Perfil de consumo</dt>
+                    <dd>{{ ai.perfilProduto.perfilConsumo }}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div class="ai-section-block">
+                <h5 class="ai-block-heading">Leitura Sazonal</h5>
+                <p class="ai-body-text">{{ ai.resumoSazonal }}</p>
+              </div>
+
+              <div class="ai-section-block">
+                <h5 class="ai-block-heading">Fatores Explicativos Externos</h5>
+                @if (ai.fatoresExplicativos.length > 0) {
+                  <div class="ai-factors-grid">
+                    @for (factor of ai.fatoresExplicativos; track factor.titulo) {
+                      <article class="ai-factor-card">
+                        <div class="ai-factor-top">
+                          <span class="tag" [class]="getFactorCategoryTagClass(factor.categoria)">
+                            <span class="tag-dot" aria-hidden="true"></span>
+                            <span>{{ getFactorCategoryLabel(factor.categoria) }}</span>
+                          </span>
+                          <span class="ai-factor-months tabular-nums">
+                            {{ formatImpactMonths(factor.mesesImpactados) }}
+                          </span>
+                        </div>
+                        <h6 class="ai-factor-title">{{ factor.titulo }}</h6>
+                        <p class="ai-factor-desc">{{ factor.descricao }}</p>
+                        <div class="ai-factor-footer">
+                          <span class="ai-factor-conf">
+                            Confiança da hipótese: <strong>{{ factor.confiancaHipoteses }}</strong>
+                          </span>
+                        </div>
+                      </article>
+                    }
+                  </div>
+                } @else {
+                  <div class="ai-empty-factors" role="status">
+                    <p class="ai-empty-title">Nenhum fator externo predominante identificado</p>
+                    <p class="ai-empty-desc">
+                      A investigação não encontrou um driver climático, de calendário ou econômico dominante para a variação observada. Avalie ações comerciais internas, promoções ou rupturas de fornecedor.
+                    </p>
+                  </div>
                 }
               </div>
 
-              <dl class="inspector-metrics">
-                <div class="inspector-stat">
-                  <dt>Índice sazonal</dt>
-                  <dd class="tabular-nums">{{ pt.indice | ptDecimal:2 }}x</dd>
-                </div>
-                <div class="inspector-stat">
-                  <dt>Volume líquido histórico</dt>
-                  <dd class="tabular-nums">{{ pt.volumeLiquidoHistorico | ptDecimal:0 }} un.</dd>
-                </div>
-                <div class="inspector-stat">
-                  <dt>Faturamento líquido</dt>
-                  <dd class="tabular-nums">{{ pt.receitaLiquidaHistorica | brl }}</dd>
-                </div>
-                <div class="inspector-stat">
-                  <dt>Ciclo 2025</dt>
-                  <dd class="tabular-nums">
-                    @if (pt.razao2025 !== null) {
-                      {{ pt.razao2025 | ptDecimal:2 }}x
-                    } @else {
-                      —
+              @if (ai.recomendacoes.length > 0) {
+                <div class="ai-section-block">
+                  <h5 class="ai-block-heading">Recomendações Práticas</h5>
+                  <ul class="ai-recommendations-list">
+                    @for (rec of ai.recomendacoes; track rec) {
+                      <li>{{ rec }}</li>
                     }
-                  </dd>
+                  </ul>
                 </div>
-                <div class="inspector-stat">
-                  <dt>Ciclo 2026</dt>
-                  <dd class="tabular-nums">
-                    @if (pt.razao2026 !== null) {
-                      {{ pt.razao2026 | ptDecimal:2 }}x
-                    } @else {
-                      —
-                    }
-                  </dd>
-                </div>
-              </dl>
-            } @else {
-              <p class="inspector-placeholder">
-                Passe o cursor, navegue com Tab ou selecione uma barra do gráfico para inspecionar volume líquido, faturamento e índices por ano.
-              </p>
-            }
-          </div>
-
-          <table class="sr-only">
-            <caption>Sazonalidade mensal detalhada do produto {{ data.produto.descricao }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Mês</th>
-                <th scope="col">Índice Sazonal</th>
-                <th scope="col">Volume Líquido</th>
-                <th scope="col">Faturamento Líquido</th>
-                <th scope="col">Índice 2025</th>
-                <th scope="col">Índice 2026</th>
-                <th scope="col">Confiança</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (pt of data.serieMensal; track pt.mes) {
-                <tr>
-                  <td>{{ pt.nomeMes }}</td>
-                  <td>{{ pt.indice | ptDecimal:2 }}x</td>
-                  <td>{{ pt.volumeLiquidoHistorico | ptDecimal:0 }} un.</td>
-                  <td>{{ pt.receitaLiquidaHistorica | brl }}</td>
-                  <td>{{ pt.razao2025 !== null ? (pt.razao2025 | ptDecimal:2) + 'x' : 'Não disponível' }}</td>
-                  <td>{{ pt.razao2026 !== null ? (pt.razao2026 | ptDecimal:2) + 'x' : 'Não disponível' }}</td>
-                  <td>{{ getConfidenceLabel(pt.confianca) }}</td>
-                </tr>
               }
-            </tbody>
-          </table>
+
+              @if (ai.fontes.length > 0) {
+                <div class="ai-section-block">
+                  <h5 class="ai-block-heading">Fontes e Referências</h5>
+                  <ul class="ai-sources-list">
+                    @for (fonte of ai.fontes; track fonte.url) {
+                      @let safeUrl = getSafeSourceUrl(fonte.url);
+                      <li>
+                        @if (safeUrl) {
+                          <a
+                            class="ai-source-link"
+                            [href]="safeUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {{ fonte.titulo }}
+                          </a>
+                        } @else {
+                          <span>{{ fonte.titulo }}</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+
+              <footer class="ai-methodological-note">
+                <p class="ai-disclaimer">{{ ai.avisoMetodologico }}</p>
+                <span class="ai-meta-stamp tabular-nums">Modelo: {{ ai.modelo }}</span>
+              </footer>
+            </article>
+          } @else {
+            <div class="ai-invite-bar" [class.is-disabled]="!canRequestAiInsights()">
+              <div class="ai-invite-copy">
+                <h4 id="ai-investigation-heading" class="ai-invite-title">
+                  Investigação qualitativa de causas sazonais
+                </h4>
+                @if (canRequestAiInsights()) {
+                  <p class="ai-invite-desc">
+                    Pesquise sob demanda o perfil do produto e possíveis fatores externos (clima, calendário, economia e mercado) para explicar os picos e vales relativos à empresa.
+                  </p>
+                } @else {
+                  <p class="ai-invite-desc">
+                    A investigação por IA é habilitada apenas para produtos com sazonalidade moderada ou forte.
+                  </p>
+                }
+              </div>
+
+              <button
+                type="button"
+                class="btn-primary-action btn-ai-investigate"
+                [disabled]="!canRequestAiInsights()"
+                [attr.aria-disabled]="!canRequestAiInsights()"
+                (click)="requestAiInsights(false)"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <circle cx="11.5" cy="14.5" r="2.5"></circle>
+                  <line x1="13.5" y1="16.5" x2="15.5" y2="18.5"></line>
+                </svg>
+                <span>Investigar motivos com IA</span>
+              </button>
+            </div>
+          }
+        </section>
+      </section>
+    } @else {
+      @if (urlValidationError(); as valErr) {
+        <div class="feedback-banner is-not-found" role="alert">
+          <div class="feedback-content">
+            <div class="feedback-text">
+              <h3 class="feedback-title">Código SKU inválido na URL</h3>
+              <p class="feedback-message">{{ valErr }}</p>
+            </div>
+          </div>
+          <div class="feedback-actions">
+            <button type="button" class="btn-secondary-action" (click)="clearSelectedProduct()">
+              Limpar aviso
+            </button>
+          </div>
         </div>
       }
-    </section>
-    } @else {
-    @if (urlValidationError(); as valErr) {
-      <div class="feedback-banner is-not-found" role="alert">
-        <div class="feedback-content">
-          <div class="feedback-text">
-            <h3 class="feedback-title">Código SKU inválido na URL</h3>
-            <p class="feedback-message">{{ valErr }}</p>
-          </div>
-        </div>
-        <div class="feedback-actions">
-          <button type="button" class="btn-secondary-action" (click)="clearSelectedProduct()">
-            Limpar aviso
-          </button>
-        </div>
-      </div>
-    }
 
-    <app-product-catalog-explorer
-      [showSeasonality]="true"
-      title="Catálogo e Sazonalidade de Produtos"
-      actionLabel="Ver sazonalidade"
-      [selectedSku]="selectedSku()"
-      (productSelect)="onCatalogProductSelect($event)"
-    />
+      <app-product-catalog-explorer
+        [showSeasonality]="true"
+        title="Catálogo e Sazonalidade de Produtos"
+        actionLabel="Ver sazonalidade"
+        [selectedSku]="selectedSku()"
+        (productSelect)="onCatalogProductSelect($event)"
+      />
     }
   }
 </section>

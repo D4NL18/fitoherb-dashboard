@@ -72,7 +72,7 @@ class UsefulRule:
 
 @dataclass(frozen=True)
 class CatalogEntry:
-    """Produto do catálogo ativo (`Pc.Venda > 0`) com custo unitário já resolvido (P-063.3)."""
+    """Produto do catálogo ativo (`Pc.Venda > 0`) com custo unitário já resolvido (P-063.3, ADR-010 DA-02)."""
 
     code: int
     description: str
@@ -81,6 +81,7 @@ class CatalogEntry:
     price: float
     unit_cost: float
     is_cost_estimated: bool
+    category: str = ""
 
 
 @dataclass(frozen=True)
@@ -312,16 +313,19 @@ def build_catalog_lookup(catalog_df: pd.DataFrame) -> Dict[int, CatalogEntry]:
     prices = _numeric_column(catalog_df, "Pc.Venda").fillna(0.0)
     last_costs = _numeric_column(catalog_df, "Pc.Ultimo Custo")
     stocks = _numeric_column(catalog_df, "Estoque").fillna(0.0)
+    has_category = "Tipo" in catalog_df.columns
     lookup: Dict[int, CatalogEntry] = {}
     for position, code in enumerate(catalog_df["Codigo"].tolist()):
         price = float(prices.iat[position])
         if price <= 0:
             continue
         unit_cost, is_cost_estimated = _resolve_unit_cost(float(last_costs.iat[position]), price)
+        category = _text_or_empty(catalog_df["Tipo"].iat[position]).strip() if has_category else ""
         lookup[int(code)] = CatalogEntry(
             code=int(code), description=_text_or_empty(catalog_df["Descricao"].iat[position]),
             supplier=_text_or_empty(catalog_df["Fornecedor"].iat[position]), stock=float(stocks.iat[position]),
             price=price, unit_cost=unit_cost, is_cost_estimated=is_cost_estimated,
+            category=category,
         )
     return lookup
 

@@ -1,5 +1,5 @@
 /**
- * Cliente HTTP do subdomínio de Sazonalidade por Produto (contrato 1.0.0; P-106 a P-116).
+ * Cliente HTTP do subdomínio de Sazonalidade por Produto (contrato 2.0.0; P-106 a P-117, P-166 a P-173).
  * Sem console.log nem armazenamento local.
  */
 import { Injectable, inject } from '@angular/core';
@@ -8,6 +8,8 @@ import { Observable } from 'rxjs';
 import { PageRequest } from '../models/analytics.model';
 import { ProductSearchResponse } from '../models/cross-sell.model';
 import {
+  SeasonalityAiInsightsRequest,
+  SeasonalityAiInsightsResponse,
   SeasonalityOrder,
   SeasonalityRankingResponse,
   SeasonalityResponse,
@@ -18,9 +20,18 @@ export class SeasonalityService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/v1/analytics';
 
-  /** Consulta diagnóstico completo de sazonalidade de um produto pelo SKU (P-106..P-113). */
+  /** Consulta diagnóstico completo de sazonalidade relativa à empresa de um produto pelo SKU (P-106..P-113, P-166..P-169). */
   getSeasonality(sku: number): Observable<SeasonalityResponse> {
     return this.http.get<SeasonalityResponse>(`${this.baseUrl}/seasonality/${sku}`);
+  }
+
+  /** Dispara investigação qualitativa de sazonalidade por IA estritamente sob demanda (P-170..P-172). */
+  getAiInsights(sku: number, forceRefresh = false): Observable<SeasonalityAiInsightsResponse> {
+    const body: SeasonalityAiInsightsRequest = { forceRefresh };
+    return this.http.post<SeasonalityAiInsightsResponse>(
+      `${this.baseUrl}/seasonality/${sku}/ai-insights`,
+      body,
+    );
   }
 
   /** Consulta rankings de sazonalidade (most: mais sazonais; least: pouco mensuráveis) paginado (P-114). */
