@@ -80,7 +80,6 @@ export class DashboardStore {
   private readonly activeSections = new Set<DashboardSection>();
   private readonly subscriptions = new Map<string, Subscription>();
   private hasInitialized = false;
-  private hasMissedRefresh = false;
 
   constructor() {
     this.destroyRef.onDestroy(() => this.subscriptions.forEach((s) => s.unsubscribe()));
@@ -317,21 +316,18 @@ export class DashboardStore {
     this.subscriptions.set(key, next);
   }
 
+  /**
+   * Atualização automática da tela inteira (relatório do dia + blocos do período já abertos): a cada 5 minutos com a
+   * aba visível e sempre que a aba volta a ficar visível. Com a aba oculta não há requisições.
+   */
   private startAutoRefresh(): void {
     interval(TODAY_REFRESH_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.visibility.isVisible()) {
-          this.loadToday();
-        } else {
-          this.hasMissedRefresh = true;
-        }
+        if (this.visibility.isVisible()) this.refreshAll();
       });
     this.visibility.changes$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((isVisible) => {
-      if (isVisible && this.hasMissedRefresh) {
-        this.hasMissedRefresh = false;
-        this.loadToday();
-      }
+      if (isVisible) this.refreshAll();
     });
   }
 }

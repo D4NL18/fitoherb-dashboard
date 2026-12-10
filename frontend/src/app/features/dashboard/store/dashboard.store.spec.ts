@@ -186,33 +186,35 @@ describe('DashboardStore', () => {
     expect(store.abcProducts().data?.items.length).toBe(50);
   });
 
-  describe('auto-refresh do relatório do dia', () => {
-    it('atualiza a cada 5 minutos e pausa com a aba oculta, retomando ao voltar', fakeAsync(() => {
+  describe('auto-refresh do dashboard', () => {
+    it('atualiza tudo a cada 5 minutos com a aba visível e nada com ela oculta', fakeAsync(() => {
       const store = createStore();
       store.init();
       api.getToday.calls.reset();
+      api.getOverview.calls.reset();
 
       tick(TODAY_REFRESH_MS);
       expect(api.getToday).toHaveBeenCalledTimes(1);
+      expect(api.getOverview).toHaveBeenCalledTimes(1);
 
       visibility.set(false);
       tick(TODAY_REFRESH_MS * 2);
       expect(api.getToday).toHaveBeenCalledTimes(1);
-
-      visibility.set(true);
-      expect(api.getToday).toHaveBeenCalledTimes(2);
+      expect(api.getOverview).toHaveBeenCalledTimes(1);
 
       discardPeriodicTasks();
     }));
 
-    it('não recarrega ao voltar se nenhum ciclo foi perdido', fakeAsync(() => {
+    it('sempre atualiza ao voltar para a aba', fakeAsync(() => {
       const store = createStore();
       store.init();
       api.getToday.calls.reset();
+      api.getOverview.calls.reset();
 
       visibility.set(false);
       visibility.set(true);
-      expect(api.getToday).not.toHaveBeenCalled();
+      expect(api.getToday).toHaveBeenCalledTimes(1);
+      expect(api.getOverview).toHaveBeenCalledTimes(1);
 
       discardPeriodicTasks();
     }));
