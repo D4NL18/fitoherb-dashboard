@@ -59,17 +59,17 @@ class Envelope(CamelSchema, Generic[D, M]):
 
 # ------------------------------------------------------------------ comparações
 class ComparisonPoint(CamelSchema):
-    value: Optional[float]
-    delta_abs: Optional[float]
-    delta_pct: Optional[float]
+    value: Optional[float] = None
+    delta_abs: Optional[float] = None
+    delta_pct: Optional[float] = None
     start: Date
     end: Date
 
 
 class Comparison(CamelSchema):
-    value: Optional[float]
-    previous: Optional[ComparisonPoint]
-    last_year: Optional[ComparisonPoint]
+    value: Optional[float] = None
+    previous: Optional[ComparisonPoint] = None
+    last_year: Optional[ComparisonPoint] = None
 
 
 # ------------------------------------------------------------------ /today
@@ -77,14 +77,14 @@ class Forecast(CamelSchema):
     invoiced: float
     to_invoice: float
     total: float
-    day_goal: Optional[float]
-    invoiced_goal_pct: Optional[float]
-    total_goal_pct: Optional[float]
+    day_goal: Optional[float] = None
+    invoiced_goal_pct: Optional[float] = None
+    total_goal_pct: Optional[float] = None
     status: Literal["ON_TRACK", "ATTENTION", "BELOW", "NO_GOAL"]
-    pace_per_hour: Optional[float]  # null: expediente não iniciado (< 08:00) ou dia não útil (v1.2.0)
-    projection_18h: Optional[float] = Field(alias="projection18h")
-    projection_18h_goal_pct: Optional[float] = Field(alias="projection18hGoalPct")
-    hours_left: Optional[float]  # null em dia não útil (v1.2.0)
+    pace_per_hour: Optional[float] = None  # null: expediente não iniciado (< 08:00) ou dia não útil (v1.2.0)
+    projection_18h: Optional[float] = Field(default=None, alias="projection18h")
+    projection_18h_goal_pct: Optional[float] = Field(default=None, alias="projection18hGoalPct")
+    hours_left: Optional[float] = None  # null em dia não útil (v1.2.0)
 
 
 class InvoicesCard(CamelSchema):
@@ -107,26 +107,26 @@ class OpenOrders(CamelSchema):
 class Composition(CamelSchema):
     gross_sales: float
     discounts: float
-    discount_pct: Optional[float]
+    discount_pct: Optional[float] = None
     icms_st: float
     net_sales: float
     promo_sales: float
-    promo_pct: Optional[float]
+    promo_pct: Optional[float] = None
     cmv: float
-    cmv_pct: Optional[float]
+    cmv_pct: Optional[float] = None
     icms_cost: float
     spread: float
     gross_margin: float
-    gross_margin_pct: Optional[float]
+    gross_margin_pct: Optional[float] = None
 
 
 class SellerDiscount(CamelSchema):
     seller: str
     revenue: float
     discount: float
-    discount_pct: Optional[float]
+    discount_pct: Optional[float] = None
     promo_sales: float
-    promo_pct: Optional[float]
+    promo_pct: Optional[float] = None
 
 
 class TodayData(CamelSchema):
@@ -152,30 +152,30 @@ class Kpis(CamelSchema):
 
 
 class GoalBlock(CamelSchema):
-    value: Optional[float]
+    value: Optional[float] = None
     source: Literal["DASHBOARD", "ERP_SELLERS", "NONE"]
     achieved: float
-    achieved_pct: Optional[float]
-    expected_pct_to_date: Optional[float]
+    achieved_pct: Optional[float] = None
+    expected_pct_to_date: Optional[float] = None
     workdays_left: int
-    daily_goal: Optional[float]
+    daily_goal: Optional[float] = None
     incomplete: bool = False
 
 
 class SeriesPoint(CamelSchema):
     label: str
-    revenue: Optional[float]
-    previous: Optional[float]
-    last_year: Optional[float]
-    goal_cumulative: Optional[float]
+    revenue: Optional[float] = None
+    previous: Optional[float] = None
+    last_year: Optional[float] = None
+    goal_cumulative: Optional[float] = None
 
 
 class MonthlyPoint(CamelSchema):
     month: str
-    revenue: Optional[float]
-    last_year: Optional[float]
-    goal: Optional[float]
-    margin_pct: Optional[float]
+    revenue: Optional[float] = None
+    last_year: Optional[float] = None
+    goal: Optional[float] = None
+    margin_pct: Optional[float] = None
 
 
 class OverviewData(CamelSchema):
@@ -188,9 +188,9 @@ class OverviewData(CamelSchema):
 # ------------------------------------------------------------------ /series/{metric}
 class MetricPoint(CamelSchema):
     label: str
-    value: Optional[float]
-    previous: Optional[float]
-    last_year: Optional[float]
+    value: Optional[float] = None
+    previous: Optional[float] = None
+    last_year: Optional[float] = None
 
 
 class SeriesData(CamelSchema):
@@ -207,7 +207,7 @@ class RankingItem(CamelSchema):
     revenue: float
     share: float
     orders: int
-    last_year_delta_pct: Optional[float]
+    last_year_delta_pct: Optional[float] = None
 
 
 class RankingOthers(CamelSchema):
@@ -229,8 +229,8 @@ class CityItem(CamelSchema):
     revenue: float
     share: float
     orders: int
-    lat: Optional[float]
-    lng: Optional[float]
+    lat: Optional[float] = None
+    lng: Optional[float] = None
 
 
 class UfShare(CamelSchema):
@@ -254,7 +254,7 @@ class CitiesData(CamelSchema):
     items: List[CityItem]
     ufs: List[UfShare]
     totals: CityTotals
-    top_city: Optional[TopCity]
+    top_city: Optional[TopCity] = None
 
 
 class AbcItemModel(CamelSchema):
@@ -311,8 +311,8 @@ class GoalsData(CamelSchema):
 class SameMonthYear(CamelSchema):
     year: int
     revenue: float
-    goal: Optional[float]
-    achieved_pct: Optional[float]
+    goal: Optional[float] = None
+    achieved_pct: Optional[float] = None
 
 
 class PreviousMonth(CamelSchema):
@@ -329,7 +329,7 @@ class SuggestionHistory(CamelSchema):
 class SuggestionItem(CamelSchema):
     id: Literal["LY_PLUS", "AVG3_PLUS", "ERP"]
     label: str
-    pct: Optional[float]
+    pct: Optional[float] = None
     value: float
 
 
@@ -337,7 +337,7 @@ class SuggestionsData(CamelSchema):
     month: str
     workdays: int
     history: SuggestionHistory
-    erp_sellers_goal: Optional[float]
+    erp_sellers_goal: Optional[float] = None
     suggestions: List[SuggestionItem]
 
 

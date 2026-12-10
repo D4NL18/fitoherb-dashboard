@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 from dataclasses import dataclass
 from typing import Any, List, Literal, Optional
 
@@ -40,7 +39,7 @@ OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
 AiFactorCategoryLiteral = Literal["CLIMA", "EVENTOS_CALENDARIO", "POLITICA_ECONOMIA", "MERCADO_PRODUTO"]
 AiHypothesisConfidenceLiteral = Literal["ALTA", "MEDIA", "BAIXA"]
 
-_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", flags=re.DOTALL | re.IGNORECASE)
+_CODE_FENCE = "```"
 _ALLOWED_URL_PREFIXES = ("http://", "https://")
 
 
@@ -104,9 +103,12 @@ def _parse_timeout_env() -> float:
 def _strip_markdown_fences(raw_text: str) -> str:
     """Remove cercas markdown ```json ... ``` e eventuais textos fora do objeto JSON."""
     cleaned = raw_text.strip()
-    match = _CODE_FENCE_RE.match(cleaned)
-    if match:
-        cleaned = match.group(1).strip()
+    # Sem regex (evita backtracking super-linear): corta a cerca de abertura (com "json" opcional) e a de fechamento.
+    if cleaned.startswith(_CODE_FENCE) and cleaned.endswith(_CODE_FENCE) and len(cleaned) >= 2 * len(_CODE_FENCE):
+        inner = cleaned[len(_CODE_FENCE) : -len(_CODE_FENCE)]
+        if inner[:4].lower() == "json":
+            inner = inner[4:]
+        cleaned = inner.strip()
     if not cleaned.startswith("{"):
         start = cleaned.find("{")
         end = cleaned.rfind("}")

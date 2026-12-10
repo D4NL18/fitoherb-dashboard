@@ -20,7 +20,10 @@ const isNumber = (v: number | null | undefined): v is number => typeof v === 'nu
 /** Remove zeros finais da parte decimal ("4,80" -> "4,8"; "237,0" -> "237"). */
 function trimTrailingZeros(text: string): string {
   if (!text.includes(',')) return text;
-  return text.replace(/0+$/, '').replace(/,$/, '');
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '0') end -= 1;
+  if (end > 0 && text[end - 1] === ',') end -= 1;
+  return text.slice(0, end);
 }
 
 /** Moeda cheia: "R$ 1.455,96". */

@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import math
 import numpy as np
 import pandas as pd
 
@@ -266,7 +267,7 @@ def _remove_linear_trend(y: np.ndarray) -> np.ndarray:
     t_mean = float(t.mean())
     y_mean = float(y.mean())
     denom = float(np.sum((t - t_mean) ** 2))
-    if denom == 0.0:
+    if math.isclose(denom, 0.0, abs_tol=1e-12):
         return np.ones_like(y, dtype=float)
 
     slope = float(np.sum((t - t_mean) * (y - y_mean))) / denom
@@ -640,8 +641,8 @@ def compute_product_seasonality(
     prod_ratios_by_month: Dict[int, Dict[int, float]] = {m: {} for m in range(1, _MONTHS_IN_YEAR + 1)}
     rel_ratios_by_month: Dict[int, Dict[int, float]] = {m: {} for m in range(1, _MONTHS_IN_YEAR + 1)}
     yearly_points_by_month: Dict[int, Dict[int, YearlyRatioPoint]] = {m: {} for m in range(1, _MONTHS_IN_YEAR + 1)}
-    historical_volume_by_month: Dict[int, int] = {m: 0 for m in range(1, _MONTHS_IN_YEAR + 1)}
-    historical_revenue_by_month: Dict[int, float] = {m: 0.0 for m in range(1, _MONTHS_IN_YEAR + 1)}
+    historical_volume_by_month: Dict[int, int] = dict.fromkeys(range(1, _MONTHS_IN_YEAR + 1), 0)
+    historical_revenue_by_month: Dict[int, float] = dict.fromkeys(range(1, _MONTHS_IN_YEAR + 1), 0.0)
 
     for year in years_observed:
         y_records = records_by_year[year]

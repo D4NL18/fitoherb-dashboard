@@ -54,7 +54,7 @@ export function parseCurrencyInput(text: string): number | null {
   const cleaned = text.replace(/[^\d,.-]/g, '').trim();
   if (!cleaned) return null;
   const hasComma = cleaned.includes(',');
-  const normalized = hasComma ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned.replace(/\.(?=\d{3}(\D|$))/g, '');
+  const normalized = hasComma ? cleaned.replaceAll('.', '').replace(',', '.') : cleaned.replace(/\.(?=\d{3}(\D|$))/g, '');
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
 }
