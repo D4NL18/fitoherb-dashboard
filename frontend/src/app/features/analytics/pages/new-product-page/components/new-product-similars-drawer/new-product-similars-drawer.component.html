@@ -75,7 +75,10 @@
           <div class="score-breakdown">
             <div class="score-row">
               <div class="score-row-label">
-                <span>Afinidade Semântica (peso 50%)</span>
+                <span class="metric-label-inline">
+                  Afinidade Semântica (peso 50%)
+                  <app-info-help topicLabel="Afinidade semântica" [content]="helpCopy.similarAffinity" size="xs" preferredAlign="start" />
+                </span>
                 <strong class="mono-val">{{ (item.affinityScore ?? item.scoreTfidf) | ptPercent: 1 }}</strong>
               </div>
               <div class="score-track" aria-hidden="true">
@@ -85,7 +88,10 @@
 
             <div class="score-row">
               <div class="score-row-label">
-                <span>Proximidade Log-Preço (peso 40%)</span>
+                <span class="metric-label-inline">
+                  Proximidade Log-Preço (peso 40%)
+                  <app-info-help topicLabel="Proximidade log-preço" [content]="helpCopy.similarLogPrice" size="xs" preferredAlign="start" />
+                </span>
                 <strong class="mono-val">{{ item.scorePreco | ptPercent: 1 }}</strong>
               </div>
               <div class="score-track" aria-hidden="true">
@@ -95,7 +101,10 @@
 
             <div class="score-row">
               <div class="score-row-label">
-                <span>Mesmo Fornecedor (peso 10%)</span>
+                <span class="metric-label-inline">
+                  Mesmo Fornecedor (peso 10%)
+                  <app-info-help topicLabel="Mesmo fornecedor" [content]="helpCopy.similarSupplier" size="xs" preferredAlign="start" />
+                </span>
                 <strong class="mono-val">{{ item.scoreFornecedor | ptPercent: 0 }}</strong>
               </div>
               <div class="score-track" aria-hidden="true">
@@ -104,7 +113,10 @@
             </div>
 
             <div class="score-total-box">
-              <span>Score Composto Final (0,10×F + 0,40×P + 0,50×T)</span>
+              <span class="metric-label-inline">
+                Score Composto Final (0,10×F + 0,40×P + 0,50×T)
+                <app-info-help topicLabel="Score composto final" [content]="helpCopy.similarFinalScore" size="xs" preferredAlign="start" />
+              </span>
               <strong class="mono-val">{{ item.scoreFinal | ptPercent: 1 }}</strong>
             </div>
           </div>
@@ -112,8 +124,9 @@
 
         <!-- Histórico Líquido M1..M3 -->
         <section class="drawer-section" aria-labelledby="drawer-history-heading">
-          <h4 id="drawer-history-heading" class="drawer-section-title">
+          <h4 id="drawer-history-heading" class="drawer-section-title metric-label-inline">
             Histórico Líquido de Lançamento (M1–M3)
+            <app-info-help topicLabel="Histórico líquido de lançamento" [content]="helpCopy.similarNetHistory" size="xs" preferredAlign="start" />
           </h4>
           <p class="drawer-note">
             Quantidades líquidas nos 3 primeiros meses após a 1ª venda, com devoluções já abatidas.

@@ -30,6 +30,8 @@ import {
 } from '../../utils/smart-product-search';
 import { ErrorBannerComponent } from '../error-banner/error-banner.component';
 import { ListPagerComponent } from '../list-pager/list-pager.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SEASONALITY_HELP_COPY } from '../../utils/seasonality-help-copy';
 
 const DEFAULT_CATALOG_PAGE_SIZE = 50;
 type SortableColumn =
@@ -47,7 +49,7 @@ let nextCatalogId = 0;
 @Component({
   selector: 'app-product-catalog-explorer',
   standalone: true,
-  imports: [NgTemplateOutlet, BrlPipe, PtDecimalPipe, ErrorBannerComponent, ListPagerComponent],
+  imports: [NgTemplateOutlet, BrlPipe, PtDecimalPipe, ErrorBannerComponent, ListPagerComponent, InfoHelpComponent],
   templateUrl: './product-catalog-explorer.component.html',
   styleUrl: './product-catalog-explorer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,6 +58,7 @@ let nextCatalogId = 0;
   },
 })
 export class ProductCatalogExplorerComponent implements OnInit {
+  protected readonly seasonalityHelpCopy = SEASONALITY_HELP_COPY;
   private readonly analyticsService = inject(AnalyticsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly loadTrigger$ = new Subject<void>();
@@ -453,8 +456,8 @@ export class ProductCatalogExplorerComponent implements OnInit {
   }
 
   protected getInsufficientReasonShort(reason: SeasonalityReason | undefined): string {
-    if (reason === 'HISTORICO_CURTO') return 'Histórico < 12 meses';
-    if (reason === 'VENDA_ESPORADICA') return 'Venda esporádica (< 6 meses)';
+    if (reason === 'HISTORICO_CURTO') return 'Histórico < 18 meses';
+    if (reason === 'VENDA_ESPORADICA') return 'Venda esporádica (< 50% meses ativos)';
     return 'Histórico insuficiente';
   }
 }

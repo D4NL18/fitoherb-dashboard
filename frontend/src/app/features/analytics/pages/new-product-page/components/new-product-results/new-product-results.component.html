@@ -49,7 +49,15 @@
   >
     <div class="viability-header">
       <div class="viability-title-group">
-        <h3 id="np-viability-heading" class="section-heading">Veredito de Viabilidade</h3>
+        <h3 id="np-viability-heading" class="section-heading metric-label-inline">
+          Veredito de Viabilidade
+          <app-info-help
+            topicLabel="Veredito de viabilidade"
+            [content]="helpCopy.viabilityVerdict"
+            size="sm"
+            preferredAlign="start"
+          />
+        </h3>
         @if (data().financialViability.parecer; as parecer) {
           <p class="viability-parecer">{{ parecer }}</p>
         }
@@ -62,7 +70,15 @@
 
     <div class="kpi-grid">
       <div class="kpi-item">
-        <span class="kpi-label">Demanda Conservadora (M1–M{{ horizonMonths() }})</span>
+        <span class="kpi-label metric-label-inline">
+          Demanda Conservadora (M1–M{{ horizonMonths() }})
+          <app-info-help
+            topicLabel="Demanda conservadora"
+            [content]="helpCopy.conservativeDemand"
+            size="xs"
+            preferredAlign="start"
+          />
+        </span>
         <strong class="kpi-value">{{ data().aggregatedTotals.totalQuantity | ptDecimal: 0 }} un</strong>
         <span class="kpi-sub">
           Média {{ data().aggregatedTotals.averageMonthlyQuantity | ptDecimal: 0 }} un/mês
@@ -70,7 +86,14 @@
       </div>
 
       <div class="kpi-item">
-        <span class="kpi-label">Receita Bruta Conservadora</span>
+        <span class="kpi-label metric-label-inline">
+          Receita Bruta Conservadora
+          <app-info-help
+            topicLabel="Receita bruta conservadora"
+            [content]="helpCopy.conservativeRevenue"
+            size="xs"
+          />
+        </span>
         <strong class="kpi-value">{{ data().aggregatedTotals.totalRevenue | brl }}</strong>
         <span class="kpi-sub">
           Média {{ data().aggregatedTotals.averageMonthlyRevenue | brl }}/mês
@@ -78,7 +101,14 @@
       </div>
 
       <div class="kpi-item">
-        <span class="kpi-label">Margem Bruta Prevista</span>
+        <span class="kpi-label metric-label-inline">
+          Margem Bruta Prevista
+          <app-info-help
+            topicLabel="Margem bruta prevista"
+            [content]="helpCopy.expectedMargin"
+            size="xs"
+          />
+        </span>
         @if (data().financialViability.margemBrutaPercentual !== null) {
           <strong class="kpi-value">
             {{ data().financialViability.margemBrutaPercentual! | ptPercent: 1 }}
@@ -99,7 +129,15 @@
       </div>
 
       <div class="kpi-item">
-        <span class="kpi-label">Base de Similares</span>
+        <span class="kpi-label metric-label-inline">
+          Base de Similares
+          <app-info-help
+            topicLabel="Base de similares"
+            [content]="helpCopy.similarsBase"
+            size="xs"
+            preferredAlign="end"
+          />
+        </span>
         <strong class="kpi-value">{{ data().similarsUsed.length }} lançamentos</strong>
         <button
           type="button"
@@ -137,11 +175,36 @@
         <thead>
           <tr>
             <th scope="col">Mês</th>
-            <th scope="col" class="num-col">Sazonal.</th>
-            <th scope="col" class="num-col">P10 (▽)</th>
-            <th scope="col" class="num-col official-col">Conservador (● Oficial)</th>
-            <th scope="col" class="num-col">Mediana P50 (□)</th>
-            <th scope="col" class="num-col">Receita Conservadora</th>
+            <th scope="col" class="num-col">
+              <span class="metric-label-inline is-end">
+                Sazonal.
+                <app-info-help topicLabel="Fator de sazonalidade" [content]="helpCopy.seasonalityFactor" size="xs" />
+              </span>
+            </th>
+            <th scope="col" class="num-col">
+              <span class="metric-label-inline is-end">
+                P10 (▽)
+                <app-info-help topicLabel="Piso P10" [content]="helpCopy.p10Floor" size="xs" />
+              </span>
+            </th>
+            <th scope="col" class="num-col official-col">
+              <span class="metric-label-inline is-end">
+                Conservador (● Oficial)
+                <app-info-help topicLabel="Previsão conservadora oficial" [content]="helpCopy.conservativeOfficial" size="xs" />
+              </span>
+            </th>
+            <th scope="col" class="num-col">
+              <span class="metric-label-inline is-end">
+                Mediana P50 (□)
+                <app-info-help topicLabel="Mediana P50" [content]="helpCopy.p50Median" size="xs" />
+              </span>
+            </th>
+            <th scope="col" class="num-col">
+              <span class="metric-label-inline is-end">
+                Receita Conservadora
+                <app-info-help topicLabel="Receita conservadora mensal" [content]="helpCopy.monthlyRevenue" size="xs" preferredAlign="end" />
+              </span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -194,8 +257,13 @@
     <!-- Bloco Segregado Não-Meta: Teto Maduro (P75) -->
     <aside class="mature-ceiling-box" aria-labelledby="np-p75-heading">
       <div class="ceiling-header">
-        <h4 id="np-p75-heading" class="ceiling-title">
+        <h4 id="np-p75-heading" class="ceiling-title metric-label-inline">
           Referência Histórica de Maturidade (P75) — Não utilizar como meta inicial
+          <app-info-help
+            topicLabel="Referência histórica de maturidade P75"
+            [content]="helpCopy.matureCeilingP75"
+            size="xs"
+          />
         </h4>
         <strong class="ceiling-value">
           {{ data().marketCeiling.tetoMaduroP75 | ptDecimal: 0 }} un/mês
@@ -211,7 +279,15 @@
       @if (data().referencePriceRange; as refPrice) {
         <article class="insight-card" aria-labelledby="np-ref-price-heading">
           <div class="insight-header">
-            <h3 id="np-ref-price-heading" class="section-heading">Faixa de Preço de Referência</h3>
+            <h3 id="np-ref-price-heading" class="section-heading metric-label-inline">
+              Faixa de Preço de Referência
+              <app-info-help
+                topicLabel="Faixa de preço de referência"
+                [content]="helpCopy.refPriceRange"
+                size="xs"
+                preferredAlign="start"
+              />
+            </h3>
             @if (pricePositionBadge(); as badge) {
               <span class="tag" [class]="badge.tagClass">
                 <span class="tag-dot" aria-hidden="true"></span>
@@ -224,19 +300,31 @@
           </p>
           <dl class="ref-price-grid">
             <div>
-              <dt>Mínimo</dt>
+              <dt class="metric-label-inline">
+                Mínimo
+                <app-info-help topicLabel="Preço mínimo de referência" [content]="helpCopy.refPriceMin" size="xs" preferredAlign="start" />
+              </dt>
               <dd class="mono-cell">{{ refPrice.minPrice | brl }}</dd>
             </div>
             <div>
-              <dt>Média Ponderada</dt>
+              <dt class="metric-label-inline">
+                Média Ponderada
+                <app-info-help topicLabel="Média ponderada de preço" [content]="helpCopy.refPriceWeightedAvg" size="xs" />
+              </dt>
               <dd class="mono-cell ref-price-highlight">{{ refPrice.weightedAvgPrice | brl }}</dd>
             </div>
             <div>
-              <dt>Mediana</dt>
+              <dt class="metric-label-inline">
+                Mediana
+                <app-info-help topicLabel="Mediana de preço" [content]="helpCopy.refPriceMedian" size="xs" />
+              </dt>
               <dd class="mono-cell">{{ refPrice.medianPrice | brl }}</dd>
             </div>
             <div>
-              <dt>Máximo</dt>
+              <dt class="metric-label-inline">
+                Máximo
+                <app-info-help topicLabel="Preço máximo de referência" [content]="helpCopy.refPriceMax" size="xs" preferredAlign="end" />
+              </dt>
               <dd class="mono-cell">{{ refPrice.maxPrice | brl }}</dd>
             </div>
           </dl>
@@ -246,7 +334,14 @@
       @if (data().cannibalizationRisk; as risk) {
         <article class="insight-card" aria-labelledby="np-cannib-heading">
           <div class="insight-header">
-            <h3 id="np-cannib-heading" class="section-heading">Risco de Canibalização no Portfólio</h3>
+            <h3 id="np-cannib-heading" class="section-heading metric-label-inline">
+              Risco de Canibalização no Portfólio
+              <app-info-help
+                topicLabel="Risco de canibalização no portfólio"
+                [content]="helpCopy.cannibalizationRisk"
+                size="xs"
+              />
+            </h3>
             @if (cannibalizationBadge(); as badge) {
               <span class="tag" [class]="badge.tagClass">
                 <span class="tag-dot" aria-hidden="true"></span>
@@ -308,9 +403,24 @@
             <th scope="col">Produto</th>
             <th scope="col">Fornecedor</th>
             <th scope="col" class="num-col">Preço</th>
-            <th scope="col" class="num-col">Líquido M1 / M2 / M3</th>
-            <th scope="col">Afinidade</th>
-            <th scope="col">Score Final</th>
+            <th scope="col" class="num-col">
+              <span class="metric-label-inline is-end">
+                Líquido M1 / M2 / M3
+                <app-info-help topicLabel="Vendas líquidas M1 a M3" [content]="helpCopy.similarNetHistory" size="xs" />
+              </span>
+            </th>
+            <th scope="col">
+              <span class="metric-label-inline">
+                Afinidade
+                <app-info-help topicLabel="Afinidade semântica" [content]="helpCopy.similarAffinity" size="xs" />
+              </span>
+            </th>
+            <th scope="col">
+              <span class="metric-label-inline">
+                Score Final
+                <app-info-help topicLabel="Score composto final" [content]="helpCopy.similarFinalScore" size="xs" preferredAlign="end" />
+              </span>
+            </th>
             <th scope="col" class="action-col">Ação</th>
           </tr>
         </thead>

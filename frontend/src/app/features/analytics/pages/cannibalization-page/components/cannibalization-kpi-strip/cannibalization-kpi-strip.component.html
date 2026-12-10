@@ -1,6 +1,14 @@
 <section class="kpi-strip" aria-label="Indicadores executivos de canibalização">
   <article class="kpi-card">
-    <span class="kpi-label">Produtos canibalizados</span>
+    <span class="kpi-label">
+      Produtos canibalizados
+      <app-info-help
+        topicLabel="Produtos canibalizados"
+        [content]="helpCopy.totalVictims"
+        size="xs"
+        preferredAlign="start"
+      />
+    </span>
     <strong class="kpi-value tabular-nums">{{ kpis().totalVictims | ptDecimal:0 }}</strong>
     <span class="kpi-caption tabular-nums">
       SKUs afetados · {{ kpis().marginDestroyingPairsCount | ptDecimal:0 }}
@@ -9,7 +17,14 @@
   </article>
 
   <article class="kpi-card kpi-card-critical">
-    <span class="kpi-label">Faturamento perdido (canibalização)</span>
+    <span class="kpi-label">
+      Faturamento perdido (canibalização)
+      <app-info-help
+        topicLabel="Faturamento perdido por canibalização"
+        [content]="helpCopy.lostRevenue"
+        size="xs"
+      />
+    </span>
     <strong class="kpi-value kpi-value-critical tabular-nums">
       {{ -kpis().totalCannibalizedRevenue | signedBrl }}
     </strong>
@@ -19,7 +34,14 @@
   </article>
 
   <article class="kpi-card kpi-card-critical">
-    <span class="kpi-label">Queda média atribuída</span>
+    <span class="kpi-label">
+      Queda média atribuída
+      <app-info-help
+        topicLabel="Queda média atribuída"
+        [content]="helpCopy.avgDrop"
+        size="xs"
+      />
+    </span>
     <strong class="kpi-value kpi-value-critical tabular-nums">
       <span aria-hidden="true">▼</span>
       {{ -kpis().avgCannibalizedRevenuePct | signedPercent:'points':1 }}
@@ -28,7 +50,15 @@
   </article>
 
   <article class="kpi-card">
-    <span class="kpi-label">Principal categoria afetada</span>
+    <span class="kpi-label">
+      Principal categoria afetada
+      <app-info-help
+        topicLabel="Principal categoria afetada"
+        [content]="helpCopy.topCategory"
+        size="xs"
+        preferredAlign="end"
+      />
+    </span>
     @if (topCategory(); as cat) {
       <strong class="kpi-value kpi-value-text" [title]="cat.name">{{ cat.name }}</strong>
       <span class="kpi-caption tabular-nums">

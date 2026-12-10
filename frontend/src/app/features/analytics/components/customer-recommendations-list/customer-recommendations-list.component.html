@@ -24,16 +24,22 @@
 
         <div class="row-signals">
           @if (item.motivo === 'DORMENTE') {
-            <span class="tag tag-warning">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <polyline points="12 7 12 12 15 14"></polyline>
-              </svg>
-              Parou há {{ item.diasDesdeUltimaCompra }} dias
+            <span class="metric-label-inline">
+              <span class="tag tag-warning">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <polyline points="12 7 12 12 15 14"></polyline>
+                </svg>
+                Parou há {{ item.diasDesdeUltimaCompra }} dias
+              </span>
+              <app-info-help topicLabel="Produto dormente" [content]="helpCopy.customerDormant" size="xs" preferredAlign="end" />
             </span>
           } @else {
-            <span class="tag tag-neutral">Nunca comprou</span>
+            <span class="metric-label-inline">
+              <span class="tag tag-neutral">Nunca comprou</span>
+              <app-info-help topicLabel="Produto nunca comprado" [content]="helpCopy.customerNeverBought" size="xs" preferredAlign="end" />
+            </span>
           }
         </div>
       </li>

@@ -1,0 +1,247 @@
+{
+  "version": "1.0.0",
+  "coverage": "2025-2027",
+  "note": "Feriados nacionais (inclui Carnaval, Sexta-feira Santa e Corpus Christi) e de Salvador/BA (D-04). Atualizar antes de 2028.",
+  "holidays": [
+    {
+      "date": "2025-01-01",
+      "name": "Confraternização Universal",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-03-03",
+      "name": "Carnaval (segunda-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-03-04",
+      "name": "Carnaval (terça-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-04-18",
+      "name": "Sexta-feira Santa",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-04-21",
+      "name": "Tiradentes",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-05-01",
+      "name": "Dia do Trabalho",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-06-19",
+      "name": "Corpus Christi",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-06-24",
+      "name": "São João",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2025-07-02",
+      "name": "Independência da Bahia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2025-09-07",
+      "name": "Independência do Brasil",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-11-02",
+      "name": "Finados",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-11-15",
+      "name": "Proclamação da República",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-11-20",
+      "name": "Consciência Negra",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2025-12-08",
+      "name": "Nossa Senhora da Conceição da Praia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2025-12-25",
+      "name": "Natal",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-01-01",
+      "name": "Confraternização Universal",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-02-16",
+      "name": "Carnaval (segunda-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-02-17",
+      "name": "Carnaval (terça-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-04-03",
+      "name": "Sexta-feira Santa",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-04-21",
+      "name": "Tiradentes",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-05-01",
+      "name": "Dia do Trabalho",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-06-04",
+      "name": "Corpus Christi",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-06-24",
+      "name": "São João",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2026-07-02",
+      "name": "Independência da Bahia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2026-09-07",
+      "name": "Independência do Brasil",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-11-02",
+      "name": "Finados",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-11-15",
+      "name": "Proclamação da República",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-11-20",
+      "name": "Consciência Negra",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2026-12-08",
+      "name": "Nossa Senhora da Conceição da Praia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2026-12-25",
+      "name": "Natal",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-01-01",
+      "name": "Confraternização Universal",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-02-08",
+      "name": "Carnaval (segunda-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-02-09",
+      "name": "Carnaval (terça-feira)",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-03-26",
+      "name": "Sexta-feira Santa",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-04-21",
+      "name": "Tiradentes",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-05-01",
+      "name": "Dia do Trabalho",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-05-27",
+      "name": "Corpus Christi",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-06-24",
+      "name": "São João",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2027-07-02",
+      "name": "Independência da Bahia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2027-09-07",
+      "name": "Independência do Brasil",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-11-02",
+      "name": "Finados",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-11-15",
+      "name": "Proclamação da República",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-11-20",
+      "name": "Consciência Negra",
+      "scope": "NACIONAL"
+    },
+    {
+      "date": "2027-12-08",
+      "name": "Nossa Senhora da Conceição da Praia",
+      "scope": "SALVADOR_BA"
+    },
+    {
+      "date": "2027-12-25",
+      "name": "Natal",
+      "scope": "NACIONAL"
+    }
+  ]
+}

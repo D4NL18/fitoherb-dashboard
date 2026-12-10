@@ -36,14 +36,30 @@
       <section class="victim-summary" aria-label="Resumo da vítima">
         <div class="summary-grid">
           <div class="summary-cell">
-            <span class="summary-label">Faturamento ({{ windowDays() }}d)</span>
+            <span class="summary-label metric-label-inline">
+              Faturamento ({{ windowDays() }}d)
+              <app-info-help
+                topicLabel="Faturamento da vítima na janela"
+                [content]="helpCopy.victimSummaryRevenue"
+                size="xs"
+                preferredAlign="start"
+              />
+            </span>
             <strong class="summary-value tabular-nums">
               {{ v.preRevenue | brl }} → {{ v.curRevenue | brl }}
             </strong>
           </div>
 
           <div class="summary-cell">
-            <span class="summary-label">Perda por Canibalização</span>
+            <span class="summary-label metric-label-inline">
+              Perda por Canibalização
+              <app-info-help
+                topicLabel="Perda por canibalização"
+                [content]="helpCopy.victimSummaryLoss"
+                size="xs"
+                preferredAlign="end"
+              />
+            </span>
             <strong class="summary-value summary-value-critical tabular-nums">
               {{ -v.cannibalizedRevenue | signedBrl }}
               ({{ -v.cannibalizedRevenuePct | signedPercent:'points':1 }})
@@ -51,12 +67,28 @@
           </div>
 
           <div class="summary-cell">
-            <span class="summary-label">Preço Atual</span>
+            <span class="summary-label metric-label-inline">
+              Preço Atual
+              <app-info-help
+                topicLabel="Preço atual da vítima"
+                [content]="helpCopy.victimPrice"
+                size="xs"
+                preferredAlign="start"
+              />
+            </span>
             <strong class="summary-value tabular-nums">{{ v.currentPrice | brl }}</strong>
           </div>
 
           <div class="summary-cell">
-            <span class="summary-label">Margem Atual</span>
+            <span class="summary-label metric-label-inline">
+              Margem Atual
+              <app-info-help
+                topicLabel="Margem atual da vítima"
+                [content]="helpCopy.victimSummaryMargin"
+                size="xs"
+                preferredAlign="end"
+              />
+            </span>
             <strong class="summary-value tabular-nums">
               {{ v.marginPct | ptDecimal:1 }}% ({{ v.unitMargin | brl }} / un)
             </strong>
@@ -113,14 +145,28 @@
                 }
               </div>
 
-              <span class="clients-badge tabular-nums">
+              <span class="clients-badge tabular-nums metric-label-inline">
                 {{ cannibal.migratedClients | ptDecimal:0 }}
                 {{ cannibal.migratedClients === 1 ? 'cliente migrado' : 'clientes migrados' }}
+                <app-info-help
+                  topicLabel="Clientes migrados"
+                  [content]="helpCopy.migratedClients"
+                  size="xs"
+                  preferredAlign="end"
+                />
               </span>
             </header>
 
             <div class="impact-row tabular-nums">
-              <span class="impact-label">Impacto atribuído a este canibalizador:</span>
+              <span class="impact-label metric-label-inline">
+                Impacto atribuído a este canibalizador:
+                <app-info-help
+                  topicLabel="Impacto atribuído ao canibalizador"
+                  [content]="helpCopy.attributedImpact"
+                  size="xs"
+                  preferredAlign="start"
+                />
+              </span>
               <strong class="impact-value">
                 {{ -cannibal.migratedRevenue | signedBrl }}
                 ({{ cannibal.shareOfCannibalizationPct | ptDecimal:1 }}% da canibalização)
@@ -132,15 +178,39 @@
                 <span class="comparison-title">Comparativo Preço</span>
                 <dl class="comparison-list tabular-nums">
                   <div class="comparison-item">
-                    <dt>Vítima</dt>
+                    <dt class="metric-label-inline">
+                      Vítima
+                      <app-info-help
+                        topicLabel="Preço da vítima"
+                        [content]="helpCopy.victimPrice"
+                        size="xs"
+                        preferredAlign="start"
+                      />
+                    </dt>
                     <dd>{{ v.currentPrice | brl }}</dd>
                   </div>
                   <div class="comparison-item">
-                    <dt>Canibalizador</dt>
+                    <dt class="metric-label-inline">
+                      Canibalizador
+                      <app-info-help
+                        topicLabel="Preço do canibalizador"
+                        [content]="helpCopy.cannibalizerPrice"
+                        size="xs"
+                        preferredAlign="start"
+                      />
+                    </dt>
                     <dd>{{ cannibal.currentPrice | brl }}</dd>
                   </div>
                   <div class="comparison-item comparison-highlight">
-                    <dt>Gap de preço</dt>
+                    <dt class="metric-label-inline">
+                      Gap de preço
+                      <app-info-help
+                        topicLabel="Gap de preço"
+                        [content]="helpCopy.priceGap"
+                        size="xs"
+                        preferredAlign="start"
+                      />
+                    </dt>
                     <dd>{{ cannibal.priceGapPct | signedPercent:'points':1 }}</dd>
                   </div>
                 </dl>
@@ -150,15 +220,39 @@
                 <span class="comparison-title">Comparativo Margem</span>
                 <dl class="comparison-list tabular-nums">
                   <div class="comparison-item">
-                    <dt>Vítima</dt>
+                    <dt class="metric-label-inline">
+                      Vítima
+                      <app-info-help
+                        topicLabel="Margem da vítima"
+                        [content]="helpCopy.victimMargin"
+                        size="xs"
+                        preferredAlign="end"
+                      />
+                    </dt>
                     <dd>{{ v.marginPct | ptDecimal:1 }}%</dd>
                   </div>
                   <div class="comparison-item">
-                    <dt>Canibalizador</dt>
+                    <dt class="metric-label-inline">
+                      Canibalizador
+                      <app-info-help
+                        topicLabel="Margem do canibalizador"
+                        [content]="helpCopy.cannibalizerMargin"
+                        size="xs"
+                        preferredAlign="end"
+                      />
+                    </dt>
                     <dd>{{ cannibal.marginPct | ptDecimal:1 }}%</dd>
                   </div>
                   <div class="comparison-item comparison-highlight">
-                    <dt>Diferença</dt>
+                    <dt class="metric-label-inline">
+                      Diferença
+                      <app-info-help
+                        topicLabel="Diferença de margem"
+                        [content]="helpCopy.marginDiff"
+                        size="xs"
+                        preferredAlign="end"
+                      />
+                    </dt>
                     <dd>
                       {{ calcMarginDiffPp(v.marginPct, cannibal.marginPct) | signedDecimal:1 }} p.p.
                     </dd>
@@ -177,8 +271,14 @@
                   <span>{{ mech.label }}</span>
                 </span>
                 @if (cannibal.projectedPriceGapPct !== null) {
-                  <span class="projected-gap tabular-nums">
+                  <span class="projected-gap tabular-nums metric-label-inline">
                     Gap projetado: {{ cannibal.projectedPriceGapPct | ptDecimal:1 }}%
+                    <app-info-help
+                      topicLabel="Gap de preço projetado"
+                      [content]="helpCopy.projectedGap"
+                      size="xs"
+                      preferredAlign="end"
+                    />
                   </span>
                 }
               </div>
@@ -189,7 +289,15 @@
                 <div class="suggested-prices tabular-nums">
                   @if (cannibal.suggestedCannibalPrice !== null) {
                     <div class="suggested-line">
-                      <span class="suggested-label">Preço sugerido (canibalizador):</span>
+                      <span class="suggested-label metric-label-inline">
+                        Preço sugerido (canibalizador):
+                        <app-info-help
+                          topicLabel="Preço sugerido do canibalizador"
+                          [content]="helpCopy.suggestedCannibalPrice"
+                          size="xs"
+                          preferredAlign="start"
+                        />
+                      </span>
                       <strong class="suggested-value">
                         {{ cannibal.suggestedCannibalPrice | brl }}
                         ({{
@@ -201,7 +309,15 @@
                   }
                   @if (cannibal.suggestedVictimPrice !== null) {
                     <div class="suggested-line">
-                      <span class="suggested-label">Preço sugerido (vítima):</span>
+                      <span class="suggested-label metric-label-inline">
+                        Preço sugerido (vítima):
+                        <app-info-help
+                          topicLabel="Preço sugerido da vítima"
+                          [content]="helpCopy.suggestedVictimPrice"
+                          size="xs"
+                          preferredAlign="start"
+                        />
+                      </span>
                       <strong class="suggested-value">
                         {{ cannibal.suggestedVictimPrice | brl }}
                         ({{
@@ -213,7 +329,15 @@
                   }
                   @if (isDetailedCannibalizer(cannibal) && cannibal.victimMarginFloorPrice !== null) {
                     <div class="suggested-line floor-line">
-                      <span class="suggested-label">Piso de margem mínima (20%):</span>
+                      <span class="suggested-label metric-label-inline">
+                        Piso de margem mínima (20%):
+                        <app-info-help
+                          topicLabel="Piso de margem mínima"
+                          [content]="helpCopy.marginFloor"
+                          size="xs"
+                          preferredAlign="start"
+                        />
+                      </span>
                       <span>{{ cannibal.victimMarginFloorPrice | brl }}</span>
                     </div>
                   }

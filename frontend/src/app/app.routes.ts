@@ -3,7 +3,12 @@ import { PricingPageComponent } from './features/pricing/pages/pricing-page/pric
 import { InventoryPageComponent } from './features/inventory/pages/inventory-page/inventory-page.component';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'pricing', pathMatch: 'full' },
+  { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+  {
+    path: 'dashboard',
+    loadComponent: () =>
+      import('./features/dashboard/pages/dashboard-page.component').then((m) => m.DashboardPageComponent),
+  },
   { path: 'pricing', component: PricingPageComponent },
   { path: 'inventory', component: InventoryPageComponent },
   {
@@ -24,5 +29,5 @@ export const routes: Routes = [
         (m) => m.FinancePageComponent
       ),
   },
-  { path: '**', redirectTo: 'pricing' }
+  { path: '**', redirectTo: 'dashboard' }
 ];

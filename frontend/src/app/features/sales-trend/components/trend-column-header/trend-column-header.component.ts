@@ -4,58 +4,71 @@
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
 import { TrendComparisonMode, TrendSortDir, TrendSortWindow, TrendWindowMeta } from '../../models/sales-trend.model';
 import { formatWindowMonthSpan } from '../../utils/trend-format';
+import { getTrendWindowHelp } from '../../utils/sales-trend-help-copy';
 
 @Component({
   selector: 'app-trend-column-header',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, InfoHelpComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button
-      type="button"
-      class="header-btn"
-      [class.is-sorted]="isSorted()"
-      (click)="sort.emit(windowMeta().meses)"
-      [attr.aria-label]="ariaLabel()"
-      [attr.title]="tooltipText()"
-    >
-      <div class="header-title-row">
-        <span class="window-title">{{ windowMeta().meses }} {{ windowMeta().meses === 1 ? 'MÊS' : 'MESES' }}</span>
-        <span class="sort-chip" [class.is-active]="isSorted()" aria-hidden="true">
-          @if (isSorted()) {
-            @if (sortDir() === 'desc') {
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                <path d="M6 2.25V9.75M6 9.75L2.75 6.5M6 9.75L9.25 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+    <div class="header-cell-wrap" [class.is-sorted]="isSorted()">
+      <button
+        type="button"
+        class="header-btn"
+        [class.is-sorted]="isSorted()"
+        (click)="sort.emit(windowMeta().meses)"
+        [attr.aria-label]="ariaLabel()"
+        [attr.title]="tooltipText()"
+      >
+        <div class="header-title-row">
+          <span class="window-title">{{ windowMeta().meses }} {{ windowMeta().meses === 1 ? 'MÊS' : 'MESES' }}</span>
+          <span class="sort-chip" [class.is-active]="isSorted()" aria-hidden="true">
+            @if (isSorted()) {
+              @if (sortDir() === 'desc') {
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                  <path d="M6 2.25V9.75M6 9.75L2.75 6.5M6 9.75L9.25 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              } @else {
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                  <path d="M6 9.75V2.25M6 2.25L2.75 5.5M6 2.25L9.25 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              }
             } @else {
               <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                <path d="M6 9.75V2.25M6 2.25L2.75 5.5M6 2.25L9.25 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 4.25L6 2.25L8 4.25M4 7.75L6 9.75L8 7.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             }
-          } @else {
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <path d="M4 4.25L6 2.25L8 4.25M4 7.75L6 9.75L8 7.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+          </span>
+        </div>
+
+        <div class="header-period-row">
+          @if (showCurrentSpan()) {
+            <span class="period-line period-current">{{ currentSpanText() }}</span>
           }
-        </span>
-      </div>
+          <span class="period-line vs-line">
+            <span class="vs-prefix">vs</span>
+            <span class="prev-target">{{ previousSpanDisplay() }}</span>
+          </span>
+        </div>
 
-      <div class="header-period-row">
-        @if (showCurrentSpan()) {
-          <span class="period-line period-current">{{ currentSpanText() }}</span>
+        @if (windowMeta().semBase) {
+          <span class="window-badge badge-nobase">Sem base</span>
         }
-        <span class="period-line vs-line">
-          <span class="vs-prefix">vs</span>
-          <span class="prev-target">{{ previousSpanDisplay() }}</span>
-        </span>
-      </div>
+      </button>
 
-      @if (windowMeta().semBase) {
-        <span class="window-badge badge-nobase">Sem base</span>
-      }
-    </button>
+      <span class="header-help-anchor">
+        <app-info-help
+          [topicLabel]="'Janela de ' + windowMeta().meses + (windowMeta().meses === 1 ? ' mês' : ' meses')"
+          [content]="windowHelpContent()"
+          size="xs"
+          preferredAlign="end"
+        />
+      </span>
+    </div>
   `,
   styles: [`
     :host {
@@ -64,8 +77,29 @@ import { formatWindowMonthSpan } from '../../utils/trend-format';
       height: 100%;
     }
 
-    .header-btn {
+    .header-cell-wrap {
+      display: flex;
+      align-items: flex-start;
       width: 100%;
+      height: 100%;
+      position: relative;
+
+      &.is-sorted {
+        background-color: var(--brand-primary-subtle);
+        box-shadow: inset 0 3px 0 var(--brand-primary);
+      }
+    }
+
+    .header-help-anchor {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 8px 0 0;
+      flex-shrink: 0;
+    }
+
+    .header-btn {
+      flex: 1;
+      min-width: 0;
       height: 100%;
       min-height: 58px;
       display: flex;
@@ -73,7 +107,7 @@ import { formatWindowMonthSpan } from '../../utils/trend-format';
       justify-content: center;
       align-items: flex-end;
       gap: 4px;
-      padding: 10px 12px;
+      padding: 10px 6px 10px 10px;
       background: transparent;
       border: none;
       cursor: pointer;
@@ -234,6 +268,10 @@ export class TrendColumnHeaderComponent {
   });
 
   readonly tooltipText = computed(() => `${this.currentSpanText()} vs ${this.previousSpanDisplay()}`);
+
+  readonly windowHelpContent = computed(() =>
+    getTrendWindowHelp(this.windowMeta().meses, this.comparisonMode()),
+  );
 
   readonly ariaLabel = computed(() => {
     const months = this.windowMeta().meses;

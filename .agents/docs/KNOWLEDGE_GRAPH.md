@@ -84,3 +84,16 @@
 - Bundle inicial 511,94 kB, no limite do aviso de 500 kB.
 - 7 testes antigos do `pricing` usam o SQL Server real sem mock e travam `pytest tests`.
 - Testes faltantes da curadoria: rota com > 10 regras (`totalItems == 10`), consequente fora do catálogo.
+
+---
+
+## Infraestrutura & Keep-Alive Centralizado (2026-11-30)
+
+- **Projeto Central de Keep-Alive (`ops-keepalive-dm`):** `fitoherb-sales` (`https://fitoherb-sales-nkrtrtj5hq-uc.a.run.app/api/v1/pricing/health`, projeto `fitoherb`, `us-central1`) passou a ser pingado a cada 10 minutos pelo serviço central `ping-dispatcher` (repositório `gcp-keepalive-dispatcher`).
+- **Isenção de Healthcheck no HTTP Basic Auth (`P-033`):** `src/core/auth.py` atualizado para liberar `GET /api/v1/pricing/health` sem credenciais em produção (assim como `OPTIONS`), permitindo resposta `200 OK` limpa para probes/keep-alive. Testes atualizados em `tests/test_auth.py` (**6/6 passed**).
+- **Saneamento de Duplicata:** Removido o serviço legado `fitoherb-sales-predictor` em `bot-dam` (`southamerica-east1`, revisão antiga de 13/10/2026); produção consolidada exclusivamente em `fitoherb` / `fitoherb-sales` (`us-central1`, domínio `sales.fitoherb.com.br`).
+
+### Renomeação para fitoherb-dashboard (10/12/2026)
+- Repositório GitHub renomeado de `D4NL18/fitoherb-sales-predictor` para `D4NL18/fitoherb-dashboard` (o GitHub redireciona o endereço antigo); variável `CLOUD_RUN_SERVICE` = `fitoherb-dashboard`.
+- Cloud Run não permite renomear: criado o serviço `fitoherb-dashboard` (`us-central1`, mesma imagem/config de `fitoherb-sales`, público) em `https://fitoherb-dashboard-nkrtrtj5hq-uc.a.run.app`. Os próximos deploys do workflow vão para ele (imagem em `fitoherb-repo/fitoherb-dashboard`).
+- Pendente: domínio próprio do novo serviço (DNS no Registro.br), keep-alive do `ping-dispatcher` apontando para a nova URL e desativação do serviço antigo `fitoherb-sales` (ainda atende `sales.fitoherb.com.br`).

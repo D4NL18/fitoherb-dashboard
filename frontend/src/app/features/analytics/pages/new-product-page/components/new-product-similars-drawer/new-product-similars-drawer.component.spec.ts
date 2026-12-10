@@ -74,8 +74,20 @@ describe('NewProductSimilarsDrawerComponent', () => {
 
   it('mantém Focus Trap ao pressionar Tab/Shift+Tab dentro do dialog', () => {
     const closeBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.drawer-close');
-    closeBtn.focus();
+    const allButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('aside button:not([disabled])'),
+    ) as HTMLButtonElement[];
+    const lastBtn = allButtons[allButtons.length - 1];
 
+    // Shift+Tab no primeiro elemento envolve para o último foco do drawer
+    closeBtn.focus();
+    const shiftTabEvent = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true });
+    document.dispatchEvent(shiftTabEvent);
+    expect(shiftTabEvent.defaultPrevented).toBeTrue();
+    expect(document.activeElement).toBe(lastBtn);
+
+    // Tab no último elemento envolve de volta para o botão de fechar
+    lastBtn.focus();
     const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
     document.dispatchEvent(tabEvent);
     expect(tabEvent.defaultPrevented).toBeTrue();

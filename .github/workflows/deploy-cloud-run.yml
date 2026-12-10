@@ -13,8 +13,8 @@ env:
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GAR_LOCATION: ${{ vars.GCP_REGION || 'southamerica-east1' }}
   REPOSITORY: ${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}
-  SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-sales-predictor' }}
-  IMAGE_NAME: ${{ vars.GCP_REGION || 'southamerica-east1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}/${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-sales-predictor' }}
+  SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-dashboard' }}
+  IMAGE_NAME: ${{ vars.GCP_REGION || 'southamerica-east1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}/${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-dashboard' }}
 
 jobs:
   test-and-lint:
@@ -106,8 +106,13 @@ jobs:
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           AUTH_REQUIRED: ${{ secrets.AUTH_REQUIRED || 'true' }}
+          # Bucket GCS das metas mensais do Dashboard (variável do repositório; sem ela salvar meta falha com DSH-005).
+          DASHBOARD_GCS_BUCKET: ${{ vars.DASHBOARD_GCS_BUCKET }}
           # AUTH_USERNAME e AUTH_PASSWORD NAO passam mais pelo GitHub: o Cloud Run
           # le direto do Google Secret Manager (--set-secrets abaixo). Sem valor padrao no codigo.
+          # DASHBOARD_PSEUDONYM_KEY (HMAC dos codigos de cliente/vendedor do Dashboard, parecer LGPD CD-2) tambem vem do
+          # Secret Manager (segredo fitoherb-dashboard-pseudonym-key; rotacionavel via nova versao). Nunca versionar.
+          # Criar antes do deploy: openssl rand -base64 48 | gcloud secrets create fitoherb-dashboard-pseudonym-key --data-file=-
           # Guia: .agents/docs/devops/secret-manager-setup.md
         run: |
           gcloud run deploy ${{ env.SERVICE_NAME }} \
@@ -122,8 +127,8 @@ jobs:
             --memory=2Gi \
             --concurrency=80 \
             --timeout=300 \
-            --set-secrets="AUTH_USERNAME=fitoherb-auth-username:latest,AUTH_PASSWORD=fitoherb-auth-password:latest" \
-            --set-env-vars="ENV=production,ENVIRONMENT=production,AUTH_REQUIRED=${AUTH_REQUIRED},DB_HOST=${DB_HOST},DB_PORT=${DB_PORT},DB_NAME=${DB_NAME},DB_USER=${DB_USER},DB_PASSWORD=${DB_PASSWORD},DB_SCHEMA=Externo01,DB_DRIVER=ODBC Driver 17 for SQL Server"
+            --set-secrets="AUTH_USERNAME=fitoherb-auth-username:latest,AUTH_PASSWORD=fitoherb-auth-password:latest,DASHBOARD_PSEUDONYM_KEY=fitoherb-dashboard-pseudonym-key:latest" \
+            --set-env-vars="ENV=production,ENVIRONMENT=production,AUTH_REQUIRED=${AUTH_REQUIRED},DB_HOST=${DB_HOST},DB_PORT=${DB_PORT},DB_NAME=${DB_NAME},DB_USER=${DB_USER},DB_PASSWORD=${DB_PASSWORD},DB_SCHEMA=Externo01,DB_DRIVER=ODBC Driver 17 for SQL Server,DASHBOARD_GCS_BUCKET=${DASHBOARD_GCS_BUCKET}"
 
       # F7 (Tendencia com IA): somente variaveis NAO secretas. So roda depois que a infra
       # (infra/trend-insights/01..04) existir e a variavel de repositorio TREND_INSIGHTS_BUCKET for definida.

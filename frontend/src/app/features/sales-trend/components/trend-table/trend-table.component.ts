@@ -25,6 +25,8 @@ import { ExplainRequest } from '../../insights/models/trend-insights.model';
 import { TrendCellComponent } from '../trend-cell/trend-cell.component';
 import { TrendRowValuesComponent } from '../trend-row-values/trend-row-values.component';
 import { TrendSupplierGroupComponent } from '../trend-supplier-group/trend-supplier-group.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SALES_TREND_HELP_COPY } from '../../utils/sales-trend-help-copy';
 
 @Component({
   selector: 'app-trend-table',
@@ -36,6 +38,7 @@ import { TrendSupplierGroupComponent } from '../trend-supplier-group/trend-suppl
     TrendCellComponent,
     TrendRowValuesComponent,
     TrendSupplierGroupComponent,
+    InfoHelpComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -83,7 +86,10 @@ import { TrendSupplierGroupComponent } from '../trend-supplier-group/trend-suppl
               <td class="col-expand"></td>
               <td class="col-entity">
                 <div class="total-entity-title">
-                  <strong>Todos os produtos ativos</strong>
+                  <strong class="metric-label-inline">
+                    Todos os produtos ativos
+                    <app-info-help topicLabel="Todos os produtos ativos" [content]="helpCopy.totalActive" size="xs" preferredAlign="start" />
+                  </strong>
                   <span class="total-count">({{ totalRow()!.qtdProdutos }} produtos com movimento)</span>
                 </div>
               </td>
@@ -293,6 +299,7 @@ import { TrendSupplierGroupComponent } from '../trend-supplier-group/trend-suppl
   `],
 })
 export class TrendTableComponent {
+  protected readonly helpCopy = SALES_TREND_HELP_COPY;
   readonly columns = input.required<TrendWindowMeta[]>();
   readonly rows = input.required<(TrendProductRow | TrendSupplierRow)[]>();
   readonly groupBy = input.required<TrendGroupBy>();

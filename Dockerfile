@@ -48,5 +48,6 @@ COPY --from=frontend-builder /app/frontend/dist/frontend/browser ./frontend/dist
 # Expõe a porta do Cloud Run
 EXPOSE 8080
 
-# Inicia o servidor Uvicorn escutando na porta definida pela variável PORT
-CMD ["sh", "-c", "uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-8080}"]
+# Inicia o servidor Uvicorn escutando na porta definida pela variável PORT.
+# --no-access-log: o access log gravaria a URL completa (query string) de cada requisição (LGPD, parecer CD-1).
+CMD ["sh", "-c", "uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-8080} --no-access-log"]

@@ -16,6 +16,7 @@ from src.modules.analytics.domain import cross_sell, elasticity
 from src.modules.analytics.service.analytics_cache import CACHE_TTL_HOURS
 
 ANALYTICS_CONTRACT_VERSION = "1.1.0"
+SEASONALITY_CONTRACT_VERSION = "2.0.0"
 
 CacheStateLiteral = Literal["FRIO", "CARREGANDO", "QUENTE", "EXPIRADO"]
 CandidateReasonLiteral = Literal["NUNCA_COMPROU", "DORMENTE"]
@@ -446,7 +447,12 @@ class CatalogListResponse(CamelModel):
     meta: PagedMeta = Field(description="Paginação.")
 
 
-# ------------------------------------------------------------------ sazonalidade por produto (contrato 1.0.0; P-106..P-116)
+# ------------------------------------------------------------------ sazonalidade por produto (contrato 2.0.0; P-106..P-116, P-166..P-172)
+
+PeerBenchmarkScopeLiteral = Literal["CATEGORIA", "FORNECEDOR", "EMPRESA"]
+AiFactorCategoryLiteral = Literal["CLIMA", "EVENTOS_CALENDARIO", "POLITICA_ECONOMIA", "MERCADO_PRODUTO"]
+AiHypothesisConfidenceLiteral = Literal["ALTA", "MEDIA", "BAIXA"]
+
 
 class SeasonalityProduct(CamelModel):
     """Dados cadastrais básicos do produto consultado para sazonalidade."""
@@ -454,6 +460,7 @@ class SeasonalityProduct(CamelModel):
     codigo: int = Field(description="Código do produto.")
     descricao: str = Field(description="Descrição cadastral.")
     fornecedor: str = Field(description="Fornecedor.")
+    tipo: str = Field(default="", description="Categoria/Tipo cadastral do produto no ERP.")
     estoque: float = Field(description="Estoque atual disponível.")
     preco_venda: float = Field(description="Preço de venda praticado.")
 
@@ -464,33 +471,70 @@ class SeasonalityPeakValleySchema(CamelModel):
     mes_inicio: int = Field(description="Mês inicial do período (1 a 12).")
     mes_fim: int = Field(description="Mês final do período (1 a 12).")
     nome_periodo: str = Field(description="Nome formatado (ex: 'Março' ou 'Mai–Jul').")
-    indice: float = Field(description="Índice sazonal do ponto extremo.")
+    indice: float = Field(description="Índice sazonal relativo do ponto extremo.")
     confianca: str = Field(description="Nível de confiança: ALTA, MEDIA ou BAIXA.")
+
+
+class YearlyRatioPointSchema(CamelModel):
+    """Decomposição anual das razões de um mês do calendário (P-167)."""
+
+    razao_produto: float = Field(description="Razão destendenciada isolada do produto no ano/mês.")
+    razao_empresa: float = Field(description="Razão destendenciada geral da empresa no ano/mês.")
+    razao_relativa: float = Field(description="Razão relativa produto/empresa no ano/mês.")
+
+
+class PeerBenchmarkSchema(CamelModel):
+    """Curva mediana e amplitude de referência dos pares do catálogo (P-169)."""
+
+    escopo: PeerBenchmarkScopeLiteral = Field(description="Escopo de pares: CATEGORIA, FORNECEDOR ou EMPRESA.")
+    nome_grupo: Optional[str] = Field(default=None, description="Nome da categoria, fornecedor ou empresa.")
+    total_pares: int = Field(description="Quantidade de SKUs elegíveis usados na mediana.")
+    amplitude_mediana: float = Field(description="Amplitude sazonal mediana do grupo de referência.")
+    curva_mensal: List[float] = Field(description="Curva mensal mediana (12 meses) do grupo de referência.")
 
 
 class MonthlySeasonalityPointSchema(CamelModel):
-    """Ponto de índice sazonal para um mês do calendário."""
+    """Ponto de índice sazonal para um mês do calendário (v2.0.0 retrocompatível)."""
 
     mes: int = Field(description="Mês do calendário (1 a 12).")
     nome_mes: str = Field(description="Nome do mês por extenso (ex: 'Janeiro').")
-    indice: float = Field(description="Índice sazonal normalizado (1.0 = neutro).")
+    indice: float = Field(description="Índice sazonal relativo à empresa (1.0 = neutro).")
+    indice_bruto_produto: float = Field(default=1.0, description="Índice sazonal isolado do produto.")
+    indice_empresa: float = Field(default=1.0, description="Índice sazonal geral da empresa no mês.")
     confianca: str = Field(description="Nível de confiança: ALTA, MEDIA ou BAIXA.")
-    observacoes_disponiveis: int = Field(description="Número de ocorrências observadas (1 ou 2).")
-    razao_2025: Optional[float] = Field(default=None, description="Razão anual observada em 2025.")
-    razao_2026: Optional[float] = Field(default=None, description="Razão anual observada em 2026.")
+    observacoes_disponiveis: int = Field(description="Número de ciclos anuais observados.")
+    razao_2025: Optional[float] = Field(default=None, description="Razão relativa observada em 2025 (legado).")
+    razao_2026: Optional[float] = Field(default=None, description="Razão relativa observada em 2026 (legado).")
+    razoes_por_ano: Dict[str, YearlyRatioPointSchema] = Field(
+        default_factory=dict,
+        description="Mapa dinâmico ano (string) -> decomposição produto/empresa/relativa.",
+    )
     volume_liquido_historico: int = Field(description="Soma de quantidades líquidas no histórico.")
     receita_liquida_historica: float = Field(description="Soma de receita líquida no histórico.")
 
 
 class SeasonalityData(CamelModel):
-    """Payload de dados do produto na consulta de sazonalidade."""
+    """Payload de dados do produto na consulta de sazonalidade (v2.0.0)."""
 
     produto: SeasonalityProduct = Field(description="Dados do produto.")
     elegivel: bool = Field(description="Se possui histórico suficiente para análise confiável.")
     forca: str = Field(description="Grau de sazonalidade: FORTE, MODERADA, FRACA ou INSUFICIENTE.")
     motivo_insuficiencia: Optional[str] = Field(default=None, description="HISTORICO_CURTO ou VENDA_ESPORADICA se inelegível.")
-    amplitude: float = Field(description="Diferença entre o maior e o menor índice sazonal.")
-    correlacao_yoy: Optional[float] = Field(default=None, description="Correlação ano a ano nos meses em comum.")
+    amplitude: float = Field(description="Diferença entre o maior e o menor índice sazonal relativo.")
+    correlacao_yoy: Optional[float] = Field(default=None, description="Correlação multi-ano relativa nos meses em comum.")
+    correlacao_com_empresa: Optional[float] = Field(
+        default=None,
+        description="Correlação de Pearson entre a curva bruta do produto e o baseline da empresa.",
+    )
+    percentil_sazonalidade: Optional[float] = Field(
+        default=None,
+        description="Posição percentual (0 a 100) da amplitude relativa frente aos SKUs elegíveis do catálogo.",
+    )
+    anos_observados: List[int] = Field(default_factory=list, description="Anos distintos observados na série do produto.")
+    benchmark_pares: Optional[PeerBenchmarkSchema] = Field(
+        default=None,
+        description="Benchmark comparativo com categoria, fornecedor ou empresa.",
+    )
     pico: SeasonalityPeakValleySchema = Field(description="Período de pico de demanda.")
     vale: SeasonalityPeakValleySchema = Field(description="Período de menor demanda.")
     serie_mensal: List[MonthlySeasonalityPointSchema] = Field(description="Curva dos 12 meses do calendário.")
@@ -500,6 +544,65 @@ class SeasonalityResponse(CamelModel):
     """Resposta de GET /analytics/seasonality/{sku}."""
 
     data: SeasonalityData = Field(description="Diagnóstico completo de sazonalidade.")
+    meta: AnalyticsMeta = Field(description="Metadados da resposta.")
+
+
+class SeasonalityAiInsightsRequest(CamelModel):
+    """Corpo opcional de POST /analytics/seasonality/{sku}/ai-insights (P-170, P-172)."""
+
+    force_refresh: bool = Field(
+        default=False,
+        description="Se true, ignora o cache de 24h respeitando o cooldown de 60s por SKU.",
+    )
+
+
+class SeasonalityAiProductProfileSchema(CamelModel):
+    """Identificação qualitativa do produto gerada pela IA (P-171)."""
+
+    resumo: str = Field(description="Resumo objetivo do produto.")
+    principio_ativo_ou_composicao: str = Field(description="Princípio ativo ou composição típica.")
+    finalidade: str = Field(description="Finalidade / para que serve.")
+    perfil_consumo: str = Field(description="Perfil de consumo no varejo.")
+
+
+class SeasonalityAiFactorSchema(CamelModel):
+    """Fator externo estruturado explicativo da sazonalidade (P-171)."""
+
+    categoria: AiFactorCategoryLiteral = Field(description="CLIMA, EVENTOS_CALENDARIO, POLITICA_ECONOMIA ou MERCADO_PRODUTO.")
+    titulo: str = Field(description="Título objetivo do fator.")
+    descricao: str = Field(description="Explicação conectada aos meses de pico/vale.")
+    meses_impactados: List[int] = Field(default_factory=list, description="Meses do calendário (1..12) afetados.")
+    confianca_hipoteses: AiHypothesisConfidenceLiteral = Field(description="Confiança qualitativa: ALTA, MEDIA ou BAIXA.")
+
+
+class SeasonalityAiSourceSchema(CamelModel):
+    """Fonte web real retornada pelo grounding da pesquisa (P-171)."""
+
+    titulo: str = Field(description="Título da fonte.")
+    url: str = Field(description="URL pública da fonte.")
+
+
+class SeasonalityAiInsightsData(CamelModel):
+    """Payload da investigação qualitativa por IA sob demanda (P-170..P-172)."""
+
+    sku: int = Field(description="Código do produto investigado.")
+    perfil_produto: SeasonalityAiProductProfileSchema = Field(description="Perfil comercial/técnico do produto.")
+    resumo_sazonal: str = Field(description="Síntese objetiva dos dados sazonais.")
+    fatores_explicativos: List[SeasonalityAiFactorSchema] = Field(
+        default_factory=list, description="Hipóteses externas categorizadas."
+    )
+    recomendacoes: List[str] = Field(default_factory=list, description="Ações práticas de compras e estoque.")
+    fontes: List[SeasonalityAiSourceSchema] = Field(default_factory=list, description="Fontes externas consultadas.")
+    aviso_metodologico: str = Field(description="Distinção entre fatos internos e hipóteses geradas por IA.")
+    modelo: str = Field(description="Identificador do modelo LLM utilizado.")
+    cached: bool = Field(description="Indica se o resultado veio do cache de 24h.")
+    gerado_em: str = Field(description="Timestamp ISO-8601 UTC da geração da análise.")
+
+
+class SeasonalityAiInsightsResponse(CamelModel):
+    """Resposta de POST /analytics/seasonality/{sku}/ai-insights."""
+
+    data: SeasonalityAiInsightsData = Field(description="Relatório estruturado de investigação por IA.")
     meta: AnalyticsMeta = Field(description="Metadados da resposta.")
 
 

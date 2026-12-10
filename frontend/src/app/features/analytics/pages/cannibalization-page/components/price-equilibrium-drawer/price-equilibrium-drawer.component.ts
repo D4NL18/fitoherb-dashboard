@@ -11,6 +11,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { InfoHelpComponent } from '../../../../../../shared/components/info-help/info-help.component';
 import {
   CannibalizationDetailData,
   CannibalizationMechanism,
@@ -27,6 +28,7 @@ import {
   SignedDecimalPipe,
   SignedPercentPipe,
 } from '../../../../pipes/pt-br-format.pipes';
+import { CANNIBALIZATION_HELP_COPY } from '../../../../utils/cannibalization-help-copy';
 import { getReductionSeverityTag } from '../../cannibalization.store';
 import {
   MECHANISM_VISUAL_META,
@@ -45,6 +47,7 @@ let nextDrawerId = 0;
     SignedBrlPipe,
     SignedDecimalPipe,
     SignedPercentPipe,
+    InfoHelpComponent,
   ],
   templateUrl: './price-equilibrium-drawer.component.html',
   styleUrl: './price-equilibrium-drawer.component.scss',
@@ -66,6 +69,7 @@ export class PriceEquilibriumDrawerComponent {
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
   protected readonly titleId = `price-equilibrium-drawer-title-${nextDrawerId++}`;
+  protected readonly helpCopy = CANNIBALIZATION_HELP_COPY;
 
   private wasOpen = false;
   private unlockScroll: (() => void) | null = null;

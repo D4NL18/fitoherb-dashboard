@@ -39,7 +39,7 @@ FETCH_CHUNK_SIZE = 50_000             # DA-02: linhas por bloco do cursor (~10 M
 CONNECTION_TIMEOUT_SECONDS = 30       # mesmo timeout do core database
 
 ORDER_BASKET_COLUMNS = ["order_idx", "sku", "customer_code", "order_day"]
-CATALOG_COLUMNS = ["Codigo", "Descricao", "Fornecedor", "Estoque", "Pc.Ultimo Custo", "Pc.Venda"]
+CATALOG_COLUMNS = ["Codigo", "Descricao", "Fornecedor", "Tipo", "Estoque", "Pc.Ultimo Custo", "Pc.Venda"]
 
 # Erros traduzidos em ANL-001: driver, rede e variáveis de ambiente ausentes (ValueError do core).
 _DATA_SOURCE_ERRORS = (pyodbc.Error, ConnectionError, ValueError)
@@ -67,7 +67,7 @@ FROM (
 """.strip()
 
 _CATALOG_SQL = f"""
-SELECT p.[Codigo], p.[Descricao], p.[Fornecedor], p.[Estoque], p.[Pc.Ultimo Custo], p.[Pc.Venda]
+SELECT p.[Codigo], p.[Descricao], p.[Fornecedor], p.[Tipo], p.[Estoque], p.[Pc.Ultimo Custo], p.[Pc.Venda]
 {ACTIVE_CATALOG_FILTER_SQL}
 """.strip()
 

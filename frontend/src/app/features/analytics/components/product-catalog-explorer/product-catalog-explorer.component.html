@@ -326,27 +326,46 @@
               </th>
               @if (showSeasonality()) {
                 <th scope="col" [attr.aria-sort]="getAriaSort('strength')">
-                  <button type="button" class="sort-header-btn" (click)="onColumnSort('strength')">
-                    <span>Força</span>
-                  </button>
+                  <div class="metric-label-inline">
+                    <button type="button" class="sort-header-btn" (click)="onColumnSort('strength')">
+                      <span>Força</span>
+                    </button>
+                    <app-info-help topicLabel="Força sazonal" [content]="seasonalityHelpCopy.catalogStrength" size="xs" />
+                  </div>
                 </th>
                 <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('amplitude')">
-                  <button type="button" class="sort-header-btn is-numeric" (click)="onColumnSort('amplitude')">
-                    <span>Amplitude</span>
-                    @if (sortBy() === 'amplitude-asc' || sortBy() === 'amplitude-desc') {
-                      <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'amplitude-asc' ? '▲' : '▼' }}</span>
-                    }
-                  </button>
+                  <div class="metric-label-inline is-end">
+                    <button type="button" class="sort-header-btn is-numeric" (click)="onColumnSort('amplitude')">
+                      <span>Amplitude</span>
+                      @if (sortBy() === 'amplitude-asc' || sortBy() === 'amplitude-desc') {
+                        <span class="sort-indicator" aria-hidden="true">{{ sortBy() === 'amplitude-asc' ? '▲' : '▼' }}</span>
+                      }
+                    </button>
+                    <app-info-help topicLabel="Amplitude relativa" [content]="seasonalityHelpCopy.relativeAmplitude" size="xs" />
+                  </div>
                 </th>
-                <th scope="col" class="plain-col">Pico</th>
-                <th scope="col" class="plain-col">Vale</th>
+                <th scope="col" class="plain-col">
+                  <span class="metric-label-inline">
+                    Pico
+                    <app-info-help topicLabel="Pico sazonal" [content]="seasonalityHelpCopy.peak" size="xs" />
+                  </span>
+                </th>
+                <th scope="col" class="plain-col">
+                  <span class="metric-label-inline">
+                    Vale
+                    <app-info-help topicLabel="Vale sazonal" [content]="seasonalityHelpCopy.valley" size="xs" />
+                  </span>
+                </th>
                 <th scope="col" class="num-col" [attr.aria-sort]="getAriaSort('revenue')">
-                  <button type="button" class="sort-header-btn is-numeric" (click)="onColumnSort('revenue')">
-                    <span>Faturamento</span>
-                    @if (sortBy() === 'revenue-desc') {
-                      <span class="sort-indicator" aria-hidden="true">▼</span>
-                    }
-                  </button>
+                  <div class="metric-label-inline is-end">
+                    <button type="button" class="sort-header-btn is-numeric" (click)="onColumnSort('revenue')">
+                      <span>Faturamento</span>
+                      @if (sortBy() === 'revenue-desc') {
+                        <span class="sort-indicator" aria-hidden="true">▼</span>
+                      }
+                    </button>
+                    <app-info-help topicLabel="Faturamento histórico" [content]="seasonalityHelpCopy.catalogRevenue" size="xs" preferredAlign="end" />
+                  </div>
                 </th>
               }
               <th scope="col" class="action-col">Ação</th>

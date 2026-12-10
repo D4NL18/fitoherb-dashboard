@@ -1,0 +1,174 @@
+/**
+ * Tabela da Curva ABC genérica (produtos/clientes, P-186): busca com debounce de 300 ms, chips A/B/C (toggle),
+ * rolagem interna com cabeçalho fixo e "carregar mais" (paginação no servidor). Selos: A verde, B âmbar, C neutro.
+ * Em celular cada linha vira duas linhas compactas (nº, nome e selo; depois valor e acumulado), sem rolagem horizontal.
+ * A busca de clientes sai por POST (a store decide); aqui só se emite o termo normalizado.
+ */
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, debounceTime, filter, map } from 'rxjs';
+import { AbcBlockState, AbcClass, AbcQuery } from '../../models/dashboard.models';
+import { DshIntPipe, DshMoneyPipe, DshPercentPipe } from '../../pipes/dashboard-format.pipes';
+import { SEARCH_DEBOUNCE_MS, SEARCH_MAX_LENGTH } from '../../utils/dashboard-constants';
+import { normalizeSearchTerm } from '../../utils/text-search';
+import { InfoHelpComponent, InfoHelpContent } from '../../../../shared/components/info-help/info-help.component';
+import { BlockErrorComponent } from '../block-error/block-error.component';
+import { EmptyStateComponent } from '../empty-state/empty-state.component';
+
+const CLASSES: readonly AbcClass[] = ['A', 'B', 'C'];
+const SKELETON_ROWS = Array.from({ length: 8 }, (_, i) => i);
+const FULL = 100;
+
+@Component({
+  selector: 'app-dsh-abc-table',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DshMoneyPipe, DshPercentPipe, DshIntPipe, InfoHelpComponent, BlockErrorComponent, EmptyStateComponent],
+  styleUrl: './abc-table.component.scss',
+  template: `
+    <article class="dsh-card" [attr.aria-labelledby]="titleId()">
+      <header class="dsh-card__head">
+        <h3 [id]="titleId()" class="dsh-card__title">
+          {{ title() }}
+          <app-info-help [topicLabel]="title()" [content]="help()" size="xs" preferredAlign="start" />
+        </h3>
+      </header>
+
+      <div class="tools">
+        <label class="tools__search">
+          <span class="dsh-sr-only">Buscar em {{ title() }}</span>
+          <input type="search" class="dsh-input" [attr.maxlength]="maxLength" placeholder="Buscar" [value]="searchText()" (input)="onSearch($event)" />
+        </label>
+        <div class="tools__chips" role="group" aria-label="Filtrar por classe">
+          @for (cls of classes; track cls) {
+            <button type="button" class="dsh-chip" [attr.aria-pressed]="state().query.cls === cls" (click)="toggleClass(cls)">
+              <span class="dsh-sr-only">Classe {{ cls }}:</span>
+              <span class="badge" [class]="'badge is-' + cls.toLowerCase()" aria-hidden="true">{{ cls }}</span>
+              <span>{{ state().data ? (counts()[cls] | dshInt) : '—' }}</span>
+              <span class="dsh-sr-only">itens</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (state().error; as error) {
+        <app-dsh-block-error [error]="error" [staleAt]="state().data ? state().updatedAt : null" [isRetrying]="state().isLoading" (retry)="retry.emit()" />
+      }
+
+      @if (state().data; as data) {
+        @if (data.items.length === 0) {
+          <app-dsh-empty-state
+            title="Nenhum item encontrado"
+            text="Ajuste a busca ou a classe selecionada."
+            [ctaLabel]="hasFilters() ? 'Limpar filtros' : null"
+            (cta)="clearFilters()"
+          />
+        } @else {
+          <div class="scroll dsh-table-wrap" role="region" tabindex="0" [attr.aria-label]="'Tabela ' + title()" [class.is-refreshing]="state().isLoading">
+            <table class="dsh-table">
+              <caption class="dsh-sr-only">{{ title() }} ordenada por faturamento líquido, com percentual acumulado e classe</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="c-rank">#</th>
+                  <th scope="col" class="c-name">Nome</th>
+                  <th scope="col" class="is-right c-value">Valor</th>
+                  <th scope="col" class="is-right c-share">%</th>
+                  <th scope="col" class="c-cum">Acumulado</th>
+                  <th scope="col" class="c-cls">Classe</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of data.items; track item.code) {
+                  <tr>
+                    <td class="dsh-num c-rank">{{ item.rank }}</td>
+                    <th scope="row" class="name c-name" [title]="item.name">{{ item.name }}</th>
+                    <td class="is-right c-value">{{ item.revenue | dshMoney }}</td>
+                    <td class="is-right c-share">{{ item.share | dshPercent }}</td>
+                    <td class="c-cum">
+                      <div class="cum"><div class="cum__bar" aria-hidden="true"><div class="cum__fill" [style.width.%]="cumPct(item.cumulativeShare)"></div></div><span class="dsh-num cum__text">{{ item.cumulativeShare | dshPercent: 0 }}</span></div>
+                    </td>
+                    <td class="c-cls"><span [class]="'badge is-' + item.cls.toLowerCase()"><span class="dsh-sr-only">Classe </span>{{ item.cls }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="foot">
+            <span class="dsh-caption">{{ data.items.length | dshInt }} de {{ state().totalItems | dshInt }} itens</span>
+            @if (hasMore()) {
+              <button type="button" class="dsh-btn is-small" [disabled]="state().isLoadingMore" (click)="loadMore.emit()">
+                {{ state().isLoadingMore ? 'Carregando…' : 'Carregar mais' }}
+              </button>
+            }
+          </div>
+        }
+      } @else if (state().isLoading) {
+        <div class="skeleton" role="status" aria-busy="true">
+          <span class="dsh-sr-only">Carregando curva ABC</span>
+          @for (n of skeletonRows; track n) {
+            <span class="skeleton-box dsh-skel is-row" aria-hidden="true"></span>
+          }
+        </div>
+      }
+    </article>
+  `,
+})
+export class AbcTableComponent {
+  readonly title = input.required<string>();
+  readonly titleId = input.required<string>();
+  readonly help = input.required<InfoHelpContent>();
+  readonly state = input.required<AbcBlockState>();
+  readonly hasMore = input(false);
+
+  readonly queryChange = output<Partial<AbcQuery>>();
+  readonly loadMore = output<void>();
+  readonly retry = output<void>();
+
+  protected readonly classes = CLASSES;
+  protected readonly maxLength = SEARCH_MAX_LENGTH;
+  protected readonly skeletonRows = SKELETON_ROWS;
+  protected readonly searchText = signal('');
+  protected readonly counts = computed(() => this.state().data?.counts ?? { A: 0, B: 0, C: 0 });
+
+  protected readonly hasFilters = computed(() => !!this.state().query.q || !!this.state().query.cls);
+
+  private readonly search$ = new Subject<string>();
+  /** Último termo já enviado: evita requisição repetida e ignora termos curtos quando não havia busca. */
+  private lastQuery = '';
+
+  constructor() {
+    this.search$
+      .pipe(
+        debounceTime(SEARCH_DEBOUNCE_MS),
+        map((text) => normalizeSearchTerm(text)),
+        filter((q) => q !== this.lastQuery),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe((q) => {
+        this.lastQuery = q;
+        this.queryChange.emit({ q });
+      });
+  }
+
+  protected onSearch(event: Event): void {
+    const text = (event.target as HTMLInputElement).value;
+    this.searchText.set(text);
+    this.search$.next(text);
+  }
+
+  /** CTA do estado vazio: zera busca e classe numa única consulta. */
+  protected clearFilters(): void {
+    this.searchText.set('');
+    this.search$.next('');
+    this.lastQuery = '';
+    this.queryChange.emit({ q: '', cls: null });
+  }
+
+  protected toggleClass(cls: AbcClass): void {
+    this.queryChange.emit({ cls: this.state().query.cls === cls ? null : cls });
+  }
+
+  protected cumPct(fraction: number): number {
+    return Math.min(Math.max(fraction * FULL, 0), FULL);
+  }
+}

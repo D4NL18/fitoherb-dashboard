@@ -17,6 +17,8 @@ import {
 } from '../segmented-control/segmented-control.component';
 import { BaseMonthPickerComponent } from '../base-month-picker/base-month-picker.component';
 import { TrendSearchFieldComponent } from '../trend-search-field/trend-search-field.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SALES_TREND_HELP_COPY } from '../../utils/sales-trend-help-copy';
 
 const MAX_MIN_VOLUME = 1_000_000_000;
 
@@ -28,6 +30,7 @@ const MAX_MIN_VOLUME = 1_000_000_000;
     SegmentedControlComponent,
     BaseMonthPickerComponent,
     TrendSearchFieldComponent,
+    InfoHelpComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -45,7 +48,10 @@ const MAX_MIN_VOLUME = 1_000_000_000;
         </div>
 
         <div class="control-item">
-          <span class="control-caption" id="caption-metric">Medir por:</span>
+          <span class="control-caption metric-label-inline" id="caption-metric">
+            Medir por:
+            <app-info-help topicLabel="Medir por faturamento ou quantidade" [content]="helpCopy.metric" size="xs" />
+          </span>
           <app-segmented-control
             label="Métrica de comparação"
             [options]="metricOptions"
@@ -55,7 +61,10 @@ const MAX_MIN_VOLUME = 1_000_000_000;
         </div>
 
         <div class="control-item">
-          <span class="control-caption" id="caption-mode">Tendência:</span>
+          <span class="control-caption metric-label-inline" id="caption-mode">
+            Tendência:
+            <app-info-help topicLabel="Modo de tendência" [content]="helpCopy.comparisonMode" size="xs" />
+          </span>
           <app-segmented-control
             label="Modo de tendência"
             [options]="comparisonModeOptions"
@@ -89,7 +98,10 @@ const MAX_MIN_VOLUME = 1_000_000_000;
         </div>
 
         <div class="volume-wrapper">
-          <label class="volume-label" for="min-volume-input">{{ minFilterLabel() }}</label>
+          <label class="volume-label metric-label-inline" for="min-volume-input">
+            {{ minFilterLabel() }}
+            <app-info-help topicLabel="Corte de volume mínimo" [content]="helpCopy.minVolume" size="xs" preferredAlign="end" />
+          </label>
           <div class="volume-control-stack">
             <div class="volume-input-group" [class.has-error]="!!volumeError()">
               <input
@@ -296,6 +308,7 @@ const MAX_MIN_VOLUME = 1_000_000_000;
   `],
 })
 export class TrendToolbarComponent {
+  protected readonly helpCopy = SALES_TREND_HELP_COPY;
   readonly query = input.required<TrendQueryParams>();
   readonly meta = input<TrendListMeta | null>(null);
   readonly loading = input<boolean>(false);

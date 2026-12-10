@@ -55,7 +55,7 @@ export class InfoHelpComponent {
 
   readonly topicLabel = input.required<string>();
   readonly content = input.required<InfoHelpContent>();
-  readonly size = input<'sm' | 'md'>('sm');
+  readonly size = input<'xs' | 'sm' | 'md'>('sm');
   readonly preferredAlign = input<'start' | 'center' | 'end'>('center');
 
   protected readonly dialogId = `${this.helpId}-dialog`;

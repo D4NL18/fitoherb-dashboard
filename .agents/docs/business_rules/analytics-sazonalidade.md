@@ -176,3 +176,113 @@
 | **C-08** | SKU inexistente na base ou inativo (`Pc.Venda <= 0`). | Erro `SEA-001` no envelope padronizado. | 404 Not Found |
 | **C-09** | Parâmetro `order=invalido` no ranking. | Erro `SEA-002` no envelope padronizado. | 400 Bad Request |
 | **C-10** | Ranking `most` filtra produtos irrelevantes (share < 0,05%). | Apenas produtos de relevância comercial figuram no topo. | 200 OK |
+
+
+---
+
+## 6. Evolução v2 — Sazonalidade Relativa à Empresa, Comparação Multi-Ano, Estabilidade Visual e Investigação por IA (`P-166` a `P-173`)
+
+| Campo | Valor |
+| :--- | :--- |
+| **Versão da Especificação** | 2.0 (Evolução F1 Sazonalidade) |
+| **Faixa de Regras Novas** | P-166 a P-173 (estendendo P-106 a P-117) |
+| **Prefixo de Erros** | `SEA-001` a `SEA-005` |
+| **Task Relacionada** | `.agents/docs/tasks/analytics-sazonalidade-v2.md` |
+
+### Novas Constantes de Domínio (v2)
+
+| Constante | Valor | Finalidade / Regra |
+| :--- | :---: | :--- |
+| `COMPANY_BASELINE_FLOOR` | `0.10` | Piso positivo para o índice da empresa no denominador da razão relativa (P-167). |
+| `MIN_YEARS_FOR_STRONG_PEAK_VALLEY` | `2` | Mínimo de anos observados no mês de pico e no mês de vale para classificar como `FORTE` (P-168). |
+| `MIN_PEERS_FOR_CATEGORY_BENCHMARK` | `5` | Mínimo de SKUs elegíveis na mesma categoria (`Tipo`) para curva de benchmark categorial (P-169). |
+| `LLM_CACHE_TTL_HOURS` | `24` | Tempo de cache em memória da análise de IA por `(sku, dataReferencia)` (P-172). |
+| `LLM_REANALYZE_COOLDOWN_SECONDS` | `60` | Cooldown mínimo entre solicitações manuais de reanálise (`forceRefresh=true`) do mesmo SKU (P-172). |
+| `LLM_REQUEST_TIMEOUT_SECONDS` | `30` | Timeout máximo de chamada ao provedor LLM (P-172). |
+
+### `P-166`: Baseline Sazonal Geral da Empresa (Isolamento do Efeito Calendário)
+- **Declaração Mandatória:** O sistema DEVE calcular a curva sazonal mensal agregada da distribuidora (`company_baseline`) sobre as vendas líquidas de todos os SKUs ativos presentes no agregado mensal em cache, antes de classificar a sazonalidade individual de qualquer produto.
+- **Condições de Ativação:** Consulta de sazonalidade individual, rankings ou resumo de catálogo.
+- **Resultado Esperado:**
+  - Agrega-se o faturamento líquido mensal total da empresa por `(ano, mês)`, removendo tendência linear de crescimento da empresa (`P-108`) e calculando as razões anuais $R^{\text{empresa}}_{a, m} = z^{\text{empresa}}_{a, m} / \bar{z}^{\text{empresa}}_a$ e o índice médio normalizado $I^{\text{empresa}}_m$ (média dos 12 meses = `1.00`).
+  - Utiliza-se faturamento líquido (e não soma bruta de unidades) para evitar distorção entre SKUs de embalagens/unidades heterogêneas.
+  - O mês corrente parcial permanece excluído (`P-106`).
+- **Exceção / Erro:** Se a base agregada da empresa estiver vazia ou insuficiente, lançar `SEA-003` (HTTP 422).
+
+### `P-167`: Índice Sazonal Relativo à Empresa e Comparação Multi-Ano Dinâmica
+- **Declaração Mandatória:** O sistema DEVE calcular o **Índice Sazonal Relativo à Empresa** de cada produto descontando o efeito calendário geral da distribuidora em cada par `(ano, mês)` disponível, suportando dinamicamente todos os anos presentes na base (sem fixar 2025/2026).
+- **Procedimento:**
+  - Para cada ano $a$ e mês $m$ com dado do produto e da empresa, calcula-se a razão relativa:
+    $$R^{\text{rel}}_{a, m} = \frac{R^{\text{prod}}_{a, m}}{\max(R^{\text{empresa}}_{a, m}, \text{COMPANY\_BASELINE\_FLOOR})}$$
+  - O índice relativo mensal bruto é a média aritmética de $R^{\text{rel}}_{a, m}$ sobre todos os anos $a$ em que o mês $m$ foi observado, normalizado ao final para que $\frac{1}{12}\sum_{m=1}^{12} I^{\text{rel}}_m = 1.00$.
+  - O sistema DEVE preservar e retornar na resposta, para cada mês: `indice` (índice relativo à empresa — métrica principal), `indiceBrutoProduto` (índice isolado do produto), `indiceEmpresa` (baseline da empresa no mês) e `razoesPorAno` (mapa dinâmico ano → razão do produto e razão relativa), mantendo compatibilidade com os campos legados quando necessário.
+- **Resultado Esperado:** Um produto cujas vendas sobem em maio e caem em novembro **na mesma proporção da empresa** passa a apresentar $I^{\text{rel}}_m \approx 1.00$ (sazonalidade `FRACA`), enquanto um produto que sobe em maio e cai em novembro **contra ou muito acima do comportamento geral da empresa** evidencia sua sazonalidade real.
+
+### `P-168`: Classificação Revisada de Força Sazonal com Exigência de Repetição Multi-Ano
+- **Declaração Mandatória:** A classificação de força (`FORTE`, `MODERADA`, `FRACA`, `INSUFICIENTE`) DEVE ser calculada sobre a **série relativa à empresa** ($I^{\text{rel}}_m$ e $R^{\text{rel}}_{a, m}$), exigindo consistência entre anos para classificar como `FORTE`.
+- **Critérios:**
+  1. `INSUFICIENTE`: Inelegível conforme `P-107`.
+  2. `FORTE`: Elegível E **todos** os critérios abaixo simultaneamente:
+     - Amplitude relativa $(I^{\text{rel}}_{\max} - I^{\text{rel}}_{\min}) \ge 0.40$;
+     - Correlação multi-ano relativa $r^{\text{rel}}_{\text{YoY}} \ge 0.60$ (calculada como média das correlações de Pearson entre todos os pares de anos com $\ge 5$ meses em comum);
+     - Repetição direcional confirmada: o mês de pico possui $\ge 2$ anos observados com $R^{\text{rel}}_{a, m^*} > 1.00$ em todos os anos observados **E** o mês de vale possui $\ge 2$ anos observados com $R^{\text{rel}}_{a, m_*} < 1.00$ em todos os anos observados.
+  3. `MODERADA`: Elegível, não atendeu `FORTE`, mas possui ($r^{\text{rel}}_{\text{YoY}} \ge 0.35$ E amplitude relativa $\ge 0.20$) OU (amplitude relativa $\ge 0.40$ E $r^{\text{rel}}_{\text{YoY}} \ge 0.25$) — incluindo casos de alta amplitude cujo pico/vale ainda só possui 1 ano observado.
+  4. `FRACA`: Demais casos elegíveis (amplitude relativa $< 0.20$, ou $r^{\text{rel}}_{\text{YoY}} < 0.25$, ou variação atribuível apenas ao calendário geral da empresa).
+- **Resultado Esperado:** Elimina falsos positivos causados por um único mês atípico em um único ano ou por oscilações gerais de vendas da distribuidora.
+
+### `P-169`: Benchmark Comparativo com Outros Produtos (Catálogo e Categoria/Fornecedor)
+- **Declaração Mandatória:** O diagnóstico de sazonalidade do produto DEVE informar como sua sazonalidade se compara aos demais produtos do catálogo ativo.
+- **Resultado Esperado:**
+  - **Percentil no Catálogo (`percentilSazonalidade`):** Posição percentual (0 a 100) da amplitude relativa do produto frente a todos os SKUs elegíveis do catálogo.
+  - **Referência de Pares (`benchmarkPares`):** Curva mediana mensal dos produtos elegíveis da mesma categoria (`Tipo`, quando disponível e com $\ge 5$ SKUs; caso contrário, fallback para mesmo `Fornecedor` com $\ge 5$ SKUs; se indisponível, informa `escopo: "EMPRESA"`).
+  - **Correlação com a Empresa (`correlacaoComEmpresa`):** Correlação de Pearson entre a curva bruta do produto e a curva geral da empresa, permitindo explicar claramente ao gestor se o produto apenas segue a empresa ou tem comportamento próprio.
+
+### `P-170`: Investigação de Sazonalidade por IA (LLM) Estritamente Sob Demanda
+- **Declaração Mandatória:** O sistema DEVE disponibilizar uma ação explícita de investigação de causas da sazonalidade via LLM, disparada **exclusivamente** por clique manual do usuário em botão dedicado na interface (ex.: *"Investigar motivos com IA"*).
+- **Restrição Absoluta:** O sistema **NÃO DEVE** invocar o provedor LLM automaticamente ao abrir a página, ao selecionar um produto, ao carregar rankings ou durante recargas de cache.
+- **Condições de Ativação:** Requisição explícita `POST /api/v1/analytics/seasonality/{sku}/ai-insights` (com opção `forceRefresh: false` por padrão).
+- **Exceção / Erro:** SKU inexistente retorna `SEA-001` (HTTP 404); parâmetros inválidos retornam `SEA-002` (HTTP 400).
+
+### `P-171`: Escopo da Pesquisa do Produto e Fatores Externos na Investigação por IA
+- **Declaração Mandatória:** Ao ser acionada, a investigação por IA DEVE produzir um relatório estruturado em português cobrindo obrigatoriamente:
+  1. **Identificação do Produto (`perfilProduto`):** O que é o produto, princípio ativo/composição típica, finalidade/para que serve e perfil de consumo (baseado no nome comercial, categoria `Tipo`, fornecedor e pesquisa/conhecimento do modelo — com grounding web se habilitado).
+  2. **Leitura dos Dados Sazonais (`resumoSazonal`):** Síntese objetiva dos meses de pico e vale relativos à empresa, força, consistência entre anos e eventuais ressalvas de confiança baixa (1 ano) ou histórico insuficiente.
+  3. **Fatores Explicativos Estruturados (`fatoresExplicativos`):** Lista categorizada de hipóteses cobrindo, quando aplicáveis:
+     - `CLIMA` (estações, temperatura, umidade, incidência sazonal de sintomas);
+     - `EVENTOS_CALENDARIO` (datas comemorativas, volta às aulas, verão/carnaval, campanhas de saúde);
+     - `POLITICA_ECONOMIA` (eleições, variação de preços/insumos, incentivos, 13º salário, poder de compra);
+     - `MERCADO_PRODUTO` (safra de insumos naturais/fitoterápicos, reposição de varejo/farmácias).
+  4. **Recomendações Práticas (`recomendacoes`):** Ações objetivas de compra/estoque e validação comercial.
+  5. **Transparência (`avisoMetodologico` e `fontes`):** Distinção explícita entre fatos medidos na base interna e hipóteses externas inferidas pela IA, listando URLs/fontes quando houver pesquisa web.
+
+### `P-172`: Governança, Privacidade, Cache e Controle de Custo (FinOps) da IA
+- **Declaração Mandatória:** A integração com LLM DEVE cumprir integralmente:
+  - **Zero PII e Minimização:** NUNCA enviar dados de clientes (`Cod Cliente`, nomes, vendas por cliente), custos unitários, margens ou faturamento absoluto da empresa ao provedor LLM. Enviar apenas descrição do produto, fornecedor, categoria (`Tipo`), índices relativos/brutos normalizados, correlação, força, confiança e anos observados.
+  - **Defesa contra Prompt Injection:** Campos textuais do ERP (`descricao`, `fornecedor`, `tipo`) DEVEM ser sanitizados e encapsulados como dados delimitados no prompt; a saída DEVE ser validada por schema JSON estrito (Pydantic).
+  - **Cache e Rate Limit:** Respostas válidas DEVEM ser cacheadas em memória por `(sku, dataReferencia)` por `LLM_CACHE_TTL_HOURS` (24h). Reanálise forçada (`forceRefresh=true`) respeita cooldown de `LLM_REANALYZE_COOLDOWN_SECONDS` (60s) por SKU.
+  - **Resiliência e Erros:** Falha de API key ausente, timeout (`30s`) ou erro do provedor LLM DEVE retornar `SEA-004` (HTTP 503) sem expor stacktrace nem chaves; exceder cooldown/rate limit DEVE retornar `SEA-005` (HTTP 429).
+
+### `P-173`: Estabilidade Visual do Gráfico Mensal (Zero Flicker e Zero Layout Shift)
+- **Declaração Mandatória:** A interação de mouse e teclado no gráfico *"Curva de Sazonalidade Mensal"* NÃO PODE provocar deslocamento de layout (CLS/Layout Shift) nem piscamento/travamento ao mover o cursor entre barras.
+- **Critérios Obrigatórios:**
+  1. O painel inspetor de mês (`.month-inspector`) DEVE manter altura mínima estável (`min-height`) compatível com o conteúdo expandido em desktop/tablet, evitando saltos verticais ao alternar entre placeholder e mês inspecionado.
+  2. O estado de hover DEVE ser limpo exclusivamente no `(mouseleave)` do container das barras (`.bars-row`) — nunca no `(mouseleave)` individual de cada barra — e a área interativa das 12 colunas não deve possuir zonas mortas que zerem o hover durante o deslocamento horizontal.
+  3. Elementos decorativos internos da barra (`.bar-fill`, `.bar-value-label`, linha da empresa) DEVEM possuir `pointer-events: none`.
+  4. A interface DEVE permitir visualizar a comparação **Produto vs Empresa** e os valores **por ano** sem sobreposição nem quebra visual.
+
+### Extensão de `P-116`: Novos Códigos de Erro `SEA-XXX`
+- `SEA-004` (HTTP 503): Serviço de investigação por IA indisponível ou não configurado no ambiente.
+- `SEA-005` (HTTP 429): Limite de requisições de investigação por IA atingido (aguarde antes de solicitar nova análise).
+
+### Novos Cenários e Edge Cases (`C-11` a `C-18`)
+
+| ID | Cenário / Entrada | Comportamento Esperado | Código HTTP |
+| :---: | :--- | :--- | :---: |
+| **C-11** | Produto com pico em maio e vale em novembro idênticos à curva geral da empresa. | Índice relativo ~1.00 em todos os meses, amplitude relativa ~0, força `FRACA`, alta `correlacaoComEmpresa`. | 200 OK |
+| **C-12** | Produto com pico em maio e vale em novembro em 2+ anos divergentes da curva da empresa. | Índice relativo elevado em maio e baixo em novembro, repetição confirmada, força `FORTE`. | 200 OK |
+| **C-13** | Produto com pico acentuado em apenas 1 ano (ex.: pedido atípico em 2025, neutro em 2026). | Não classifica como `FORTE` (falha na repetição direcional multi-ano); cai para `MODERADA` ou `FRACA`. | 200 OK |
+| **C-14** | Base contendo 3 anos (2025, 2026, 2027). | Cálculo agrega dinamicamente os 3 anos sem descartar 2027 e retorna `razoesPorAno` com as 3 chaves. | 200 OK |
+| **C-15** | Usuário seleciona um produto na tela de Sazonalidade. | Carrega gráfico e métricas normalmente; **nenhuma** chamada é feita ao endpoint de IA. | 200 OK |
+| **C-16** | Usuário clica em *"Investigar motivos com IA"* para SKU válido. | Chama `POST .../ai-insights`, retorna JSON estruturado com perfil do produto, fatores externos e recomendações; 2ª chamada usa cache (`cached: true`). | 200 OK |
+| **C-17** | Chave LLM ausente ou timeout do provedor ao clicar no botão de IA. | Retorna erro estruturado `SEA-004` sem quebrar a tela do gráfico; permite tentar novamente. | 503 Service Unavailable |
+| **C-18** | Usuário aciona `forceRefresh=true` antes do cooldown de 60s. | Retorna erro estruturado `SEA-005` informando para aguardar. | 429 Too Many Requests |

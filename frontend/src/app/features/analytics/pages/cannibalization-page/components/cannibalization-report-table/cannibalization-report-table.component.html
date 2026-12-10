@@ -128,14 +128,21 @@
               [class.is-sorted]="isColumnSorted('price')"
               [attr.aria-sort]="getAriaSort('price')"
             >
-              <button type="button" class="sort-header-btn is-centered" (click)="onColumnSort('price')">
-                <span>Preço atual</span>
-                @if (getAriaSort('price') !== 'none') {
-                  <span class="sort-indicator" aria-hidden="true">
-                    {{ getAriaSort('price') === 'ascending' ? '▲' : '▼' }}
-                  </span>
-                }
-              </button>
+              <div class="metric-label-inline is-centered">
+                <button type="button" class="sort-header-btn is-centered" (click)="onColumnSort('price')">
+                  <span>Preço atual</span>
+                  @if (getAriaSort('price') !== 'none') {
+                    <span class="sort-indicator" aria-hidden="true">
+                      {{ getAriaSort('price') === 'ascending' ? '▲' : '▼' }}
+                    </span>
+                  }
+                </button>
+                <app-info-help
+                  topicLabel="Preço atual"
+                  [content]="helpCopy.currentPrice"
+                  size="xs"
+                />
+              </div>
             </th>
             <th
               scope="col"
@@ -175,6 +182,11 @@
                     </span>
                   }
                 </button>
+                <app-info-help
+                  topicLabel="Faturamento anterior e atual"
+                  [content]="helpCopy.revenueComparison"
+                  size="xs"
+                />
               </div>
             </th>
             <th
@@ -183,18 +195,25 @@
               [class.is-sorted]="isColumnSorted('reduction')"
               [attr.aria-sort]="getAriaSort('reduction')"
             >
-              <button
-                type="button"
-                class="sort-header-btn is-centered"
-                (click)="onColumnSort('reduction')"
-              >
-                <span>% Redução (Canib.)</span>
-                @if (getAriaSort('reduction') !== 'none') {
-                  <span class="sort-indicator" aria-hidden="true">
-                    {{ getAriaSort('reduction') === 'ascending' ? '▲' : '▼' }}
-                  </span>
-                }
-              </button>
+              <div class="metric-label-inline is-centered">
+                <button
+                  type="button"
+                  class="sort-header-btn is-centered"
+                  (click)="onColumnSort('reduction')"
+                >
+                  <span>% Redução (Canib.)</span>
+                  @if (getAriaSort('reduction') !== 'none') {
+                    <span class="sort-indicator" aria-hidden="true">
+                      {{ getAriaSort('reduction') === 'ascending' ? '▲' : '▼' }}
+                    </span>
+                  }
+                </button>
+                <app-info-help
+                  topicLabel="Percentual de redução por canibalização"
+                  [content]="helpCopy.reductionPct"
+                  size="xs"
+                />
+              </div>
             </th>
             <th
               scope="col"
@@ -202,32 +221,47 @@
               [class.is-sorted]="isColumnSorted('lost')"
               [attr.aria-sort]="getAriaSort('lost')"
             >
-              <button type="button" class="sort-header-btn is-centered" (click)="onColumnSort('lost')">
-                <span>R$ Perdido</span>
-                @if (getAriaSort('lost') !== 'none') {
-                  <span class="sort-indicator" aria-hidden="true">
-                    {{ getAriaSort('lost') === 'ascending' ? '▲' : '▼' }}
-                  </span>
-                }
-              </button>
+              <div class="metric-label-inline is-centered">
+                <button type="button" class="sort-header-btn is-centered" (click)="onColumnSort('lost')">
+                  <span>R$ Perdido</span>
+                  @if (getAriaSort('lost') !== 'none') {
+                    <span class="sort-indicator" aria-hidden="true">
+                      {{ getAriaSort('lost') === 'ascending' ? '▲' : '▼' }}
+                    </span>
+                  }
+                </button>
+                <app-info-help
+                  topicLabel="Faturamento perdido em reais"
+                  [content]="helpCopy.lostRevenueCol"
+                  size="xs"
+                />
+              </div>
             </th>
             <th
               scope="col"
               [class.is-sorted]="isColumnSorted('cannibals')"
               [attr.aria-sort]="getAriaSort('cannibals')"
             >
-              <button
-                type="button"
-                class="sort-header-btn"
-                (click)="onColumnSort('cannibals')"
-              >
-                <span>Principal Canibalizador</span>
-                @if (getAriaSort('cannibals') !== 'none') {
-                  <span class="sort-indicator" aria-hidden="true">
-                    {{ getAriaSort('cannibals') === 'ascending' ? '▲' : '▼' }}
-                  </span>
-                }
-              </button>
+              <div class="metric-label-inline">
+                <button
+                  type="button"
+                  class="sort-header-btn"
+                  (click)="onColumnSort('cannibals')"
+                >
+                  <span>Principal Canibalizador</span>
+                  @if (getAriaSort('cannibals') !== 'none') {
+                    <span class="sort-indicator" aria-hidden="true">
+                      {{ getAriaSort('cannibals') === 'ascending' ? '▲' : '▼' }}
+                    </span>
+                  }
+                </button>
+                <app-info-help
+                  topicLabel="Principal canibalizador"
+                  [content]="helpCopy.topCannibalizer"
+                  size="xs"
+                  preferredAlign="end"
+                />
+              </div>
             </th>
             <th scope="col" class="action-col">Ação</th>
           </tr>

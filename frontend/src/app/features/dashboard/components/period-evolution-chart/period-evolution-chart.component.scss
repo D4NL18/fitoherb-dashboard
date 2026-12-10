@@ -1,0 +1,18 @@
+:host { display: contents; }
+
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; font-size: 0.75rem; color: var(--text-secondary); }
+.swatch { display: inline-block; width: 14px; height: 3px; margin-right: var(--dsh-space-xs); vertical-align: middle;
+  &.is-current { background-color: var(--color-primary); }
+  &.is-goal { background: repeating-linear-gradient(90deg, var(--feedback-warning-bg) 0 4px, transparent 4px 7px); }
+  &.is-previous { background-color: var(--text-muted); }
+}
+
+.chart { display: block; width: 100%; height: auto; }
+.grid { stroke: var(--border-subtle); stroke-width: 1; }
+.axis { fill: var(--text-muted); font-size: 11px; font-family: var(--font-family-body); }
+.line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  &.is-current { stroke: var(--color-primary); }
+  &.is-goal { stroke: var(--feedback-warning-bg); stroke-dasharray: 6 5; stroke-width: 2; }
+  &.is-previous { stroke: var(--text-muted); stroke-width: 2; } /* >= 3:1 sobre branco (WCAG 1.4.11) */
+}
+.bar { &.is-current { fill: var(--color-primary); } &.is-previous { fill: var(--bg-muted); } }

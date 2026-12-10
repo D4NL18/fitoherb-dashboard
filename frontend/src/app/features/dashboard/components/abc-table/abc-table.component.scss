@@ -1,0 +1,67 @@
+:host { display: contents; }
+
+.tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
+.tools__search { flex: 1 1 160px; }
+.tools__search .dsh-input { width: 100%; }
+.tools__chips { display: flex; gap: var(--space-2); }
+
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 var(--dsh-space-xs); font-size: 0.75rem; font-weight: 700; color: var(--text-on-brand); border-radius: var(--radius-xs);
+  &.is-a { background-color: var(--abc-a); }
+  &.is-b { background-color: var(--abc-b); }
+  &.is-c { background-color: var(--abc-c); }
+}
+
+.scroll { max-height: 420px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); transition: opacity var(--transition-fast); &.is-refreshing { opacity: 0.6; } }
+.name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 600; color: var(--text-primary); background: none; position: static; font-size: 0.875rem; letter-spacing: 0; }
+
+.c-value { white-space: nowrap; }
+.cum { display: flex; align-items: center; gap: var(--space-2); min-width: 84px; }
+.cum__bar { flex: 1 1 auto; height: var(--dsh-bar-sm); background-color: var(--bg-subtle); border-radius: var(--radius-full); }
+.cum__fill { height: 100%; background-color: var(--color-primary); border-radius: var(--radius-full); }
+.cum__text { min-width: 34px; font-size: 0.75rem; text-align: right; }
+
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Até 1439 px as duas tabelas lado a lado ficam estreitas: nome mais curto; até 1279 px o % individual sai (o acumulado continua). */
+@media (max-width: 1439.98px) and (min-width: 1280px) {
+  .name { max-width: 170px; }
+}
+@media (max-width: 1279.98px) and (min-width: 1024px) {
+  .name { max-width: 130px; }
+}
+@media (max-width: 1279.98px) and (min-width: 768px) {
+  .c-share { display: none; }
+}
+
+/*
+ * Celular: cada item vira 2 linhas, sem rolagem horizontal e com o selo sempre visível:
+ *   1) nº · nome ........................ selo
+ *   2)      valor ............ barra + % acumulado
+ */
+@media (max-width: 767.98px) {
+  .scroll { max-height: 480px; }
+  .c-share { display: none; }
+
+  .dsh-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .dsh-table, .dsh-table tbody { display: block; }
+  .dsh-table tbody tr {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas: 'rank name cls' '. value cum';
+    align-items: center;
+    column-gap: var(--space-2);
+    row-gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .dsh-table tbody td, .dsh-table tbody th { padding: 0; border: 0; }
+  .c-rank { grid-area: rank; color: var(--text-muted); }
+  .c-name { grid-area: name; max-width: none; }
+  .c-cls { grid-area: cls; justify-self: end; }
+  .c-value { grid-area: value; text-align: left; font-size: 0.8125rem; color: var(--text-secondary); }
+  .c-cum { grid-area: cum; justify-self: end; }
+  .cum { min-width: 96px; }
+}

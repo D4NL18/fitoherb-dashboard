@@ -3,15 +3,18 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PricingService } from '../../services/pricing.service';
 import { PricingParams, PricingSummary, ProductPreview, CachedPredictionState } from '../../models/pricing.model';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { PRICING_HELP_COPY } from '../../utils/pricing-help-copy';
 
 @Component({
   selector: 'app-pricing-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, InfoHelpComponent],
   templateUrl: './pricing-page.component.html',
   styleUrls: ['./pricing-page.component.scss']
 })
 export class PricingPageComponent implements OnInit, OnDestroy {
+  protected readonly helpCopy = PRICING_HELP_COPY;
   private readonly pricingService = inject(PricingService);
   private progressTimer: any = null;
   private readonly CACHE_KEY = 'fitoherb_pricing_cache_v2';

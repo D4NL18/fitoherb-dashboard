@@ -39,6 +39,8 @@ import {
   isInventoryCachePayload,
   validateInventoryPolicy,
 } from '../../utils/inventory-policy.validation';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { INVENTORY_HELP_COPY } from '../../utils/inventory-help-copy';
 
 /** Campos de produto suportados na ordenação de colunas da tabela. */
 export type SortableProductField = keyof InventoryProductItem;
@@ -77,11 +79,12 @@ const DEFAULT_POLICY: InventoryPolicy = {
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, InfoHelpComponent],
   templateUrl: './inventory-page.component.html',
   styleUrls: ['./inventory-page.component.scss'],
 })
 export class InventoryPageComponent implements OnInit {
+  protected readonly helpCopy = INVENTORY_HELP_COPY;
   private readonly inventoryService = inject(InventoryService);
 
   /** Faixas dos controles deslizantes expostas ao template (A1, A4, A5). */

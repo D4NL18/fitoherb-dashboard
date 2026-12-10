@@ -18,6 +18,8 @@ import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, map, of
 import { CustomerChurnDrawerComponent } from '../../components/customer-churn-drawer/customer-churn-drawer.component';
 import { ListPagerComponent } from '../../components/list-pager/list-pager.component';
 import { SearchableSelectComponent } from '../../components/searchable-select/searchable-select.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { CHURN_HELP_COPY } from '../../utils/churn-help-copy';
 import { DEFAULT_PAGE_LIMIT, PageRequest } from '../../models/analytics.model';
 import {
   ChurnCustomersResponse,
@@ -56,6 +58,7 @@ type ChurnListPayload =
     CustomerChurnDrawerComponent,
     ListPagerComponent,
     SearchableSelectComponent,
+    InfoHelpComponent,
     BrlPipe,
     PtDecimalPipe,
     PtDatePipe,
@@ -65,6 +68,7 @@ type ChurnListPayload =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ChurnPageComponent implements OnInit {
+  protected readonly helpCopy = CHURN_HELP_COPY;
   private readonly analyticsService = inject(AnalyticsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);

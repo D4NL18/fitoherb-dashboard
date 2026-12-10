@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Body, Path, Query
 from pydantic import AfterValidator
 
 from src.modules.analytics.api.schemas import (
@@ -22,6 +22,8 @@ from src.modules.analytics.api.schemas import (
     CustomerCrossSellResponse,
     ProductCrossSellResponse,
     ProductSearchResponse,
+    SeasonalityAiInsightsRequest,
+    SeasonalityAiInsightsResponse,
     SeasonalityRankingResponse,
     SeasonalityResponse,
     CustomerElasticityResponse,
@@ -118,6 +120,11 @@ _SEASONALITY_ERRORS = {
     404: {**_ERROR, "description": "SEA-001: produto não encontrado."},
     422: {**_ERROR, "description": "SEA-003: base insuficiente."},
     503: {**_ERROR, "description": "ANL-001: base de vendas indisponível."},
+}
+_SEASONALITY_AI_ERRORS = {
+    **_SEASONALITY_ERRORS,
+    429: {**_ERROR, "description": "SEA-005: cooldown de reanálise de IA atingido."},
+    503: {**_ERROR, "description": "SEA-004 (serviço de IA indisponível) ou ANL-001 (base indisponível)."},
 }
 
 analytics_router = APIRouter(prefix="/analytics", tags=["Analytics Comercial"])
@@ -289,9 +296,27 @@ def get_seasonality_ranking(order: RankingOrderQuery = "most", limit: LimitQuery
 
 @analytics_router.get("/seasonality/{sku}", response_model=SeasonalityResponse,
                       summary="Detecção de sazonalidade por produto", responses=_SEASONALITY_ERRORS,
-                      description="Retorna a curva mensal de sazonalidade, pico, vale, força e confiança (P-106 a P-113).")
+                      description="Retorna a curva mensal relativa à empresa, pico, vale, força, confiança e benchmark (P-106..P-113, P-166..P-169).")
 def get_product_seasonality(sku: SkuPath) -> SeasonalityResponse:
     return analytics_service.get_product_seasonality(sku)
+
+
+@analytics_router.post(
+    "/seasonality/{sku}/ai-insights",
+    response_model=SeasonalityAiInsightsResponse,
+    summary="Investigação qualitativa de sazonalidade por IA (sob demanda)",
+    responses=_SEASONALITY_AI_ERRORS,
+    description=(
+        "Dispara investigação qualitativa de causas externas da sazonalidade via LLM "
+        "estritamente sob demanda, apenas para produtos com força MODERADA ou FORTE (P-170 a P-172)."
+    ),
+)
+async def post_seasonality_ai_insights(
+    sku: SkuPath,
+    payload: Optional[SeasonalityAiInsightsRequest] = Body(default=None),
+) -> SeasonalityAiInsightsResponse:
+    force_refresh = payload.force_refresh if payload is not None else False
+    return await analytics_service.generate_seasonality_ai_insights(sku=sku, force_refresh=force_refresh)
 
 
 # ------------------------------------------------------------------ Elasticidade (F5 / P-095..P-105)

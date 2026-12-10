@@ -26,6 +26,8 @@ import { PeriodLegendComponent } from '../../components/period-legend/period-leg
 import { ReadingGuideComponent } from '../../components/reading-guide/reading-guide.component';
 import { InlineNoticeComponent } from '../../components/inline-notice/inline-notice.component';
 import { getDisplayErrorMessage } from '../../utils/trend-error';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
+import { SALES_TREND_HELP_COPY } from '../../utils/sales-trend-help-copy';
 import { TrendInsightsStore } from '../../insights/services/trend-insights.store';
 import { TrendInsightPanelComponent } from '../../insights/components/trend-insight-panel.component';
 import { ExplainRequest } from '../../insights/models/trend-insights.model';
@@ -45,6 +47,7 @@ import { ExplainRequest } from '../../insights/models/trend-insights.model';
     PeriodLegendComponent,
     ReadingGuideComponent,
     InlineNoticeComponent,
+    InfoHelpComponent,
     TrendInsightPanelComponent,
   ],
   providers: [SalesTrendStore, TrendInsightsStore],
@@ -55,7 +58,15 @@ import { ExplainRequest } from '../../insights/models/trend-insights.model';
         <!-- Hero da Feature -->
         <header class="feature-hero">
           <div class="hero-main">
-            <h1 class="hero-title" tabindex="-1">Tendência de Vendas</h1>
+            <h1 class="hero-title metric-label-inline" tabindex="-1">
+              Tendência de Vendas
+              <app-info-help
+                topicLabel="Tendência de Vendas"
+                [content]="helpCopy.overview"
+                size="md"
+                preferredAlign="start"
+              />
+            </h1>
             <p class="hero-subtitle">
               {{ subtitleText() }}
             </p>
@@ -379,6 +390,7 @@ export class SalesTrendPageComponent implements OnInit {
   readonly explainTrigger = signal<HTMLElement | null>(null);
 
   formatIsoDate = formatIsoDate;
+  protected readonly helpCopy = SALES_TREND_HELP_COPY;
 
   // Set local para controle de linhas de produto expandidas
   readonly expandedProductSkus = signal<Set<string | number>>(new Set());

@@ -3,16 +3,18 @@
     #triggerBtn
     type="button"
     class="info-help-trigger"
+    [class.size-xs]="size() === 'xs'"
     [class.size-md]="size() === 'md'"
     [class.is-open]="isOpen()"
+    [attr.title]="isOpen() ? null : content().whatIs"
     [attr.aria-label]="'Ajuda sobre ' + topicLabel()"
     [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
     [attr.aria-controls]="dialogId"
     (click)="onToggle($event)"
   >
     <svg
-      width="12"
-      height="12"
+      [attr.width]="size() === 'xs' ? 10 : 12"
+      [attr.height]="size() === 'xs' ? 10 : 12"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

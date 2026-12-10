@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { InfoHelpComponent } from '../../../../components/info-help/info-help.component';
+import { InfoHelpComponent } from '../../../../../../shared/components/info-help/info-help.component';
 import {
   ProductElasticityMetrics,
   ProductHeader,

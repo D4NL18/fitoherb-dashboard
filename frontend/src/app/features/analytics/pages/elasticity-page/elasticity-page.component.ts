@@ -10,7 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, Subject, catchError, defer, map, of, switchMap, timer } from 'rxjs';
 import { ErrorBannerComponent } from '../../components/error-banner/error-banner.component';
-import { InfoHelpComponent } from '../../components/info-help/info-help.component';
+import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
 import { ProductCatalogExplorerComponent } from '../../components/product-catalog-explorer/product-catalog-explorer.component';
 import { ResultStateComponent } from '../../components/result-state/result-state.component';
 import { DEFAULT_PAGE_LIMIT } from '../../models/analytics.model';
