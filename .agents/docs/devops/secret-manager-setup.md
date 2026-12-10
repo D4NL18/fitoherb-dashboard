@@ -3,7 +3,7 @@
 > **Objetivo:** tirar `AUTH_USERNAME` e `AUTH_PASSWORD` do GitHub e do código. O Cloud Run lê os dois direto do Secret Manager. O `src/core/auth.py` não muda: continua lendo as variáveis de ambiente.
 > **Contexto:** o valor padrão que estava em `.github/workflows/deploy-cloud-run.yml` foi removido, mas **continua no histórico do Git de um repositório público**. Por isso a senha precisa ser **nova**. Não reutilize a antiga.
 
-Substitua `SEU_PROJETO` pelo ID do projeto GCP e `SERVICO` pelo nome do serviço no Cloud Run (padrão do workflow: `fitoherb-sales-predictor`). Região padrão: `southamerica-east1`.
+Substitua `SEU_PROJETO` pelo ID do projeto GCP e `SERVICO` pelo nome do serviço no Cloud Run (padrão do workflow: `fitoherb-dashboard`). Região padrão: `southamerica-east1`.
 
 ---
 

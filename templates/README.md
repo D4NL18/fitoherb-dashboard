@@ -1,6 +1,6 @@
 # Templates de Dados (Data Templates)
 
-Este diretório contém arquivos de **template/amostra sanitizados e anonimizados** que ilustram a estrutura e os esquemas de dados utilizados pelo projeto **fitoherb-sales-predictor**, sem expor nenhuma informação sensível, confidencial ou pessoal (LGPD).
+Este diretório contém arquivos de **template/amostra sanitizados e anonimizados** que ilustram a estrutura e os esquemas de dados utilizados pelo projeto **fitoherb-dashboard**, sem expor nenhuma informação sensível, confidencial ou pessoal (LGPD).
 
 ---
 

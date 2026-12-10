@@ -13,8 +13,8 @@ env:
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GAR_LOCATION: ${{ vars.GCP_REGION || 'southamerica-east1' }}
   REPOSITORY: ${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}
-  SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-sales-predictor' }}
-  IMAGE_NAME: ${{ vars.GCP_REGION || 'southamerica-east1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}/${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-sales-predictor' }}
+  SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-dashboard' }}
+  IMAGE_NAME: ${{ vars.GCP_REGION || 'southamerica-east1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY || 'fitoherb-repo' }}/${{ vars.CLOUD_RUN_SERVICE || 'fitoherb-dashboard' }}
 
 jobs:
   test-and-lint:
