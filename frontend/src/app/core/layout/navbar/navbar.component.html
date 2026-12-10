@@ -38,6 +38,24 @@
       <ul class="nav-list">
         <li class="nav-item">
           <a
+            routerLink="/dashboard"
+            routerLinkActive="active"
+            (click)="closeMobileMenu()"
+            class="nav-link"
+            title="Acessar o Dashboard de Vendas: relatório do dia, metas e rankings"
+          >
+            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+              <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+              <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+            </svg>
+            <span class="nav-label">Dashboard</span>
+          </a>
+        </li>
+
+        <li class="nav-item">
+          <a
             routerLink="/pricing"
             routerLinkActive="active"
             (click)="closeMobileMenu()"

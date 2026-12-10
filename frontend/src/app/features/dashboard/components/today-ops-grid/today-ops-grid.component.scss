@@ -1,0 +1,36 @@
+:host { display: contents; }
+
+.ops {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  height: 100%;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: var(--dsh-space-xs); list-style: none; }
+
+.chip {
+  padding: var(--dsh-space-xxs) var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-on-brand);
+  background-color: var(--feedback-neutral-bg);
+  border-radius: var(--radius-xs);
+
+  &.is-attention { background-color: var(--feedback-warning-bg); }
+}
+
+.stage-table { margin-top: var(--space-3); }
+
+/* 1024–1279 px: o bloco ocupa a linha inteira, então cabem 4 cartões lado a lado. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .ops { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 767.98px) {
+  .ops { gap: var(--space-3); }
+  .dsh-value--lg { font-size: 1.25rem; }
+}
+/* Celular estreito: uma coluna, para o valor nunca quebrar no meio. */
+@media (max-width: 399.98px) {
+  .ops { grid-template-columns: minmax(0, 1fr); }
+}

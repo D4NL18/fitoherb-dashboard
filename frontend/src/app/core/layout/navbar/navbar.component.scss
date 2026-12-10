@@ -130,17 +130,26 @@
   }
 }
 
-@media (max-width: 768px) {
-  .navbar-container {
-    padding: 0 16px;
-    height: 58px;
+/*
+ * Seis itens + pílula do catálogo precisam de ~1290 px (sem a pílula, ~1130 px). Faixas:
+ *  - até 1439 px: links mais compactos (padding 12px);
+ *  - até 1279 px: some a pílula do catálogo (informação secundária);
+ *  - até 1149 px: menu hambúrguer (links em lista vertical).
+ */
+@media (max-width: 1439.98px) {
+  .nav-link {
+    padding: 8px 12px;
   }
+}
 
-  .brand-divider {
+@media (max-width: 1279.98px) {
+  .navbar-meta {
     display: none;
   }
+}
 
-  .navbar-meta {
+@media (max-width: 1149.98px) {
+  .brand-divider {
     display: none;
   }
 
@@ -153,7 +162,7 @@
   .platform-nav {
     display: none;
     position: absolute;
-    top: 58px;
+    top: 100%;
     left: 0;
     width: 100%;
     background: var(--bg-surface, #FFFFFF);
@@ -181,5 +190,12 @@
       padding: 10px 14px;
       justify-content: flex-start;
     }
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar-container {
+    padding: 0 16px;
+    height: 58px;
   }
 }

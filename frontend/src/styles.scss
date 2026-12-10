@@ -147,6 +147,14 @@
   --transition-fast: 140ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-normal: 220ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-smooth: 300ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 11. TOKENS DO DASHBOARD DE VENDAS (Design Plan dashboard-vendas §8; texto >= 4.5:1 sobre branco) */
+  --color-success-text: var(--feedback-positive-bg);
+  --color-danger-text: var(--feedback-critical-bg);
+  --abc-a: var(--color-primary);
+  --abc-b: var(--feedback-warning-bg);
+  --abc-c: var(--feedback-neutral-bg);
+  --pattern-to-invoice: repeating-linear-gradient(45deg, var(--color-primary) 0 2px, var(--color-primary-subtle) 2px 6px);
 }
 
 *, *::before, *::after {

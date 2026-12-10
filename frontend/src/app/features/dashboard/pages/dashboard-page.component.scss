@@ -1,0 +1,15 @@
+/* Estilos globais do dashboard (ViewEncapsulation.None na página; os componentes filhos usam as classes `dsh-*`). */
+@use '../styles/dashboard-global';
+
+.dsh-grid.is-refreshing { opacity: 0.7; transition: opacity var(--transition-fast); }
+.dsh-defer-placeholder { min-height: 160px; }
+
+.dsh-map-skeleton { min-height: 560px; }
+.dsh-map-skeleton__layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-4); flex: 1 1 auto; }
+.dsh-map-skeleton__map { height: 100%; min-height: 440px; }
+.dsh-map-skeleton__list { display: flex; flex-direction: column; gap: var(--space-2); }
+@media (max-width: 1023.98px) {
+  .dsh-map-skeleton { min-height: 420px; }
+  .dsh-map-skeleton__layout { grid-template-columns: 1fr; }
+  .dsh-map-skeleton__map { min-height: 280px; }
+}
