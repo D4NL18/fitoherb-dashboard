@@ -1,0 +1,235 @@
+"""
+Sessão do Hub Fitoherb (ADR-012; regras P-200..P-209): validação do JWT RS256 emitido por `api.fitoherb.com.br`.
+
+O serviço só tem a chave pública (JWKS); nunca emite tokens. O token chega no cookie `AUTH_COOKIE_NAME`
+(padrão `fh_access`) ou em `Authorization: Bearer`. Nada aqui registra o token, o e-mail ou a URL pedida em log.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable, Dict, FrozenSet, Optional
+from urllib.parse import quote, urlsplit
+
+import httpx
+import jwt
+from jwt import PyJWK
+
+logger = logging.getLogger(__name__)
+
+TOKEN_ALGORITHM = "RS256"
+TOKEN_AUDIENCE = "fitoherb"
+REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud", "sub")
+CLOCK_SKEW_SECONDS = 30
+JWKS_CACHE_SECONDS = 300.0
+JWKS_UNKNOWN_KID_REFETCH_INTERVAL_SECONDS = 30.0
+JWKS_FETCH_TIMEOUT_SECONDS = 3.0
+MAX_TOKEN_LENGTH = 8192
+MAX_RETURN_URL_LENGTH = 2048
+MAX_PRINCIPAL_ID_LENGTH = 254
+ADMIN_ROLE = "ADMIN"
+
+DEFAULT_COOKIE_NAME = "fh_access"
+DEFAULT_LOGIN_URL = "https://fitoherb.com.br/login"
+DEFAULT_HUB_URL = "https://fitoherb.com.br/admin"
+TRUST_ALL_PROXIES = "*"
+ENCODE_URI_COMPONENT_SAFE = "-_.!~*'()"
+_FORWARDED_HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
+_ALLOWED_SCHEMES = ("http", "https")
+
+JwksFetcher = Callable[[str], Awaitable[Dict[str, Any]]]
+
+
+class InvalidSessionTokenError(Exception):
+    """Token ausente, malformado, com assinatura/alg/iss/aud inválidos ou expirado (HTTP 401, AUT-001)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class SessionKeysUnavailableError(Exception):
+    """JWKS não configurado ou inacessível: não dá para validar nenhum token (HTTP 503, AUT-003)."""
+
+
+@dataclass(frozen=True)
+class AuthPrincipal:
+    """Quem fez a requisição. `user_id` é o `sub` (e-mail) no modo hub ou o usuário no modo Basic."""
+
+    user_id: str
+    role: str
+    method: str  # "hub" | "basic"
+
+
+@dataclass(frozen=True)
+class HubAuthSettings:
+    """Configuração lida do ambiente a cada requisição (permite troca por env sem reiniciar nos testes)."""
+
+    jwks_url: str
+    issuer: str
+    cookie_name: str
+    login_url: str
+    hub_url: str
+    public_base_url: str
+    trusted_proxies: FrozenSet[str]
+
+    @classmethod
+    def from_env(cls) -> "HubAuthSettings":
+        proxies = os.getenv("PROXIES_CONFIAVEIS", "")
+        return cls(
+            jwks_url=os.getenv("AUTH_JWKS_URL", "").strip(),
+            issuer=os.getenv("AUTH_ISSUER", "").strip(),
+            cookie_name=os.getenv("AUTH_COOKIE_NAME", "").strip() or DEFAULT_COOKIE_NAME,
+            login_url=os.getenv("AUTH_LOGIN_URL", "").strip() or DEFAULT_LOGIN_URL,
+            hub_url=os.getenv("AUTH_HUB_URL", "").strip() or DEFAULT_HUB_URL,
+            public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
+            trusted_proxies=frozenset(p.strip() for p in proxies.split(",") if p.strip()),
+        )
+
+
+async def fetch_jwks(url: str) -> Dict[str, Any]:
+    """Busca o JWKS publicado pelo backend (sem cookies, sem seguir redirect, timeout curto)."""
+    async with httpx.AsyncClient(timeout=JWKS_FETCH_TIMEOUT_SECONDS, follow_redirects=False) as client:
+        response = await client.get(url, headers={"Accept": "application/json"})
+        response.raise_for_status()
+        return response.json()
+
+
+class JwksKeyProvider:
+    """
+    Cache em memória das chaves públicas por `kid` (5 min). `kid` desconhecido força um novo fetch,
+    limitado a 1 a cada 30 s para que tokens com `kid` aleatório não virem ataque ao endpoint JWKS.
+    """
+
+    def __init__(self, url: str, fetcher: Optional[JwksFetcher] = None, clock: Callable[[], float] = time.monotonic):
+        self._url = url
+        self._fetcher = fetcher
+        self._clock = clock
+        self._keys: Dict[str, Any] = {}
+        self._fetched_at: Optional[float] = None
+        self._lock = asyncio.Lock()
+
+    async def get_key(self, kid: str) -> Any:
+        now = self._clock()
+        if self._fetched_at is None or now - self._fetched_at >= JWKS_CACHE_SECONDS:
+            await self._refresh(now)
+        elif kid not in self._keys and now - self._fetched_at >= JWKS_UNKNOWN_KID_REFETCH_INTERVAL_SECONDS:
+            await self._refresh(now)
+        key = self._keys.get(kid)
+        if key is None:
+            raise InvalidSessionTokenError("kid_desconhecido")
+        return key
+
+    async def _refresh(self, now: float) -> None:
+        async with self._lock:
+            if self._fetched_at is not None and self._fetched_at >= now:
+                return  # outra corrotina acabou de atualizar
+            fetcher = self._fetcher or fetch_jwks
+            try:
+                document = await fetcher(self._url)
+            except Exception as exc:  # rede, HTTP != 2xx ou JSON inválido
+                logger.warning("JWKS do hub indisponível (%s)", type(exc).__name__)
+                if not self._keys:
+                    raise SessionKeysUnavailableError() from exc
+                return  # mantém as chaves anteriores até o próximo ciclo
+            self._keys = _parse_jwks(document)
+            self._fetched_at = self._clock()
+
+
+def _parse_jwks(document: Dict[str, Any]) -> Dict[str, Any]:
+    keys: Dict[str, Any] = {}
+    for jwk in document.get("keys", []) if isinstance(document, dict) else []:
+        if not isinstance(jwk, dict) or jwk.get("kty") != "RSA" or not jwk.get("kid"):
+            continue
+        if jwk.get("alg", TOKEN_ALGORITHM) != TOKEN_ALGORITHM or jwk.get("use", "sig") != "sig":
+            continue
+        try:
+            keys[str(jwk["kid"])] = PyJWK(jwk, algorithm=TOKEN_ALGORITHM).key
+        except jwt.PyJWTError:
+            logger.warning("Chave do JWKS ignorada por formato inválido")
+    return keys
+
+
+async def verify_session_token(token: str, settings: HubAuthSettings, provider: JwksKeyProvider) -> AuthPrincipal:
+    """Valida assinatura RS256, `iss`, `aud`, `exp` e `sub`. Qualquer outro `alg` (none, HS256…) é recusado."""
+    if not token or len(token) > MAX_TOKEN_LENGTH:
+        raise InvalidSessionTokenError("token_ausente_ou_grande")
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError as exc:
+        raise InvalidSessionTokenError("token_malformado") from exc
+    if header.get("alg") != TOKEN_ALGORITHM:
+        raise InvalidSessionTokenError("alg_recusado")
+    kid = header.get("kid")
+    if not isinstance(kid, str) or not kid:
+        raise InvalidSessionTokenError("kid_ausente")
+    key = await provider.get_key(kid)
+    try:
+        claims = jwt.decode(
+            token,
+            key=key,
+            algorithms=[TOKEN_ALGORITHM],
+            audience=TOKEN_AUDIENCE,
+            issuer=settings.issuer,
+            leeway=CLOCK_SKEW_SECONDS,
+            options={"require": list(REQUIRED_CLAIMS)},
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise InvalidSessionTokenError("expirado") from exc
+    except jwt.PyJWTError as exc:
+        raise InvalidSessionTokenError("assinatura_ou_claims_invalidos") from exc
+    subject, role = claims.get("sub"), claims.get("role")
+    if not isinstance(subject, str) or not subject.strip() or len(subject) > MAX_PRINCIPAL_ID_LENGTH:
+        raise InvalidSessionTokenError("sub_invalido")
+    return AuthPrincipal(user_id=subject.strip(), role=role if isinstance(role, str) else "", method="hub")
+
+
+def is_admin(principal: AuthPrincipal) -> bool:
+    """Só a claim `role` decide (contrato §1): o dashboard é exclusivo do cargo ADMIN (P-201)."""
+    return principal.role == ADMIN_ROLE
+
+
+def encode_uri_component(value: str) -> str:
+    """Equivalente ao `encodeURIComponent` do JavaScript."""
+    return quote(value, safe=ENCODE_URI_COMPONENT_SAFE)
+
+
+def public_origin(settings: HubAuthSettings, client_ip: Optional[str], headers: Dict[bytes, bytes]) -> Optional[str]:
+    """
+    Origem pública do serviço (P-203). `X-Forwarded-Proto/Host` só valem quando o par direto é um proxy
+    listado em `PROXIES_CONFIAVEIS` (ou `*`); senão vale `PUBLIC_BASE_URL`. Sem nenhum dos dois: `None`.
+    """
+    trusted = TRUST_ALL_PROXIES in settings.trusted_proxies or (client_ip or "") in settings.trusted_proxies
+    if settings.trusted_proxies and trusted:
+        proto = headers.get(b"x-forwarded-proto", b"").decode("latin1").split(",")[0].strip().lower()
+        host = headers.get(b"x-forwarded-host", b"").decode("latin1").split(",")[0].strip()
+        if proto in _ALLOWED_SCHEMES and _FORWARDED_HOST.match(host):
+            return f"{proto}://{host}"
+    base = settings.public_base_url
+    parts = urlsplit(base) if base else None
+    if parts and parts.scheme in _ALLOWED_SCHEMES and parts.netloc and "@" not in parts.netloc:
+        return f"{parts.scheme}://{parts.netloc}"
+    return None
+
+
+def requested_url(origin: str, scope: dict) -> str:
+    """URL completa pedida (caminho e query como chegaram). Acima de 2.048 caracteres, volta só à raiz."""
+    raw_path = scope.get("raw_path") or quote(scope.get("path", "/")).encode("latin1")
+    path = raw_path.decode("latin1")
+    if not path.startswith("/") or path.startswith("//"):
+        path = "/"
+    query = (scope.get("query_string") or b"").decode("latin1")
+    url = f"{origin}{path}" + (f"?{query}" if query else "")
+    return url if len(url) <= MAX_RETURN_URL_LENGTH else f"{origin}/"
+
+
+def login_redirect_url(settings: HubAuthSettings, return_url: Optional[str]) -> str:
+    """`{AUTH_LOGIN_URL}?voltar=<encodeURIComponent(url)>`; sem origem pública confiável, sem `voltar`."""
+    if not return_url:
+        return settings.login_url
+    separator = "&" if "?" in settings.login_url else "?"
+    return f"{settings.login_url}{separator}voltar={encode_uri_component(return_url)}"

@@ -13,6 +13,12 @@ from fastapi.testclient import TestClient
 from src.api import app
 
 
+@pytest.fixture(autouse=True)
+def _modo_basic(monkeypatch):
+    """Este arquivo cobre o modo Basic (P-033), que desde o ADR-012 só vale com AUTH_MODE=basic."""
+    monkeypatch.setenv("AUTH_MODE", "basic")
+
+
 @pytest.fixture
 def client():
     return TestClient(app)

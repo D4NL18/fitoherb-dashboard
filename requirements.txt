@@ -16,3 +16,5 @@ httpx>=0.27.0
 # F7 - Diagnostico de tendencia com IA (Vertex AI via ADC e GCS), versoes fixas
 google-genai==3.6.1
 google-cloud-storage==3.17.2
+# Sessao do Hub Fitoherb (ADR-012): validacao de JWT RS256 via JWKS, versao fixa
+PyJWT[crypto]==2.13.0

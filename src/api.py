@@ -21,7 +21,7 @@ else:
 
 logger = logging.getLogger(__name__)
 
-from src.core.auth import HTTPBasicAuthASGIMiddleware
+from src.core.auth import AuthASGIMiddleware
 from src.modules.analytics.api.error_handlers import register_analytics_error_handlers
 from src.modules.analytics.api.router import analytics_router
 from src.modules.dashboard.api.router import dashboard_router
@@ -73,8 +73,8 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Adicionar autenticação HTTP Basic (ativa apenas em produção conforme P-033)
-app.add_middleware(HTTPBasicAuthASGIMiddleware)
+# Autenticação (ativa só em produção ou com AUTH_REQUIRED): sessão do hub, só ADMIN (ADR-012); Basic só com AUTH_MODE=basic
+app.add_middleware(AuthASGIMiddleware)
 
 # Habilitar CORS para o frontend Angular (localhost:4200)
 app.add_middleware(
@@ -101,7 +101,7 @@ register_finance_error_handlers(app)
 app.include_router(dashboard_router, prefix="/api/v1")
 # Diagnóstico de motivos da Tendência com IA (F7, ADR-009)
 app.include_router(insights_router, prefix="/api/v1")
-# Rota de maquina do Cloud Scheduler (OIDC, isenta do Basic so neste metodo e caminho): ADR-009 DA-06.
+# Rota de maquina do Cloud Scheduler (OIDC, isenta da autenticacao so neste metodo e caminho): ADR-009 DA-06.
 app.include_router(internal_router)
 
 
