@@ -1,6 +1,7 @@
 /**
  * Card principal do período: faturamento (valor + comparativos MoM/YoY em % e R$), barra de meta com marcador do
- * "esperado até hoje", quanto falta e meta diária, botão ✎ Meta e CTA quando não há meta (P-185).
+ * "esperado até hoje", quanto falta e meta diária, botão ✎ Meta e CTA quando não há meta (P-185). Quando o período
+ * inclui hoje, mostra discretamente o valor dos pedidos em aberto ainda a faturar.
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { Comparison, DashboardPeriod, OverviewGoal } from '../../models/dashboard.models';
@@ -34,6 +35,12 @@ import { DeltaComponent } from '../delta/delta.component';
         <span aria-hidden="true">{{ revenue().value | dshMoney }}</span>
         <span class="dsh-sr-only">Faturamento: {{ spoken() }}</span>
       </p>
+      @if (toInvoice(); as pending) {
+        <p class="to-invoice">
+          <span class="to-invoice__swatch" aria-hidden="true"></span>
+          + {{ pending | dshMoney }} a faturar <span class="to-invoice__hint">(pedidos em aberto)</span>
+        </p>
+      }
       <div class="deltas">
         <app-dsh-delta [delta]="previousDelta()" />
         <app-dsh-delta [delta]="lastYearDelta()" />
@@ -85,6 +92,8 @@ export class RevenueGoalCardComponent {
   readonly period = input.required<DashboardPeriod>();
   readonly referenceDate = input.required<string>();
   readonly missingMonths = input(0);
+  /** Valor dos pedidos em aberto a faturar; null/0 quando o período não inclui hoje. */
+  readonly toInvoice = input<number | null>(null);
   readonly editGoal = output<void>();
 
   protected readonly help = DASHBOARD_HELP;

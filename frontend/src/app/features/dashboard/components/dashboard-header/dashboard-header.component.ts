@@ -1,5 +1,5 @@
 /**
- * Cabeçalho da tela inicial: saudação, data por extenso, "atualizado às HH:MM" e botão Atualizar (P-192).
+ * Barra superior da tela inicial: "atualizado às HH:MM" e botão Atualizar (P-192), sem saudação nem data.
  */
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
@@ -9,19 +9,13 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
-    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-    .head__title { font-size: 1.75rem; line-height: 1.15; font-weight: 700; }
-    .head__date { margin-top: 2px; font-size: 0.9375rem; color: var(--text-secondary); }
+    .head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); flex-wrap: wrap; }
     .head__actions { display: flex; align-items: center; gap: var(--space-3); }
     .head__updated { font-size: 0.8125rem; color: var(--text-muted); }
-    @media (max-width: 767.98px) { .head__title { font-size: 1.375rem; } }
   `],
   template: `
     <div class="head">
-      <div>
-        <h1 class="head__title">{{ greeting() }}</h1>
-        <p class="head__date">Hoje · {{ dateLabel() }}</p>
-      </div>
+      <h1 class="dsh-sr-only">Dashboard de Vendas</h1>
       <div class="head__actions">
         <span class="head__updated" aria-live="polite">{{ updatedLabel() ? 'atualizado às ' + updatedLabel() : 'carregando…' }}</span>
         <button type="button" class="dsh-btn" [disabled]="isRefreshing()" (click)="refresh.emit()">
@@ -36,8 +30,6 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   `,
 })
 export class DashboardHeaderComponent {
-  readonly greeting = input.required<string>();
-  readonly dateLabel = input.required<string>();
   readonly updatedLabel = input<string | null>(null);
   readonly isRefreshing = input(false);
   readonly refresh = output<void>();

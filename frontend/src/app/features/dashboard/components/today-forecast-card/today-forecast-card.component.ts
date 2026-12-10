@@ -1,5 +1,5 @@
 /**
- * Card "Previsão do dia" (P-187): total previsto, barra empilhada (faturado sólido + a faturar hachurado + marcador
+ * Card "Previsão do dia" (P-187): faturado e a faturar em destaque, total previsto abaixo em tamanho menor, barra empilhada (faturado sólido + a faturar hachurado + marcador
  * da meta), selo de status e mini-cards de ritmo, projeção e horas restantes.
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
@@ -36,15 +36,23 @@ import { InfoHelpComponent } from '../../../../shared/components/info-help/info-
         </span>
       </header>
 
-      <p class="dsh-value dsh-value--xl">
-        <span aria-hidden="true">{{ forecast().total | dshMoney }}</span>
-        <span class="dsh-sr-only">Previsão do dia: {{ spoken() }}</span>
+      <div class="split">
+        <div class="split__item">
+          <span class="split__label"><span class="legend__swatch is-invoiced" aria-hidden="true"></span>Faturado</span>
+          <strong class="dsh-value dsh-value--xl split__value">{{ forecast().invoiced | dshMoney }}</strong>
+        </div>
+        <div class="split__item">
+          <span class="split__label"><span class="legend__swatch is-pending" aria-hidden="true"></span>A faturar</span>
+          <strong class="dsh-value dsh-value--xl split__value">{{ forecast().toInvoice | dshMoney }}</strong>
+        </div>
+      </div>
+      <p class="total">
+        Previsão do dia <strong class="dsh-num total__value">{{ forecast().total | dshMoney }}</strong>
+        <span class="dsh-sr-only">: {{ spoken() }}</span>
+        @if (forecast().dayGoal !== null) {
+          <span class="total__meta">· meta do dia {{ forecast().dayGoal | dshMoney }} · faturado = {{ forecast().invoicedGoalPct | dshPercent }}</span>
+        }
       </p>
-      @if (forecast().dayGoal !== null) {
-        <p class="dsh-caption">
-          Meta do dia {{ forecast().dayGoal | dshMoney }} · faturado = {{ forecast().invoicedGoalPct | dshPercent }}
-        </p>
-      }
 
       <div class="bar" role="img" [attr.aria-label]="barLabel()">
         <div class="bar__track">
@@ -55,13 +63,11 @@ import { InfoHelpComponent } from '../../../../shared/components/info-help/info-
           }
         </div>
       </div>
-      <ul class="legend">
-        <li><span class="legend__swatch is-invoiced" aria-hidden="true"></span>Faturado {{ forecast().invoiced | dshCompactMoney }}</li>
-        <li><span class="legend__swatch is-pending" aria-hidden="true"></span>A faturar {{ forecast().toInvoice | dshCompactMoney }}</li>
-        @if (forecast().dayGoal !== null) {
+      @if (forecast().dayGoal !== null) {
+        <ul class="legend">
           <li><span class="legend__swatch is-goal" aria-hidden="true"></span>Meta {{ forecast().dayGoal | dshCompactMoney }}</li>
-        }
-      </ul>
+        </ul>
+      }
 
       <div class="minis">
         @if (workdayMessage(); as message) {

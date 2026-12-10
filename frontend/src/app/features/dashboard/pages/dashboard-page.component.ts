@@ -23,7 +23,7 @@ import { TodayOpsGridComponent } from '../components/today-ops-grid/today-ops-gr
 import { DashboardStore } from '../store/dashboard.store';
 import { DASHBOARD_HELP } from '../utils/dashboard-help-copy';
 import { DEFAULT_BUSINESS_HOURS } from '../utils/dashboard-constants';
-import { formatClock, formatDayMonth, formatLongDate, greetingForHour, hourInBusinessZone, todayIso } from '../utils/dashboard-dates';
+import { formatClock, formatDayMonth } from '../utils/dashboard-dates';
 import { countMonthsWithoutGoal } from '../utils/goal-view';
 import { buildKpiCards } from '../utils/kpi-view';
 import { buildDetailTitle } from '../utils/metric-format';
@@ -58,8 +58,6 @@ import { buildDetailTitle } from '../utils/metric-format';
   template: `
     <div class="dsh-page">
       <app-dsh-header
-        [greeting]="greeting()"
-        [dateLabel]="dateLabel()"
         [updatedLabel]="updatedLabel()"
         [isRefreshing]="isRefreshing()"
         (refresh)="store.refreshAll()"
@@ -136,6 +134,7 @@ import { buildDetailTitle } from '../utils/metric-format';
                   [period]="store.period()"
                   [referenceDate]="store.referenceDate()"
                   [missingMonths]="missingGoalMonths()"
+                  [toInvoice]="periodToInvoice()"
                   (editGoal)="openGoalModal()"
                 />
               </div>
@@ -244,11 +243,15 @@ export class DashboardPageComponent implements OnInit {
   protected readonly kpiSkeletons = [0, 1, 2, 3];
   protected readonly isGoalModalOpen = signal(false);
 
-  protected readonly greeting = computed(() => greetingForHour(hourInBusinessZone(this.store.today().updatedAt ?? new Date())));
-  protected readonly dateLabel = computed(() => formatLongDate(todayIso(this.store.today().updatedAt ?? new Date())));
   protected readonly updatedLabel = computed(() => {
     const at = this.store.today().updatedAt;
     return at ? formatClock(at) : null;
+  });
+  /** Pedidos em aberto a faturar, só quando o período filtrado inclui hoje (data de referência = hoje). */
+  protected readonly periodToInvoice = computed(() => {
+    if (this.store.referenceDate() !== this.store.maxDate()) return null;
+    const value = this.store.today().data?.openOrders.value ?? 0;
+    return value > 0 ? value : null;
   });
   protected readonly isRefreshing = computed(() => this.store.today().isLoading || this.store.overview().isLoading);
   protected readonly businessEnd = computed(() => this.store.todayMeta()?.businessHours?.end ?? DEFAULT_BUSINESS_HOURS.end);

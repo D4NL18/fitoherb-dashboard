@@ -7,7 +7,8 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { of, throwError } from 'rxjs';
 import { AbcBlockState, createAbcBlockState } from '../models/dashboard.models';
 import { DashboardApiService } from '../services/dashboard-api.service';
-import { META, envelope, makeAbc, makeForecast, makeSuggestions } from '../testing/dashboard-fixtures';
+import { META, envelope, makeAbc, makeForecast, makeOverview, makeSuggestions } from '../testing/dashboard-fixtures';
+import { RevenueGoalCardComponent } from './revenue-goal-card/revenue-goal-card.component';
 import { SEARCH_DEBOUNCE_MS } from '../utils/dashboard-constants';
 import { DASHBOARD_HELP } from '../utils/dashboard-help-copy';
 import { AbcTableComponent } from './abc-table/abc-table.component';
@@ -36,6 +37,14 @@ describe('TodayForecastCardComponent', () => {
     expect(el().textContent).toContain('Projeção às 18h');
     expect(el().textContent).toContain('250%');
     expect(el().querySelector('.bar__goal')).not.toBeNull();
+  });
+
+  it('destaca faturado e a faturar acima da previsão do dia', () => {
+    render();
+    const values = Array.from(el().querySelectorAll('.split__value')).map((v) => v.textContent?.trim());
+    expect(values).toEqual(['R$ 180.000,00', 'R$ 100.000,00']);
+    expect(el().querySelector('.total')?.textContent).toContain('Previsão do dia');
+    expect(el().querySelector('.total__value')?.textContent).toContain('R$ 280.000,00');
   });
 
   it('muda o selo conforme o status (Atenção, Abaixo da meta)', () => {
@@ -367,5 +376,31 @@ describe('ModalShellComponent', () => {
     expect(fixture.componentInstance.closedCount).toBe(0);
     (root().querySelector('.modal-backdrop') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(fixture.componentInstance.closedCount).toBe(1);
+  });
+});
+
+describe('RevenueGoalCardComponent (a faturar)', () => {
+  let fixture: ComponentFixture<RevenueGoalCardComponent>;
+  const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  function render(toInvoice: number | null): void {
+    fixture = TestBed.createComponent(RevenueGoalCardComponent);
+    const overview = makeOverview();
+    fixture.componentRef.setInput('revenue', overview.kpis.revenue);
+    fixture.componentRef.setInput('goal', overview.goal);
+    fixture.componentRef.setInput('period', 'MES');
+    fixture.componentRef.setInput('referenceDate', '2026-12-10');
+    fixture.componentRef.setInput('toInvoice', toInvoice);
+    fixture.detectChanges();
+  }
+
+  it('mostra o valor a faturar em linha discreta quando informado', () => {
+    render(197326.25);
+    expect(el().querySelector('.to-invoice')?.textContent).toContain('R$ 197.326,25 a faturar');
+  });
+
+  it('omite a linha quando o período não inclui hoje', () => {
+    render(null);
+    expect(el().querySelector('.to-invoice')).toBeNull();
   });
 });

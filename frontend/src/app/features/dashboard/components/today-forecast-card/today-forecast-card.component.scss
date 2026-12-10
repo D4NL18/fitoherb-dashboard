@@ -3,6 +3,14 @@
 .forecast { height: 100%; }
 .forecast__status { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
 
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.split__item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.split__label { display: inline-flex; align-items: center; font-size: 0.875rem; font-weight: 600; color: var(--text-secondary); }
+.split__value { white-space: nowrap; }
+.total { font-size: 0.875rem; color: var(--text-secondary); }
+.total__value { font-size: 1.125rem; font-weight: 700; color: var(--text-primary); }
+.total__meta { color: var(--text-muted); font-size: 0.8125rem; }
+
 .bar { padding-top: var(--space-3); }
 .bar__track {
   position: relative;
@@ -68,5 +76,5 @@
 
 @media (max-width: 767.98px) {
   .minis { grid-template-columns: 1fr; }
-  :host ::ng-deep .dsh-value--xl { font-size: 2rem; }
+  :host ::ng-deep .dsh-value--xl { font-size: 1.5rem; }
 }
