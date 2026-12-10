@@ -161,3 +161,9 @@
 - **D-02:** fuso e janela comercial (08:00–18:00) para ritmo/projeção.
 - **D-03:** origem exata do "Spread" na margem (`ValorVerbaVenda_Mov` vs `MovimentacaoSpread`) e se o "Total custo ICM" do anexo é `CustoIcm_Mov`.
 - **D-04:** feriados municipais a cadastrar.
+
+### 3.2 Conciliação com o painel de referência (10/12/2026)
+- **Pedidos só de operações de VENDA:** todo cálculo sobre `CabPedidos` (a faturar, pedidos em aberto por etapa, composição, projeção) filtra `dbo.operacoes.vendas_opr = 1`. Ficam fora orçamento (op. 2), bonificação (op. 3/42, CFOP 5910/6910), simples remessa e perdas, que nunca viram faturamento. Antes da correção o "a faturar" do dia incluía R$ 45,3 mil desses pedidos (R$ 35,5 mil só de orçamentos).
+- **Faturado = NF-e de venda emitidas** (`Externo01.Vendas` = `Movimentacao` CFOP de venda). O painel de referência soma os itens dos pedidos com status 5 e por isso inclui bonificação (diferença de R$ 730,70 em 10/12: 5 pedidos de bonificação).
+- **Meta do dia:** o dashboard usa (meta do mês − faturado até ontem) ÷ dias úteis restantes, com feriados (R$ 167,6 mil em 10/12); o painel de referência usa meta do mês ÷ dias úteis do mês sem feriados (R$ 145,9 mil).
+- Tabela "Desconto por vendedor" removida da tela a pedido do usuário (o campo segue no contrato `/today`, sem consumo).

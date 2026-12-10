@@ -50,6 +50,12 @@ NET_VALUE = "CAST(v.[Valor Venda] AS DECIMAL(18,2))"
 SALE_CFOPS: Tuple[str, ...] = ("5102", "6102", "5403", "6403", "5405", "5101", "6101", "5401", "6401", "5106", "6106")
 CFOP_FILTER = "CAST(m.CFOP_Mov AS varchar(10)) IN (" + ", ".join(f"'{c}'" for c in SALE_CFOPS) + ")"
 STATUS_FILTER = "c.Status_CabPed IN (" + ", ".join(f"'{s}'" for s in COUNTED_STATUSES) + ")"
+# Só pedidos de operações de VENDA (dbo.operacoes.vendas_opr = 1): fora ficam orçamento (op. 2), bonificação
+# (op. 3/42, CFOP 5910/6910), simples remessa, perda etc., que nunca viram faturamento (conciliação 10/12/2026).
+SALE_OPERATION_FILTER = (
+    "EXISTS (SELECT 1 FROM dbo.operacoes o "
+    "WHERE o.empresa_opr = c.Empresa_CabPed AND o.id_opr = c.Operacao_CabPed AND o.vendas_opr = 1)"
+)
 DAY_BUCKET = "CAST(v.[Data] AS date)"
 MONTH_BUCKET = "DATEADD(month, DATEDIFF(month, 0, v.[Data]), 0)"
 UNKNOWN_LABEL = "NAO INFORMADO"
@@ -177,11 +183,12 @@ GROUP BY g.Mesano_Met
 ORDER BY g.Mesano_Met
 """.strip()
 
-ORDERS_BY_STATUS_SQL = """
+ORDERS_BY_STATUS_SQL = f"""
 SELECT c.Status_CabPed AS status, COUNT(*) AS orders, SUM(CAST(c.Total_CabPed AS DECIMAL(18,2))) AS total
 FROM dbo.CabPedidos c
 WHERE c.Empresa_CabPed = ?
   AND c.Data_CabPed >= ? AND c.Data_CabPed < ?
+  AND {SALE_OPERATION_FILTER}
 GROUP BY c.Status_CabPed
 """.strip()
 
@@ -193,6 +200,7 @@ FROM dbo.CabPedidos c
 WHERE c.Empresa_CabPed = ?
   AND c.Data_CabPed >= ? AND c.Data_CabPed < ?
   AND {STATUS_FILTER}
+  AND {SALE_OPERATION_FILTER}
 GROUP BY DATEPART(hour, ISNULL(c.Fim_CabPed, c.Data_CabPed))
 ORDER BY order_hour
 """.strip()
@@ -220,6 +228,7 @@ SELECT c.Status_CabPed AS status,
 WHERE c.Empresa_CabPed = ?
   AND c.Data_CabPed >= ? AND c.Data_CabPed < ?
   AND {STATUS_FILTER}
+  AND {SALE_OPERATION_FILTER}
 GROUP BY c.Status_CabPed
 """.strip()
 
@@ -238,6 +247,7 @@ LEFT JOIN dbo.Vendedores s
 WHERE c.Empresa_CabPed = ?
   AND c.Data_CabPed >= ? AND c.Data_CabPed < ?
   AND {STATUS_FILTER}
+  AND {SALE_OPERATION_FILTER}
 GROUP BY c.Vendedor_CabPed
 """.strip()
 

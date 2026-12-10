@@ -52,6 +52,15 @@ def test_pedidos_filtram_empresa_e_status_do_fluxo_e_excluem_cancelados():
     assert "Empresa_Pro = i.Empresa_Iped" in ALL_QUERIES["order_composition"]  # junção por chave completa
 
 
+def test_pedidos_consideram_so_operacoes_de_venda():
+    """Orçamento (op. 2), bonificação (3/42) e perdas não entram em pedidos em aberto, a faturar e composição."""
+    for name in ("order_composition", "seller_discount", "orders_by_hour", "orders_by_status"):
+        sql = ALL_QUERIES[name]
+        assert "dbo.operacoes o" in sql
+        assert "o.id_opr = c.Operacao_CabPed" in sql and "o.vendas_opr = 1" in sql
+        assert "o.empresa_opr = c.Empresa_CabPed" in sql
+
+
 def test_vendas_usam_filtro_de_operacao_com_devolucao_por_prefixo():
     sql = ALL_QUERIES["daily_sales"]
     assert "'VENDA'" in sql and "LIKE 'DEVOLU%'" in sql
