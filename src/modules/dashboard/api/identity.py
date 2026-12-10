@@ -1,23 +1,19 @@
-"""Identidade do usuário autenticado por HTTP Basic (o middleware ASGI já validou as credenciais)."""
+"""Identidade de quem grava a meta (`updatedBy`), definida pelo middleware de autenticação (ADR-012, P-204)."""
 from __future__ import annotations
-
-import base64
-import binascii
 
 from fastapi import Request
 
-ANONYMOUS_USER = "local"  # sem Authorization (dev com AUTH_REQUIRED=false)
-MAX_USERNAME_LENGTH = 60
+from src.core.auth import PRINCIPAL_STATE_KEY
+from src.core.hub_session import MAX_PRINCIPAL_ID_LENGTH
+
+ANONYMOUS_USER = "local"  # sem autenticação ativa (dev com AUTH_REQUIRED=false)
 
 
 def current_user(request: Request) -> str:
-    """Usuário do cabeçalho Authorization Basic; apenas o nome (nunca a senha) é usado em `updatedBy`."""
-    header = request.headers.get("authorization", "")
-    if not header.startswith("Basic "):
-        return ANONYMOUS_USER
-    try:
-        decoded = base64.b64decode(header.split(" ", 1)[1]).decode("utf-8")
-    except (binascii.Error, UnicodeDecodeError):
-        return ANONYMOUS_USER
-    username = decoded.split(":", 1)[0].strip()
-    return username[:MAX_USERNAME_LENGTH] or ANONYMOUS_USER
+    """
+    E-mail (`sub`) da sessão do hub já validada; no modo Basic, o usuário do Basic. Cabeçalhos da requisição
+    nunca são relidos aqui: só vale o que o middleware validou (um Basic forjado não altera `updatedBy`).
+    """
+    principal = getattr(request.state, PRINCIPAL_STATE_KEY, None)
+    user_id = getattr(principal, "user_id", "") or ""
+    return user_id.strip()[:MAX_PRINCIPAL_ID_LENGTH] or ANONYMOUS_USER
