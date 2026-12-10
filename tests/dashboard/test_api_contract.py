@@ -157,7 +157,8 @@ def test_series_dia_receita_por_hora_e_metrica_invalida(client):
 
 def test_series_mes_grafico_por_semana_e_tabela_por_dia(client):
     data = client.get(f"{BASE}/series/revenue?period=MES&date=2026-12-09").json()["data"]
-    assert data["granularity"] == "DAY" and len(data["points"]) == 9
+    assert data["granularity"] == "DAY"
+    assert len(data["points"]) == 9
     assert data["chartGranularity"] == "WEEK"
     weeks = [(p["label"], p["end"]) for p in data["chartPoints"]]
     assert weeks == [("2026-12-01", "2026-12-06"), ("2026-12-07", "2026-12-09")]
@@ -168,7 +169,8 @@ def test_series_mes_grafico_por_semana_e_tabela_por_dia(client):
 @pytest.mark.parametrize("period", ["DIA", "SEMANA", "ANO"])
 def test_series_sem_grafico_semanal_fora_do_mes(client, period):
     data = client.get(f"{BASE}/series/revenue?period={period}&date=2026-12-09").json()["data"]
-    assert data["chartGranularity"] is None and data["chartPoints"] is None
+    assert data["chartGranularity"] is None
+    assert data["chartPoints"] is None
 
 
 def test_rankings_vendedor_top_e_demais(client):
