@@ -38,3 +38,35 @@ Sem commit; branch `feature/dashboard-vendas`. Contrato v1.2.0. Testes: `tests/d
 | R-7 | `get_cities` devolve a idade real do cache. `SingleFlightCache`: slots com contagem de usuários (a evicção nunca descarta chave em carga ou com threads à espera, garantindo single-flight também na recarga), `clear()` durante carga não regrava valor obsoleto, sem travas órfãs de cargas com falha. |
 
 Pendências fora do escopo desta rodada: `DASHBOARD_GCS_BUCKET` ainda não está em `--set-env-vars` do deploy (decisão do devops); criar o segredo `fitoherb-dashboard-pseudonym-key` no Secret Manager antes do próximo deploy; frontend precisa migrar a busca de clientes para o POST. R-2 (frontend), R-3, R-6 e R-8 não são backend.
+
+## Rodada de performance (2026-12-10) — snapshot diário agregado em memória
+Sem commit; branch `feature/dashboard-vendas`. Testes: `tests/dashboard` 318 casos; `tests/dashboard tests/finance tests/sales_trend tests/test_auth.py` **395 passed**.
+
+**O que mudou**
+- `service/sales_snapshot.py` (`DimTable`, `SnapshotBuilder`, `SnapshotView`) e `service/snapshot_store.py` (`SnapshotStore`): UMA varredura de `Externo01.Vendas` desde 2025-01-01 no grão (dia, nota, cliente, vendedor, produto) com receita em centavos inteiros; as dimensões (cliente, vendedor, fornecedor, cidade+UF, produto) ficam em colunas `array` ordenadas por dia. `SnapshotView` expõe a MESMA API de leitura do repositório (daily_sales, distinct_customers, customers_by_bucket, rankings, cities, ABC), então builders não mudaram de forma.
+- Clientes distintos = soma do líquido por cliente no intervalo > 0 (igual ao `HAVING SUM > 0`; não é união simples de dias). Notas/SKUs distintos preservados. Validado contra o SQL no banco real (mês 11/2026, 1T25 e 12/2026 parcial: faturamento diário, notas, SKUs, clientes distintos, rankings, cidades, ABC e clientes por dia/mês, 0 divergências).
+- Ciclo de vida: carga preguiçosa single-flight em 8 fatias trimestrais (a próxima fatia é buscada em outra thread enquanto a atual é agregada); snapshot fechado (até ontem) com TTL 6 h e recarga em segundo plano servindo o antigo; "cauda" (dias após o último fechado até hoje) recarregada a cada 60 s (cobre também a virada do dia); aquecimento em thread de fundo na primeira requisição (inclusive `/today`, que nunca espera); carga fria com intervalo <= 62 dias vai direto ao SQL; falha de carga não é cacheada (janela de 30 s) e cai no SQL. Sem snapshot (repositório sem `sales_grain`) tudo funciona como antes.
+- `data_access.DashboardData.source(start, end)`: rankings, cidades, ABC, clientes distintos, clientes por bucket e o histórico diário fechado leem do snapshot quando ele cobre o intervalo; dia de hoje e `/today` seguem no SQL (60 s). CMV (`Movimentacao`) continua em SQL.
+- Dicionários de nomes lidos dos cadastros (`dbo.Clientes`, `dbo.Produtos` + `dbo.Fornecedor.Abrev_For`, `dbo.Vendedores`), ms em vez de ~10 s pela view; conferido: 0 divergências de nome/cidade/UF/fornecedor vs a view.
+- Nome curto do vendedor: ranking com `RTRIM(Vendas.[Vendedor])`; desconto por vendedor e dicionário com `COALESCE(NULLIF(RTRIM(nomemapa_vnd),''), RTRIM(nome_Vnd), 'NAO INFORMADO')`.
+- Testes novos: `test_sales_snapshot.py` (agregação, união/soma de clientes entre dias, recorte, cauda de hoje separada, virada do dia, TTL/recarga em segundo plano, single-flight, aquecimento não bloqueante, falha/cooldown), `test_snapshot_service.py` (ANO sem SQL de período), `test_repository.py` (nome curto, grão sem texto no GROUP BY).
+
+**Medições no banco real** (camada de serviço, ref 09/12/2026; tempos variam com a carga do servidor)
+| Cenário | Antes (SQL) | Depois, frio | Depois, quente |
+| :--- | :--- | :--- | :--- |
+| Carga do snapshot (2025-01-01..ontem, 868 mil linhas do grão -> 385 mil entradas) | n/a | 20–25 s (até ~30 s com outras consultas em paralelo) | 0 s |
+| overview ANO corrente | histórico 13,4 s + clientes 7,3 s (+comparativos) | 21–29 s (espera a carga única) | ~5 s (CMV `Movimentacao`; 0,07 s com cache) |
+| overview ANO anterior (YoY) | distinct_customers estourava 25 s (DSH-006) | sem DSH-006 | ~5 s |
+| overview MÊS | ~13 s (histórico) | 21–36 s na 1ª requisição após partida fria | ~4,5 s |
+| rankings vendedor / fornecedor | 12,1 / 12,2 s (ano); 16,9 / 18,7 s (ano ant.) | 0,01 s após a carga | 0,01 s (ano) / 0,3 s (ano ant.) |
+| cidades | 13,1 s (ano); 11,3 s (ano ant.) | 0,02 s | 0,02–0,03 s |
+| ABC produtos / clientes | 5,9 s | 0,16 / 0,08 s | 0,16 / 0,1 s |
+| série clientes (ANO, por mês) | 9,6 s | 0,2 s | 0,2–0,4 s |
+| MÊS (rankings, cidades, ABC) | < 0,7 s | < 0,7 s (SQL, sem esperar o snapshot) | 0,00–0,02 s |
+
+**Memória** (tracemalloc, carga completa): pico 72–82 MB durante a carga (2 fatias de ~100 mil linhas em voo), 12–16 MB retidos após a carga (385 mil entradas em `array`). RSS do processo: 89 MB -> 160 MB após a carga (inclui o interpretador, pyodbc e buffers liberados; muito abaixo de 300 MB).
+
+**Pendências / trade-offs**
+- Na partida fria (Cloud Run escala a zero), a primeira requisição de overview/série/ANO espera a carga única (20–36 s; antes o histórico em SQL levava ~13 s + clientes). O aquecimento começa na primeira requisição (inclusive `/today`) e quem pede MÊS em ranking/ABC não espera. Para eliminar a espera: persistir o snapshot (GCS) ou `min-instances=1` (decisão do devops/PO).
+- O tempo "quente" do overview (~5 s) é dominado pelo CMV (`Movimentacao` 2025..ontem, 6 h de cache); sem cache ele continua em SQL. Candidato a mesmo tratamento se o limite de 8 s apertar.
+- Frontend: `RankingItem.name` agora traz o nome curto; a UI não precisa mudar.
