@@ -22,6 +22,7 @@ else:
 logger = logging.getLogger(__name__)
 
 from src.core.auth import AuthASGIMiddleware
+from src.core.cors import cors_origins_from_env
 from src.modules.analytics.api.error_handlers import register_analytics_error_handlers
 from src.modules.analytics.api.router import analytics_router
 from src.modules.dashboard.api.router import dashboard_router
@@ -76,10 +77,11 @@ app = FastAPI(
 # Autenticação (ativa só em produção ou com AUTH_REQUIRED): sessão do hub, só ADMIN (ADR-012); Basic só com AUTH_MODE=basic
 app.add_middleware(AuthASGIMiddleware)
 
-# Habilitar CORS para o frontend Angular (localhost:4200)
+# CORS só para a allowlist de CORS_ORIGINS (ADR-012, S-05). O SPA é servido na mesma origem e o `ng serve`
+# usa proxy, então a lista vazia é o padrão. Configuração inválida derruba a inicialização.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins_from_env(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
