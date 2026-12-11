@@ -381,7 +381,8 @@ def test_jwks_mantem_chaves_antigas_se_o_refetch_falhar():
 
 
 def test_jwks_ignora_chaves_nao_rsa_ou_de_outro_alg():
-    doc = {"keys": [{"kty": "oct", "kid": "h", "k": "c2VncmVkbw"}, {**_jwks(SIGNING_KEY)["keys"][0], "kid": "x", "alg": "RS512"}]}
+    valid = _jwks(SIGNING_KEY)["keys"][0]
+    doc = {"keys": [{"kty": "oct", "kid": "h", "k": "c2VncmVkbw"}, {**valid, "kid": "x", "alg": "RS512"}, valid]}
     provider = JwksKeyProvider("https://x/jwks", fetcher=FakeJwks(doc), clock=FakeClock())
     for kid in ("h", "x"):
         with pytest.raises(hub_session.InvalidSessionTokenError):
@@ -486,3 +487,38 @@ def test_chaves_vencidas_viram_503_na_api(hub_env, monkeypatch):
     clock.now += JWKS_MAX_AGE_SECONDS
     r = client.get(PROTECTED_API, headers=_cookie(_token()))
     assert r.status_code == 503 and r.json()["code"] == "AUT-003"
+
+
+# ------------------------------------------------------------------ JWKS malformado (S-03)
+
+@pytest.mark.parametrize("bad", [
+    {"kty": "RSA", "kid": "ruim", "n": "!!!", "e": "AQAB"},
+    {"kty": "RSA", "kid": "ruim", "n": 123, "e": "AQAB"},
+    {"kty": "RSA", "kid": "ruim"},
+    {"kty": "RSA", "kid": "ruim", "n": "AQAB", "e": None},
+])
+def test_jwk_malformado_nao_descarta_as_chaves_validas(bad):
+    doc = {"keys": [bad, _jwks(SIGNING_KEY)["keys"][0]]}
+    provider = JwksKeyProvider("https://x/jwks", fetcher=FakeJwks(doc), clock=FakeClock())
+    assert asyncio.run(provider.get_key(KID)) is not None
+    with pytest.raises(hub_session.InvalidSessionTokenError):
+        asyncio.run(provider.get_key("ruim"))
+
+
+@pytest.mark.parametrize("doc", [{"keys": 5}, {"keys": None}, {"keys": {"a": 1}}, ["x"], "x", {"keys": []}])
+def test_documento_jwks_invalido_sem_chaves_previas_responde_503(hub_env, doc):
+    hub_env.document = doc
+    r = TestClient(app, raise_server_exceptions=False).get(PROTECTED_API, headers=_cookie(_token()))
+    assert r.status_code == 503 and r.json()["code"] == "AUT-003"
+
+
+@pytest.mark.parametrize("doc", [{"keys": []}, {"keys": 5}, {"keys": [{"kty": "RSA", "kid": "x", "n": "!"}]}])
+def test_documento_jwks_vazio_ou_invalido_mantem_as_chaves_anteriores(doc):
+    clock = FakeClock()
+    fetcher = FakeJwks(_jwks(SIGNING_KEY))
+    provider = JwksKeyProvider("https://x/jwks", fetcher=fetcher, clock=clock)
+    asyncio.run(provider.get_key(KID))
+    fetcher.document = doc
+    clock.now += JWKS_CACHE_SECONDS
+    assert asyncio.run(provider.get_key(KID)) is not None
+    assert fetcher.calls == 2

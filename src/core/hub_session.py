@@ -152,25 +152,36 @@ class JwksKeyProvider:
             self._last_attempt = now
             fetcher = self._fetcher or fetch_jwks
             try:
-                document = await fetcher(self._url)
-            except Exception as exc:  # rede, HTTP != 2xx ou JSON inválido: mantém as chaves anteriores
+                keys = _parse_jwks(await fetcher(self._url))
+            except Exception as exc:  # rede, HTTP != 2xx, JSON inválido ou documento fora do formato
                 logger.warning("JWKS do hub indisponível (%s)", type(exc).__name__)
+                return  # mantém as chaves anteriores
+            if not keys:
+                logger.warning("JWKS do hub sem nenhuma chave RS256 válida; chaves anteriores mantidas")
                 return
-            self._keys = _parse_jwks(document)
+            self._keys = keys
             self._fetched_at = self._time()
 
 
-def _parse_jwks(document: Dict[str, Any]) -> Dict[str, Any]:
+class InvalidJwksDocumentError(ValueError):
+    """Documento JWKS sem a lista `keys`."""
+
+
+def _parse_jwks(document: Any) -> Dict[str, Any]:
+    """Chaves RSA de assinatura RS256 por `kid`. Um JWK malformado é ignorado sem descartar os demais."""
+    jwks = document.get("keys") if isinstance(document, dict) else None
+    if not isinstance(jwks, list):
+        raise InvalidJwksDocumentError("JWKS sem lista 'keys'")
     keys: Dict[str, Any] = {}
-    for jwk in document.get("keys", []) if isinstance(document, dict) else []:
-        if not isinstance(jwk, dict) or jwk.get("kty") != "RSA" or not jwk.get("kid"):
+    for jwk in jwks:
+        if not isinstance(jwk, dict) or jwk.get("kty") != "RSA" or not isinstance(jwk.get("kid"), str) or not jwk["kid"]:
             continue
         if jwk.get("alg", TOKEN_ALGORITHM) != TOKEN_ALGORITHM or jwk.get("use", "sig") != "sig":
             continue
         try:
-            keys[str(jwk["kid"])] = PyJWK(jwk, algorithm=TOKEN_ALGORITHM).key
-        except jwt.PyJWTError:
-            logger.warning("Chave do JWKS ignorada por formato inválido")
+            keys[jwk["kid"]] = PyJWK(jwk, algorithm=TOKEN_ALGORITHM).key
+        except Exception as exc:  # PyJWK lança PyJWTError, ValueError, TypeError… conforme o campo inválido
+            logger.warning("Chave do JWKS ignorada por formato inválido (kid=%s, %s)", jwk["kid"][:16], type(exc).__name__)
     return keys
 
 
