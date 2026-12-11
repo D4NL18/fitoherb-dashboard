@@ -2,16 +2,39 @@
 
 > **Etapa:** 4 (Quality Gate) · **Branch:** `feat/hub-por-cargo`
 > **Rodada 1 (2026-12-10):** `ef89b5e..e6cef55`, REPROVADO (B1, B2). Histórico na Parte B.
-> **Rodada 2 (2026-12-11):** `b9b30d7..2430643` (10 commits do auto-healer), reavaliação abaixo.
+> **Rodada 2 (2026-12-11):** `b9b30d7..2430643` (10 commits do auto-healer), REPROVADO (B3). Histórico na Parte A.
+> **Rodada 3 (2026-12-11):** `6000223` (correção B3/S-08b), **APROVADO**. Reavaliação abaixo.
 > **Referências:** contrato `auth-hub.md` v1, plano `tasks/hub-fitoherb.md` (Fase 4 e seção 3.1), `ADR-012`, `business_rules/hub.md` (P-200..P-209), `tasks/hub-corte-basic.md`, regras em `~/.claude/rules/`
 
-## Veredito (rodada 2): REPROVADO
+## Veredito (rodada 3): APROVADO
 
-B1 e B2 estão resolvidos. Há um bloqueante novo, B3: o lockout do Basic passou a contar pelo IP da conexão, que no Cloud Run é compartilhado. O Basic continua sendo o modo de produção até o corte, então 10 senhas erradas de qualquer pessoa bloqueariam o login de todos por 5 min. Hoje isso não acontece.
+Todos os bloqueantes (B1, B2 e B3) estão resolvidos e cobertos por testes automatizados. A branch `feat/hub-por-cargo` está liberada para a Etapa 5 (Release / PR).
 
 ---
 
-# Parte A: Rodada 2 (`b9b30d7..2430643`)
+# Parte R3: Rodada 3 (`6000223`)
+
+## R3.1 Reavaliação do bloqueante B3
+
+| ID | Situação | Evidência |
+|---|---|---|
+| B3 (lockout global do Basic no Cloud Run) | **Resolvido** | `src/core/auth.py:97-141`: `_lockout_key` usa `_last_forwarded_ip(headers)` (validado com `ipaddress.ip_address`) quando `K_SERVICE` está presente (Cloud Run) ou quando o par direto está em `PROXIES_CONFIAVEIS`. Sem XFF válido ou fora do Cloud Run sem `PROXIES_CONFIAVEIS`, retorna `None` e aplica apenas atraso progressivo (`0,25 s` a partir da 3ª falha seguida, teto `2,0 s`, zerado em login válido) — nunca gera 429 global. `.github/workflows/deploy-cloud-run.yml:160-170`: passo dedicado `Repassar PROXIES_CONFIAVEIS (so se definida)` após o deploy principal com `--update-env-vars="^;;^PROXIES_CONFIAVEIS=${PROXIES_CONFIAVEIS}"`, sem CIDR hardcoded e sem `*`. Documentação atualizada em `ADR-012` (§2.13 e §4), `.env.example` e `tasks/hub-corte-basic.md` (incluindo ressalva de revisão caso seja adicionado HTTPS LB à frente do Cloud Run). |
+
+## R3.2 Validação executada (`61cc03d`)
+
+- **Python — suítes de autenticação/CORS/workflow** (`test_auth.py`, `test_deploy_workflow_auth.py`, `test_hub_session.py`, `dashboard/test_auth_integration.py`, `test_cors.py`): **137 passed** (venv temporário com `fastapi 0.167.0` e `PyJWT 2.15.1`, alinhado ao `requirements.txt`).
+- **Python — suíte completa (`pytest -q`):** **1771 passed, 2 failed** (as 2 falhas são exclusivamente `tests/finance/test_finance_ai_classifier.py` por ausência do plugin `pytest-asyncio` no ambiente global; zero falhas em autenticação ou regressões).
+- **Frontend Angular (`frontend/`):**
+  - `npm run build`: **sucesso** (`dist/frontend` gerado em 11s; apenas warnings pré-existentes de optional chaining em `trend-insight-panel.component.ts` e budget inicial).
+  - `npx ng test --watch=false --browsers=ChromeHeadless`: **590 specs — 584 SUCCESS, 6 FAILED**, exatamente as mesmas 6 falhas pré-existentes da `origin/main` (5 `ChurnPageComponent`, 1 `NewProductPageComponent`).
+- **Governança:** Conventional Commit com rastreabilidade `P-203, P-206` em `6000223`; documentação mantida estritamente em `.agents/docs/`.
+- **Não bloqueantes:** os 8 itens registrados nas Rodadas 1 e 2 permanecem como dívida técnica opcional (nenhum bloqueia o merge).
+
+**Encaminhamento:** aprovado no Quality Gate; seguir para a Etapa 5 (Release / DevOps).
+
+---
+
+# Parte A: Rodada 2 (histórico, `b9b30d7..2430643`)
 
 ## A.1 Bloqueantes da rodada 1
 
