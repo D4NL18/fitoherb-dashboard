@@ -34,6 +34,14 @@ describe('authInterceptor (sessão do hub, ADR-012)', () => {
     req.flush({});
   });
 
+  it('envia X-Requested-With: XMLHttpRequest (CSRF, S-06) também nas escritas', () => {
+    http.put('/api/v1/dashboard/goals/2026-12', { value: 1 }).subscribe();
+    const req = backend.expectOne('/api/v1/dashboard/goals/2026-12');
+    expect(req.request.headers.get('X-Requested-With')).toBe('XMLHttpRequest');
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({});
+  });
+
   it('401 redireciona uma vez para o login do hub com voltar = URL atual', () => {
     http.get('/api/a').subscribe({ error: () => undefined });
     http.get('/api/b').subscribe({ error: () => undefined });

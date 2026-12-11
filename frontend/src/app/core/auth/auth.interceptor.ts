@@ -10,6 +10,10 @@ import {
   safeExternalUrl,
 } from './auth-session';
 
+/** Contrato auth-hub §5 (S-06): o servidor recusa escrita com cookie sem este cabeçalho (403 AUT-004). */
+const CSRF_HEADER = 'X-Requested-With';
+const CSRF_HEADER_VALUE = 'XMLHttpRequest';
+
 let redirectStarted = false;
 
 /** Só para testes: libera um novo redirect depois de um 401. */
@@ -18,7 +22,8 @@ export function resetAuthRedirectForTesting(): void {
 }
 
 /**
- * Sessão do hub (ADR-012): envia o cookie `fh_access` em toda chamada (`withCredentials`).
+ * Sessão do hub (ADR-012): envia o cookie `fh_access` em toda chamada (`withCredentials`) e o cabeçalho
+ * `X-Requested-With: XMLHttpRequest` exigido nas escritas com cookie.
  * 401 → login do hub com `voltar` = URL atual, na mesma aba (uma vez só, mesmo com chamadas paralelas).
  * 403 de autenticação (AUT-002) → tela "Sem acesso a este serviço". Demais erros seguem para quem chamou.
  */
@@ -26,7 +31,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const navigator = inject(WINDOW_NAVIGATOR);
   const accessDenied = inject(AccessDeniedService);
 
-  return next(request.clone({ withCredentials: true })).pipe(
+  return next(request.clone({ withCredentials: true, setHeaders: { [CSRF_HEADER]: CSRF_HEADER_VALUE } })).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {
         if (error.status === HttpStatusCode.Unauthorized && !redirectStarted) {

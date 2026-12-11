@@ -14,7 +14,7 @@ import logging
 import os
 import secrets
 import time
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict, Optional, Tuple
 from fastapi import Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.requests import cookie_parser
@@ -55,6 +55,12 @@ NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 SESSION_REQUIRED_CODE = "AUT-001"
 FORBIDDEN_ROLE_CODE = "AUT-002"
 KEYS_UNAVAILABLE_CODE = "AUT-003"
+CSRF_HEADER_CODE = "AUT-004"
+CSRF_HEADER_MESSAGE = "Requisição recusada: cabeçalho X-Requested-With ausente."
+CSRF_HEADER_VALUE = "XMLHttpRequest"
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+TOKEN_FROM_COOKIE = "cookie"
+TOKEN_FROM_BEARER = "bearer"
 SESSION_REQUIRED_MESSAGE = "Sessão ausente ou expirada. Entre pelo hub Fitoherb."
 FORBIDDEN_ROLE_MESSAGE = "Sem acesso a este serviço. O Dashboard é exclusivo do cargo ADMIN."
 KEYS_UNAVAILABLE_MESSAGE = "Não foi possível validar a sessão agora. Tente novamente em instantes."
@@ -221,17 +227,29 @@ def _is_html_navigation(scope: dict, headers: Dict[bytes, bytes]) -> bool:
     )
 
 
-def _extract_session_token(headers: Dict[bytes, bytes], cookie_name: str) -> Optional[str]:
-    """Cookie `AUTH_COOKIE_NAME` primeiro; depois `Authorization: Bearer` (servidor-a-servidor e testes)."""
+def _extract_session_token(headers: Dict[bytes, bytes], cookie_name: str) -> Tuple[Optional[str], Optional[str]]:
+    """(token, origem). Cookie `AUTH_COOKIE_NAME` primeiro; depois `Authorization: Bearer` (servidor-a-servidor)."""
     cookie_header = headers.get(b"cookie", b"").decode("latin1")
     if cookie_header:
         token = cookie_parser(cookie_header).get(cookie_name, "").strip()
         if token:
-            return token
+            return token, TOKEN_FROM_COOKIE
     authorization = headers.get(b"authorization", b"").decode("latin1")
     if authorization.lower().startswith(BEARER_PREFIX):
-        return authorization[len(BEARER_PREFIX):].strip() or None
-    return None
+        token = authorization[len(BEARER_PREFIX):].strip()
+        return (token, TOKEN_FROM_BEARER) if token else (None, None)
+    return None, None
+
+
+def _violates_csrf_header(scope: dict, headers: Dict[bytes, bytes], token_source: Optional[str]) -> bool:
+    """
+    Contrato auth-hub §5 (S-06): com o cookie de domínio-pai `SameSite=Lax`, um subdomínio irmão consegue
+    enviar POST com o cookie do ADMIN. Métodos que alteram estado exigem `X-Requested-With: XMLHttpRequest`
+    (que um formulário cruzado não envia e que o CORS só libera para a allowlist). Bearer é isento.
+    """
+    if token_source != TOKEN_FROM_COOKIE or scope.get("method") in SAFE_METHODS:
+        return False
+    return headers.get(b"x-requested-with", b"").decode("latin1") != CSRF_HEADER_VALUE
 
 
 class HubSessionASGIMiddleware:
@@ -263,7 +281,7 @@ class HubSessionASGIMiddleware:
         settings = HubAuthSettings.from_env()
         headers = dict(scope.get("headers", []))
         navigation = _is_html_navigation(scope, headers)
-        token = _extract_session_token(headers, settings.cookie_name)
+        token, token_source = _extract_session_token(headers, settings.cookie_name)
         if token is None:
             await self._reject_unauthenticated(scope, receive, send, settings, headers, navigation, "token_ausente")
             return
@@ -283,6 +301,16 @@ class HubSessionASGIMiddleware:
         if not is_admin(principal):
             logger.info("Sessão do hub recusada: cargo sem acesso ao dashboard")
             await self._respond_forbidden(scope, receive, send, settings, navigation)
+            return
+
+        if _violates_csrf_header(scope, headers, token_source):
+            logger.info("Sessão do hub recusada: método de escrita com cookie sem X-Requested-With")
+            response = JSONResponse(
+                status_code=403,
+                content={"error": CSRF_HEADER_MESSAGE, "code": CSRF_HEADER_CODE},
+                headers=NO_STORE_HEADERS,
+            )
+            await response(scope, receive, send)
             return
 
         _set_principal(scope, principal)

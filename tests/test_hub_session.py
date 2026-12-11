@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 import src.core.hub_session as hub_session
 from src.api import app
-from src.core.auth import HubSessionASGIMiddleware
+from src.core.auth import AuthASGIMiddleware, HubSessionASGIMiddleware
 from src.core.hub_session import (
     JWKS_CACHE_SECONDS,
     JWKS_MAX_AGE_SECONDS,
@@ -554,3 +554,48 @@ def test_issuer_inseguro_responde_503(hub_env, monkeypatch):
 ])
 def test_regra_de_url_segura(url, ok):
     assert hub_session.is_secure_auth_url(url) is ok
+
+
+# ------------------------------------------------------------------ CSRF com cookie (S-06)
+
+def _probe():
+    inner = FastAPI()
+
+    @inner.api_route("/api/v1/x", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+    def x():
+        return {"ok": True}
+
+    return TestClient(AuthASGIMiddleware(inner, jwks_fetcher=FakeJwks(_jwks(SIGNING_KEY))), raise_server_exceptions=False)
+
+
+XRW = {"X-Requested-With": "XMLHttpRequest"}
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+def test_cookie_em_metodo_que_altera_estado_exige_x_requested_with(hub_env, method):
+    client = _probe()
+    r = client.request(method, "/api/v1/x", headers=_cookie(_token()), content=b"{}")
+    assert r.status_code == 403
+    assert r.json() == {"error": "Requisição recusada: cabeçalho X-Requested-With ausente.", "code": "AUT-004"}
+    assert client.request(method, "/api/v1/x", headers={**_cookie(_token()), **XRW}, content=b"{}").status_code == 200
+    wrong = client.request(method, "/api/v1/x", headers={**_cookie(_token()), "X-Requested-With": "fetch"}, content=b"{}")
+    assert wrong.status_code == 403
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+def test_bearer_fica_isento_do_csrf(hub_env, method):
+    r = _probe().request(method, "/api/v1/x", headers={"Authorization": f"Bearer {_token()}"}, content=b"{}")
+    assert r.status_code == 200
+
+
+def test_leitura_com_cookie_nao_exige_x_requested_with(hub_env):
+    assert _probe().get("/api/v1/x", headers=_cookie(_token())).status_code == 200
+
+
+def test_sem_sessao_continua_401_antes_do_csrf(hub_env):
+    assert _probe().post("/api/v1/x").status_code == 401
+
+
+def test_scheduler_oidc_continua_isento_mesmo_sem_x_requested_with(hub_env, client):
+    r = client.post("/internal/v1/affinity-index/sync", headers=_cookie(_token()))
+    assert "AUT-" not in r.text
