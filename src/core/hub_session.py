@@ -34,6 +34,7 @@ MAX_TOKEN_LENGTH = 8192
 MAX_RETURN_URL_LENGTH = 2048
 MAX_PRINCIPAL_ID_LENGTH = 254
 ADMIN_ROLE = "ADMIN"
+SELLER_ROLE = "SELLER"
 
 DEFAULT_COOKIE_NAME = "fh_access"
 DEFAULT_LOGIN_URL = "https://fitoherb.com.br/login"
@@ -68,6 +69,7 @@ class AuthPrincipal:
     user_id: str
     role: str
     method: str  # "hub" | "basic"
+    cod_vendedor: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -223,12 +225,29 @@ async def verify_session_token(token: str, settings: HubAuthSettings, provider: 
     subject, role = claims.get("sub"), claims.get("role")
     if not isinstance(subject, str) or not subject.strip() or len(subject) > MAX_PRINCIPAL_ID_LENGTH:
         raise InvalidSessionTokenError("sub_invalido")
-    return AuthPrincipal(user_id=subject.strip(), role=role if isinstance(role, str) else "", method="hub")
+    raw_seller_code = claims.get("cod_vendedor")
+    cod_vendedor: Optional[str] = None
+    if isinstance(raw_seller_code, str):
+        normalized = raw_seller_code.strip().upper()
+        cod_vendedor = normalized or None
+    elif isinstance(raw_seller_code, int) and not isinstance(raw_seller_code, bool):
+        cod_vendedor = str(raw_seller_code).strip().upper() or None
+    return AuthPrincipal(
+        user_id=subject.strip(),
+        role=role if isinstance(role, str) else "",
+        method="hub",
+        cod_vendedor=cod_vendedor,
+    )
 
 
 def is_admin(principal: AuthPrincipal) -> bool:
     """Só a claim `role` decide (contrato §1): o dashboard é exclusivo do cargo ADMIN (P-201)."""
     return principal.role == ADMIN_ROLE
+
+
+def is_seller_or_admin(principal: AuthPrincipal) -> bool:
+    """Autoriza ADMIN ou SELLER exclusivamente nas rotas da Área do Vendedor (/api/v1/seller/*)."""
+    return principal.role in (ADMIN_ROLE, SELLER_ROLE)
 
 
 def is_secure_auth_url(url: str) -> bool:

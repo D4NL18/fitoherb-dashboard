@@ -26,8 +26,10 @@ from src.core.hub_session import (
     HubAuthSettings,
     InvalidSessionTokenError,
     JwksKeyProvider,
+    SELLER_ROLE,
     SessionKeysUnavailableError,
     is_admin,
+    is_seller_or_admin,
     is_trusted_proxy,
     login_redirect_url,
     public_origin,
@@ -49,6 +51,7 @@ OIDC_EXEMPT_METHOD = "POST"
 OIDC_EXEMPT_PATH = "/internal/v1/affinity-index/sync"
 HEALTH_METHOD = "GET"
 HEALTH_PATH = "/api/v1/pricing/health"
+SELLER_API_PREFIX = "/api/v1/seller/"
 PRINCIPAL_STATE_KEY = "auth_principal"
 
 AUTH_MODE_HUB = "hub"
@@ -354,7 +357,13 @@ class HubSessionASGIMiddleware:
             await self._respond_unavailable(scope, receive, send, navigation)
             return
 
-        if not is_admin(principal):
+        path = scope.get("path", "")
+        if path.startswith(SELLER_API_PREFIX):
+            if not is_seller_or_admin(principal) or (principal.role == SELLER_ROLE and not principal.cod_vendedor):
+                logger.info("Sessão do hub recusada: cargo ou vínculo de vendedor inválido na área do vendedor")
+                await self._respond_forbidden(scope, receive, send, settings, navigation)
+                return
+        elif not is_admin(principal):
             logger.info("Sessão do hub recusada: cargo sem acesso ao dashboard")
             await self._respond_forbidden(scope, receive, send, settings, navigation)
             return
