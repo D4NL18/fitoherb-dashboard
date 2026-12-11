@@ -7,6 +7,7 @@ O serviço só tem a chave pública (JWKS); nunca emite tokens. O token chega no
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 import os
 import re
@@ -247,21 +248,45 @@ def encode_uri_component(value: str) -> str:
     return quote(value, safe=ENCODE_URI_COMPONENT_SAFE)
 
 
+def is_trusted_proxy(peer: Optional[str], trusted_proxies: FrozenSet[str]) -> bool:
+    """
+    O par direto da conexão está em `PROXIES_CONFIAVEIS`? Aceita IP/nome exato, rede CIDR (ex.: faixas do
+    front-end do Google) ou `*`. Entradas inválidas são ignoradas.
+    """
+    if not peer or not trusted_proxies:
+        return False
+    if TRUST_ALL_PROXIES in trusted_proxies or peer in trusted_proxies:
+        return True
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    for entry in trusted_proxies:
+        if "/" not in entry:
+            continue
+        try:
+            if address in ipaddress.ip_network(entry, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def public_origin(settings: HubAuthSettings, client_ip: Optional[str], headers: Dict[bytes, bytes]) -> Optional[str]:
     """
-    Origem pública do serviço (P-203). `X-Forwarded-Proto/Host` só valem quando o par direto é um proxy
-    listado em `PROXIES_CONFIAVEIS` (ou `*`); senão vale `PUBLIC_BASE_URL`. Sem nenhum dos dois: `None`.
+    Origem pública do serviço (P-203). `PUBLIC_BASE_URL` tem prioridade; `X-Forwarded-Proto/Host` só valem
+    sem ela e quando o par direto é um proxy de `PROXIES_CONFIAVEIS` (que também serve à chave do lockout do
+    Basic: confiar no proxy para o IP não abre o `voltar`). Sem nenhuma das duas: `None`.
     """
-    trusted = TRUST_ALL_PROXIES in settings.trusted_proxies or (client_ip or "") in settings.trusted_proxies
-    if settings.trusted_proxies and trusted:
-        proto = headers.get(b"x-forwarded-proto", b"").decode("latin1").split(",")[0].strip().lower()
-        host = headers.get(b"x-forwarded-host", b"").decode("latin1").split(",")[0].strip()
-        if proto in _ALLOWED_SCHEMES and _FORWARDED_HOST.match(host):
-            return f"{proto}://{host}"
     base = settings.public_base_url
     parts = urlsplit(base) if base else None
     if parts and parts.scheme in _ALLOWED_SCHEMES and parts.netloc and "@" not in parts.netloc:
         return f"{parts.scheme}://{parts.netloc}"
+    if is_trusted_proxy(client_ip, settings.trusted_proxies):
+        proto = headers.get(b"x-forwarded-proto", b"").decode("latin1").split(",")[0].strip().lower()
+        host = headers.get(b"x-forwarded-host", b"").decode("latin1").split(",")[0].strip()
+        if proto in _ALLOWED_SCHEMES and _FORWARDED_HOST.match(host):
+            return f"{proto}://{host}"
     return None
 
 

@@ -26,6 +26,7 @@ from src.core.hub_session import (
     JwksKeyProvider,
     SessionKeysUnavailableError,
     is_admin,
+    is_trusted_proxy,
     login_redirect_url,
     public_origin,
     requested_url,
@@ -89,13 +90,18 @@ def _set_principal(scope: dict, principal: AuthPrincipal) -> None:
 
 
 def _extract_client_ip(scope: dict, headers: dict) -> str:
-    forwarded = headers.get(b"x-forwarded-for", b"").decode("latin1").strip()
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """
+    Chave do lockout do Basic (S-08). O início do `X-Forwarded-For` é controlado pelo cliente; o proxy do
+    Google acrescenta o IP real no fim. Por isso: último IP do XFF só quando o par direto é proxy de
+    `PROXIES_CONFIAVEIS`; senão, o próprio par direto (`scope["client"]`).
+    """
     client = scope.get("client")
-    if client and len(client) >= 1 and client[0]:
-        return str(client[0])
-    return "unknown"
+    peer = str(client[0]) if client and len(client) >= 1 and client[0] else None
+    if is_trusted_proxy(peer, HubAuthSettings.from_env().trusted_proxies):
+        hops = [hop.strip() for hop in headers.get(b"x-forwarded-for", b"").decode("latin1").split(",") if hop.strip()]
+        if hops:
+            return hops[-1]
+    return peer or "unknown"
 
 
 class HTTPBasicAuthASGIMiddleware:

@@ -157,8 +157,10 @@ def test_voltar_ignora_x_forwarded_sem_proxy_confiavel(hub_env, client):
     assert location.endswith("voltar=https%3A%2F%2Fdashboard.fitoherb.example%2Fdashboard")
 
 
-def test_voltar_usa_x_forwarded_com_proxy_confiavel(hub_env, client, monkeypatch):
+def test_voltar_usa_x_forwarded_com_proxy_confiavel_so_sem_public_base_url(hub_env, client, monkeypatch):
     monkeypatch.setenv("PROXIES_CONFIAVEIS", "testclient")
+    assert "dashboard.fitoherb.example" in client.get("/dashboard", headers={**HTML_ACCEPT, "X-Forwarded-Host": "x.example"}).headers["location"]
+    monkeypatch.delenv("PUBLIC_BASE_URL")
     headers = {**HTML_ACCEPT, "X-Forwarded-Host": "dashboard.fitoherb.com.br", "X-Forwarded-Proto": "https"}
     location = client.get("/dashboard", headers=headers).headers["location"]
     assert location.endswith("voltar=https%3A%2F%2Fdashboard.fitoherb.com.br%2Fdashboard")
@@ -599,3 +601,19 @@ def test_sem_sessao_continua_401_antes_do_csrf(hub_env):
 def test_scheduler_oidc_continua_isento_mesmo_sem_x_requested_with(hub_env, client):
     r = client.post("/internal/v1/affinity-index/sync", headers=_cookie(_token()))
     assert "AUT-" not in r.text
+
+
+@pytest.mark.parametrize("peer,proxies,trusted", [
+    ("10.0.0.5", "10.0.0.5", True),
+    ("10.0.0.5", "10.0.0.0/8", True),
+    ("35.191.4.1", "35.191.0.0/16,130.211.0.0/22", True),
+    ("8.8.8.8", "10.0.0.0/8", False),
+    ("testclient", "testclient", True),
+    ("x", "*", True),
+    (None, "*", False),
+    ("10.0.0.5", "", False),
+    ("10.0.0.5", "lixo/99", False),
+])
+def test_regra_de_proxy_confiavel(peer, proxies, trusted):
+    names = frozenset(p.strip() for p in proxies.split(",") if p.strip())
+    assert hub_session.is_trusted_proxy(peer, names) is trusted

@@ -100,15 +100,18 @@ def test_auth_options_preflight_always_allowed(client, monkeypatch):
     assert response.status_code != 401
 
 
-def test_auth_bruteforce_rate_limit_blocks_after_threshold(client, monkeypatch):
+def test_auth_bruteforce_rate_limit_blocks_after_threshold(monkeypatch):
     """Hardening ADR-009 D8: bloqueia IP com HTTP 429 após exceder tentativas inválidas."""
     monkeypatch.setenv("AUTH_REQUIRED", "true")
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("AUTH_USERNAME", "testuser")
     monkeypatch.setenv("AUTH_PASSWORD", "testpass")
 
+    # S-08: a chave do lockout é o par direto (o XFF do cliente não conta sem proxy confiável)
+    monkeypatch.delenv("PROXIES_CONFIAVEIS", raising=False)
+    client = TestClient(app, client=("203.0.113.55", 50000))
     wrong_auth = base64.b64encode(b"attacker:wrong").decode("utf-8")
-    headers = {"Authorization": f"Basic {wrong_auth}", "X-Forwarded-For": "203.0.113.55"}
+    headers = {"Authorization": f"Basic {wrong_auth}", "X-Forwarded-For": "198.18.0.1"}
     for _ in range(10):
         resp = client.get("/api/v1/pricing/config", headers=headers)
         assert resp.status_code == 401
@@ -116,3 +119,39 @@ def test_auth_bruteforce_rate_limit_blocks_after_threshold(client, monkeypatch):
     blocked = client.get("/api/v1/pricing/config", headers=headers)
     assert blocked.status_code == 429
     assert "Retry-After" in blocked.headers
+
+
+
+# ------------------------------------------------------------------ chave do lockout (S-08)
+
+def _basic_prod(monkeypatch):
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("AUTH_USERNAME", "testuser")
+    monkeypatch.setenv("AUTH_PASSWORD", "testpass")
+    monkeypatch.delenv("PROXIES_CONFIAVEIS", raising=False)
+
+
+WRONG = {"Authorization": "Basic " + base64.b64encode(b"attacker:wrong").decode()}
+
+
+def test_trocar_x_forwarded_for_nao_contorna_o_lockout(monkeypatch):
+    """Sem proxy confiável, a chave é o par direto (scope["client"]); o XFF do cliente é ignorado."""
+    _basic_prod(monkeypatch)
+    client = TestClient(app, client=("198.51.100.10", 40000))
+    for i in range(10):
+        assert client.get("/api/v1/pricing/config", headers={**WRONG, "X-Forwarded-For": f"10.0.0.{i}"}).status_code == 401
+    assert client.get("/api/v1/pricing/config", headers={**WRONG, "X-Forwarded-For": "10.9.9.9"}).status_code == 429
+
+
+def test_com_proxy_confiavel_a_chave_e_o_ultimo_ip_do_xff(monkeypatch):
+    """O GFE acrescenta o IP real no fim do XFF; o início é controlado pelo cliente."""
+    _basic_prod(monkeypatch)
+    monkeypatch.setenv("PROXIES_CONFIAVEIS", "198.51.100.0/24")
+    client = TestClient(app, client=("198.51.100.20", 40000))
+    for i in range(10):
+        headers = {**WRONG, "X-Forwarded-For": f"1.1.1.{i}, 203.0.113.77"}
+        assert client.get("/api/v1/pricing/config", headers=headers).status_code == 401
+    assert client.get("/api/v1/pricing/config", headers={**WRONG, "X-Forwarded-For": "9.9.9.9, 203.0.113.77"}).status_code == 429
+    other = client.get("/api/v1/pricing/config", headers={**WRONG, "X-Forwarded-For": "203.0.113.77, 203.0.113.78"})
+    assert other.status_code == 401  # outro cliente real não é bloqueado
