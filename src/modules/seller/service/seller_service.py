@@ -1,0 +1,428 @@
+"""
+Serviço de aplicação da Área do Vendedor.
+
+Orquestra o repositório ERP somente leitura (com fallback determinístico em dev quando
+`ENVIRONMENT != "production"`, e fail-closed 503 em produção) junto aos motores de domínio puro
+(dashboard/positivação, venda sugerida com previsão de estoque, churn e cross-sell).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+import os
+from typing import Callable, List, Optional, Tuple, TypeVar
+
+from src.modules.seller.domain.churn import (
+    CHURN_STATUS_AT_RISK,
+    CHURN_STATUS_INACTIVE,
+    evaluate_seller_churn,
+)
+from src.modules.seller.domain.dashboard import (
+    compute_goal_summary,
+    compute_period_progress,
+    parse_month_param,
+)
+from src.modules.seller.domain.exceptions import (
+    CustomerNotFoundError,
+    SellerDatabaseUnavailableError,
+    SellerForbiddenError,
+    SellerNotFoundError,
+)
+from src.modules.seller.domain.suggested_sale import (
+    build_cross_sell_items,
+    build_suggested_sale_plan,
+)
+from src.modules.seller.repository.records import SellerInfoRecord
+from src.modules.seller.repository.seller_repository import SellerRepository
+from src.modules.seller.repository.simulated_provider import SimulatedSellerProvider
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class SellerServiceResult:
+    data: dict
+    seller_code: str
+    data_source: str  # "ERP" | "SIMULATED"
+    generated_at: str
+
+
+def _is_production() -> bool:
+    return os.getenv("ENVIRONMENT", "").strip().lower() == "production"
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _matches_query(query: Optional[str], *fields: str) -> bool:
+    if not query or not query.strip():
+        return True
+    needle = query.strip().lower()
+    return any(needle in (f or "").lower() for f in fields)
+
+
+class SellerService:
+    """Orquestrador da Área do Vendedor."""
+
+    def __init__(
+        self,
+        erp_repo: Optional[SellerRepository] = None,
+        simulated_provider: Optional[SimulatedSellerProvider] = None,
+        today_fn: Callable[[], date] = date.today,
+    ) -> None:
+        self._erp_repo = erp_repo or SellerRepository()
+        self._simulated = simulated_provider or SimulatedSellerProvider()
+        self._today_fn = today_fn
+
+    def _run_with_fallback(self, operation: Callable[[object], T]) -> Tuple[T, str]:
+        try:
+            return operation(self._erp_repo), "ERP"
+        except SellerDatabaseUnavailableError:
+            if _is_production():
+                raise
+            return operation(self._simulated), "SIMULATED"
+
+    def list_sellers(self) -> SellerServiceResult:
+        ref = self._today_fn()
+        sellers, source = self._run_with_fallback(lambda repo: repo.list_sellers(ref))
+        return SellerServiceResult(
+            data={"sellers": [{"code": s.code, "name": s.name} for s in sellers]},
+            seller_code="",
+            data_source=source,
+            generated_at=_now_iso(),
+        )
+
+    def get_default_seller_code(self) -> str:
+        ref = self._today_fn()
+        sellers, _ = self._run_with_fallback(lambda repo: repo.list_sellers(ref))
+        if not sellers:
+            raise SellerNotFoundError("Nenhum vendedor ativo encontrado.")
+        return sellers[0].code
+
+    def get_dashboard(self, seller_code: str, month: Optional[str] = None) -> SellerServiceResult:
+        ref = self._today_fn()
+        year, month_num = parse_month_param(month, ref)
+        period = compute_period_progress(year, month_num, ref)
+        code = seller_code.strip().upper()
+
+        def _load(repo: object):
+            snapshot = repo.get_monthly_snapshot(code, period.month_start, period.month_end, ref)
+            if snapshot is None:
+                raise SellerNotFoundError(f"Vendedor '{code}' não encontrado.")
+            churn_histories = repo.get_churn_histories(code, ref)
+            customers = repo.list_customers(code, ref)
+            catalog = repo.get_active_catalog()
+            rules = repo.get_cooccurrence_rules(ref)
+            # Calcula oportunidades de cross-sell para os principais clientes da carteira (até 25)
+            cross_sell_count = 0
+            for cust in customers[:25]:
+                purchases = repo.get_customer_sku_purchases(code, cust.code, ref)
+                if purchases:
+                    cross_sell_count += len(
+                        build_cross_sell_items(purchases, rules, catalog, ref, limit=5)
+                    )
+            return snapshot, churn_histories, cross_sell_count
+
+        (snapshot, churn_histories, cross_sell_count), source = self._run_with_fallback(_load)
+
+        goal = compute_goal_summary(
+            target=snapshot.target,
+            invoiced=snapshot.invoiced,
+            period=period,
+            source=snapshot.goal_source,
+        )
+
+        total_supplier_rev = sum(s.revenue for s in snapshot.by_supplier) or 0.0
+        by_supplier = [
+            {
+                "supplier": s.supplier,
+                "customers_count": s.customers_count,
+                "revenue": round(s.revenue, 2),
+                "share_pct": round((s.revenue / total_supplier_rev) * 100.0, 1) if total_supplier_rev > 0 else 0.0,
+            }
+            for s in snapshot.by_supplier
+        ]
+        by_product = [
+            {
+                "sku": p.sku,
+                "name": p.name,
+                "supplier": p.supplier,
+                "customers_count": p.customers_count,
+                "quantity": int(round(p.quantity)),
+                "revenue": round(p.revenue, 2),
+            }
+            for p in snapshot.by_product
+        ]
+
+        positivation_pct = (
+            round((snapshot.customers_positivated / snapshot.customers_total) * 100.0, 1)
+            if snapshot.customers_total > 0
+            else 0.0
+        )
+
+        churn_items = evaluate_seller_churn(churn_histories, ref)
+        at_risk_count = sum(1 for c in churn_items if c.status == CHURN_STATUS_AT_RISK)
+        inactive_count = sum(1 for c in churn_items if c.status == CHURN_STATUS_INACTIVE)
+
+        data = {
+            "seller": {"code": snapshot.seller.code, "name": snapshot.seller.name},
+            "period": {
+                "month": period.month,
+                "workdays_total": period.workdays_total,
+                "workdays_elapsed": period.workdays_elapsed,
+                "workdays_remaining": period.workdays_remaining,
+            },
+            "goal": {
+                "target": goal.target,
+                "invoiced": goal.invoiced,
+                "gap": goal.gap,
+                "attainment_pct": goal.attainment_pct,
+                "daily_needed": goal.daily_needed,
+                "expected_to_date_pct": goal.expected_to_date_pct,
+                "source": goal.source,
+            },
+            "positivation": {
+                "customers_total": snapshot.customers_total,
+                "customers_positivated": snapshot.customers_positivated,
+                "positivation_pct": positivation_pct,
+                "by_supplier": by_supplier,
+                "by_product": by_product,
+            },
+            "highlights": {
+                "churn_at_risk_count": at_risk_count,
+                "churn_inactive_count": inactive_count,
+                "cross_sell_opportunities_count": cross_sell_count,
+            },
+        }
+        return SellerServiceResult(data=data, seller_code=code, data_source=source, generated_at=_now_iso())
+
+    def list_customers(
+        self,
+        seller_code: str,
+        q: Optional[str] = None,
+        limit: int = 30,
+    ) -> SellerServiceResult:
+        ref = self._today_fn()
+        code = seller_code.strip().upper()
+        customers, source = self._run_with_fallback(lambda repo: repo.list_customers(code, ref))
+
+        filtered = [
+            c for c in customers
+            if _matches_query(q, c.code, c.name, c.city, c.uf)
+        ][:limit]
+
+        payload = [
+            {
+                "code": c.code,
+                "name": c.name,
+                "city": c.city,
+                "uf": c.uf,
+                "last_purchase_date": c.last_purchase_date.isoformat() if c.last_purchase_date else None,
+                "days_since_last_purchase": (
+                    max(0, (ref - c.last_purchase_date).days) if c.last_purchase_date else None
+                ),
+                "revenue_90d": round(c.revenue_90d, 2),
+            }
+            for c in filtered
+        ]
+        return SellerServiceResult(
+            data={"customers": payload},
+            seller_code=code,
+            data_source=source,
+            generated_at=_now_iso(),
+        )
+
+    def get_suggested_sale(
+        self,
+        seller_code: str,
+        customer_code: str,
+        is_seller_role: bool = False,
+    ) -> SellerServiceResult:
+        ref = self._today_fn()
+        s_code = seller_code.strip().upper()
+        c_code = customer_code.strip().upper()
+
+        def _load(repo: object):
+            customers = repo.list_customers(s_code, ref)
+            customer = next((c for c in customers if c.code == c_code), None)
+            if customer is None:
+                owner = repo.get_customer_owner(c_code, ref)
+                if owner is not None and owner != s_code and is_seller_role:
+                    raise SellerForbiddenError("Acesso negado: cliente pertence à carteira de outro vendedor.")
+                raise CustomerNotFoundError(f"Cliente '{c_code}' não encontrado na carteira do vendedor '{s_code}'.")
+
+            purchases = repo.get_customer_sku_purchases(s_code, c_code, ref)
+            catalog = repo.get_active_catalog()
+            rules = repo.get_cooccurrence_rules(ref)
+            return customer, purchases, catalog, rules
+
+        (customer, purchases, catalog, rules), source = self._run_with_fallback(_load)
+
+        plan = build_suggested_sale_plan(
+            purchases=purchases,
+            rules=rules,
+            catalog=catalog,
+            reference_date=ref,
+        )
+
+        days_since = max(0, (ref - customer.last_purchase_date).days) if customer.last_purchase_date else 0
+        data = {
+            "customer": {
+                "code": customer.code,
+                "name": customer.name,
+                "city": customer.city,
+                "uf": customer.uf,
+                "last_purchase_date": customer.last_purchase_date.isoformat() if customer.last_purchase_date else None,
+                "days_since_last_purchase": days_since,
+                "avg_ticket": round(customer.avg_ticket, 2),
+                "orders_12m": customer.orders_12m,
+            },
+            "summary": {
+                "critical_count": plan.summary.critical_count,
+                "soon_count": plan.summary.soon_count,
+                "regular_count": plan.summary.regular_count,
+                "estimated_order_total": plan.summary.estimated_order_total,
+            },
+            "replenishment_items": [
+                {
+                    "sku": item.sku,
+                    "name": item.name,
+                    "supplier": item.supplier,
+                    "last_purchase_date": item.last_purchase_date,
+                    "days_since_last_purchase": item.days_since_last_purchase,
+                    "avg_cadence_days": item.avg_cadence_days,
+                    "last_qty": item.last_qty,
+                    "avg_qty": item.avg_qty,
+                    "estimated_stock": item.estimated_stock,
+                    "stock_coverage_pct": item.stock_coverage_pct,
+                    "days_to_stockout": item.days_to_stockout,
+                    "urgency": item.urgency,
+                    "suggested_qty": item.suggested_qty,
+                    "unit_price": item.unit_price,
+                    "estimated_total": item.estimated_total,
+                    "orders_count": item.orders_count,
+                    "reason": item.reason,
+                }
+                for item in plan.replenishment_items
+            ],
+            "cross_sell_items": [
+                {
+                    "sku": item.sku,
+                    "name": item.name,
+                    "supplier": item.supplier,
+                    "unit_price": item.unit_price,
+                    "score": item.score,
+                    "lift": item.lift,
+                    "confidence": item.confidence,
+                    "related_to_sku": item.related_to_sku,
+                    "related_to_name": item.related_to_name,
+                    "reason": item.reason,
+                }
+                for item in plan.cross_sell_items
+            ],
+        }
+        return SellerServiceResult(data=data, seller_code=s_code, data_source=source, generated_at=_now_iso())
+
+    def get_churn(
+        self,
+        seller_code: str,
+        status: str = "ALL",
+        q: Optional[str] = None,
+    ) -> SellerServiceResult:
+        ref = self._today_fn()
+        code = seller_code.strip().upper()
+        histories, source = self._run_with_fallback(lambda repo: repo.get_churn_histories(code, ref))
+
+        all_items = evaluate_seller_churn(histories, ref)
+        at_risk_total = sum(1 for c in all_items if c.status == CHURN_STATUS_AT_RISK)
+        inactive_total = sum(1 for c in all_items if c.status == CHURN_STATUS_INACTIVE)
+
+        status_upper = (status or "ALL").strip().upper()
+        filtered = [
+            c
+            for c in all_items
+            if (status_upper == "ALL" or c.status == status_upper)
+            and _matches_query(q, c.code, c.name, c.city, c.uf)
+        ]
+
+        data = {
+            "summary": {
+                "at_risk": at_risk_total,
+                "inactive": inactive_total,
+                "total": at_risk_total + inactive_total,
+            },
+            "customers": [
+                {
+                    "code": c.code,
+                    "name": c.name,
+                    "city": c.city,
+                    "uf": c.uf,
+                    "status": c.status,
+                    "days_since_last_purchase": c.days_since_last_purchase,
+                    "avg_cadence_days": c.avg_cadence_days,
+                    "last_purchase_date": c.last_purchase_date,
+                    "revenue_12m": c.revenue_12m,
+                    "risk_score": c.risk_score,
+                }
+                for c in filtered
+            ],
+        }
+        return SellerServiceResult(data=data, seller_code=code, data_source=source, generated_at=_now_iso())
+
+    def get_cross_sell(
+        self,
+        seller_code: str,
+        q: Optional[str] = None,
+        limit: int = 40,
+    ) -> SellerServiceResult:
+        ref = self._today_fn()
+        code = seller_code.strip().upper()
+
+        def _load(repo: object):
+            customers = repo.list_customers(code, ref)
+            catalog = repo.get_active_catalog()
+            rules = repo.get_cooccurrence_rules(ref)
+            opportunities: List[dict] = []
+            for cust in customers[:40]:
+                purchases = repo.get_customer_sku_purchases(code, cust.code, ref)
+                if not purchases:
+                    continue
+                items = build_cross_sell_items(purchases, rules, catalog, ref, limit=5)
+                for item in items:
+                    opportunities.append(
+                        {
+                            "customer_code": cust.code,
+                            "customer_name": cust.name,
+                            "sku": item.sku,
+                            "product_name": item.name,
+                            "supplier": item.supplier,
+                            "unit_price": item.unit_price,
+                            "score": item.score,
+                            "related_to_name": item.related_to_name,
+                            "reason": item.reason,
+                        }
+                    )
+            return opportunities
+
+        opportunities, source = self._run_with_fallback(_load)
+        filtered = [
+            opp
+            for opp in opportunities
+            if _matches_query(
+                q,
+                opp["customer_code"],
+                opp["customer_name"],
+                opp["sku"],
+                opp["product_name"],
+                opp["supplier"],
+                opp["related_to_name"],
+            )
+        ]
+        filtered.sort(key=lambda o: (-o["score"], o["customer_name"], o["sku"]))
+        return SellerServiceResult(
+            data={"opportunities": filtered[:limit]},
+            seller_code=code,
+            data_source=source,
+            generated_at=_now_iso(),
+        )
