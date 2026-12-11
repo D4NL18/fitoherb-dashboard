@@ -8,6 +8,7 @@ import json
 import logging
 import time
 import uuid
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -380,3 +381,29 @@ def test_jwks_ignora_chaves_nao_rsa_ou_de_outro_alg():
     for kid in ("h", "x"):
         with pytest.raises(hub_session.InvalidSessionTokenError):
             asyncio.run(provider.get_key(kid))
+
+
+# ------------------------------------------------------------------ parse robusto (S-01)
+
+def test_pyjwt_fixado_na_versao_corrigida():
+    assert "PyJWT[crypto]==2.15.1" in Path("requirements.txt").read_text(encoding="utf-8")
+
+
+def test_header_muito_aninhado_recebe_401_e_nao_500(hub_env):
+    client = TestClient(app, raise_server_exceptions=False)
+    header = base64.urlsafe_b64encode(("[" * 3000 + "]" * 3000).encode()).rstrip(b"=").decode()
+    token = f"{header}.{_b64({})}.c2ln"
+    assert len(token) <= hub_session.MAX_TOKEN_LENGTH
+    assert client.get(PROTECTED_API, headers=_cookie(token)).status_code == 401
+
+
+@pytest.mark.parametrize("error", [ValueError("x"), TypeError("x"), RecursionError("x"), OverflowError("x")])
+@pytest.mark.parametrize("target", ["get_unverified_header", "decode"])
+def test_erros_inesperados_do_parse_viram_401(hub_env, monkeypatch, error, target):
+    def boom(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(hub_session.jwt, target, boom)
+    client = TestClient(app, raise_server_exceptions=False)
+    r = client.get(PROTECTED_API, headers=_cookie(_token()))
+    assert r.status_code == 401 and r.json()["code"] == "AUT-001"

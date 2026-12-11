@@ -40,6 +40,8 @@ TRUST_ALL_PROXIES = "*"
 ENCODE_URI_COMPONENT_SAFE = "-_.!~*'()"
 _FORWARDED_HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
 _ALLOWED_SCHEMES = ("http", "https")
+# Erros que o parse de um token forjado pode lançar fora da hierarquia do PyJWT (header aninhado, números enormes…)
+TOKEN_PARSE_ERRORS = (jwt.PyJWTError, ValueError, TypeError, RecursionError, OverflowError)
 
 JwksFetcher = Callable[[str], Awaitable[Dict[str, Any]]]
 
@@ -160,9 +162,9 @@ async def verify_session_token(token: str, settings: HubAuthSettings, provider: 
         raise InvalidSessionTokenError("token_ausente_ou_grande")
     try:
         header = jwt.get_unverified_header(token)
-    except jwt.PyJWTError as exc:
+    except TOKEN_PARSE_ERRORS as exc:
         raise InvalidSessionTokenError("token_malformado") from exc
-    if header.get("alg") != TOKEN_ALGORITHM:
+    if not isinstance(header, dict) or header.get("alg") != TOKEN_ALGORITHM:
         raise InvalidSessionTokenError("alg_recusado")
     kid = header.get("kid")
     if not isinstance(kid, str) or not kid:
@@ -180,7 +182,7 @@ async def verify_session_token(token: str, settings: HubAuthSettings, provider: 
         )
     except jwt.ExpiredSignatureError as exc:
         raise InvalidSessionTokenError("expirado") from exc
-    except jwt.PyJWTError as exc:
+    except TOKEN_PARSE_ERRORS as exc:
         raise InvalidSessionTokenError("assinatura_ou_claims_invalidos") from exc
     subject, role = claims.get("sub"), claims.get("role")
     if not isinstance(subject, str) or not subject.strip() or len(subject) > MAX_PRINCIPAL_ID_LENGTH:
