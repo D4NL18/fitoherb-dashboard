@@ -47,11 +47,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-mock httpx
+          pip install pytest pytest-mock httpx pyyaml
 
       - name: Executar Testes Unitários de API e Domínio
         run: |
-          pytest tests/test_auth.py tests/test_elasticity_model.py tests/trend_insights tests/sales_trend tests/analytics -v
+          pytest tests/test_auth.py tests/test_hub_session.py tests/test_cors.py tests/test_deploy_workflow_auth.py tests/dashboard/test_auth_integration.py tests/test_elasticity_model.py tests/trend_insights tests/sales_trend tests/analytics -v
 
   build-and-deploy:
     name: 🚀 CD - Build & Deploy Cloud Run
@@ -61,10 +61,37 @@ jobs:
     permissions:
       contents: read
       id-token: write # Mandatório para Workload Identity Federation (WIF) OIDC
+    # Sessao do Hub Fitoherb (ADR-012): valores publicos (nao secretos), sobrescreviveis por variavel do repositorio.
+    # AUTH_MODE fica 'basic' (segredos AUTH_USERNAME/AUTH_PASSWORD) ate o JWKS de producao existir (Fases 0/1 do hub).
+    # A troca do padrao para 'hub' e um commit SEPARADO, feito so depois do corte (.agents/docs/tasks/hub-corte-basic.md).
+    env:
+      AUTH_MODE: ${{ vars.AUTH_MODE || 'basic' }}
+      AUTH_JWKS_URL: ${{ vars.AUTH_JWKS_URL || 'https://api.fitoherb.com.br/.well-known/jwks.json' }}
+      AUTH_ISSUER: ${{ vars.AUTH_ISSUER || 'https://api.fitoherb.com.br' }}
+      AUTH_COOKIE_NAME: ${{ vars.AUTH_COOKIE_NAME || 'fh_access' }}
+      AUTH_LOGIN_URL: ${{ vars.AUTH_LOGIN_URL || 'https://fitoherb.com.br/login' }}
+      AUTH_HUB_URL: ${{ vars.AUTH_HUB_URL || 'https://fitoherb.com.br/admin' }}
+      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL || 'https://dashboard.fitoherb.com.br' }}
 
     steps:
       - name: Checkout do Código
         uses: actions/checkout@v4
+
+      # B1: com AUTH_MODE diferente de basic (o app trata qualquer outro valor como hub), so faz deploy se o JWKS
+      # de producao responder 200 com uma lista de chaves; senao o dashboard ficaria inacessivel.
+      - name: Verificar JWKS do hub antes do deploy (AUTH_MODE=hub)
+        run: |
+          mode="$(printf '%s' "$AUTH_MODE" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          if [ "$mode" != "basic" ]; then
+            status="$(curl -sS -o jwks.json -w '%{http_code}' --max-time 10 --proto '=https' "$AUTH_JWKS_URL" || echo 000)"
+            if [ "$status" != "200" ]; then
+              echo "::error::AUTH_MODE=hub, mas o JWKS ($AUTH_JWKS_URL) respondeu $status. Deploy cancelado."
+              exit 1
+            fi
+            python3 -c "import json,sys; d=json.load(open('jwks.json')); k=d.get('keys') if isinstance(d,dict) else None; sys.exit(0 if isinstance(k,list) and k else 1)" \
+              || { echo "::error::JWKS sem lista 'keys' com chaves. Deploy cancelado."; exit 1; }
+            rm -f jwks.json
+          fi
 
       - name: Autenticar no Google Cloud (WIF ou Service Account Key)
         id: auth
@@ -108,15 +135,6 @@ jobs:
           AUTH_REQUIRED: ${{ secrets.AUTH_REQUIRED || 'true' }}
           # Bucket GCS das metas mensais do Dashboard (variável do repositório; sem ela salvar meta falha com DSH-005).
           DASHBOARD_GCS_BUCKET: ${{ vars.DASHBOARD_GCS_BUCKET }}
-          # Sessao do Hub Fitoherb (ADR-012): so cargo ADMIN. Valores publicos (nao secretos), sobrescreviveis por variavel
-          # do repositorio. AUTH_MODE=basic so como rollback temporario (usa os segredos AUTH_USERNAME/AUTH_PASSWORD abaixo).
-          AUTH_MODE: ${{ vars.AUTH_MODE || 'hub' }}
-          AUTH_JWKS_URL: ${{ vars.AUTH_JWKS_URL || 'https://api.fitoherb.com.br/.well-known/jwks.json' }}
-          AUTH_ISSUER: ${{ vars.AUTH_ISSUER || 'https://api.fitoherb.com.br' }}
-          AUTH_COOKIE_NAME: ${{ vars.AUTH_COOKIE_NAME || 'fh_access' }}
-          AUTH_LOGIN_URL: ${{ vars.AUTH_LOGIN_URL || 'https://fitoherb.com.br/login' }}
-          AUTH_HUB_URL: ${{ vars.AUTH_HUB_URL || 'https://fitoherb.com.br/admin' }}
-          PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL || 'https://dashboard.fitoherb.com.br' }}
           # AUTH_USERNAME e AUTH_PASSWORD NAO passam mais pelo GitHub: o Cloud Run
           # le direto do Google Secret Manager (--set-secrets abaixo). Sem valor padrao no codigo.
           # DASHBOARD_PSEUDONYM_KEY (HMAC dos codigos de cliente/vendedor do Dashboard, parecer LGPD CD-2) tambem vem do
