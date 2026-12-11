@@ -41,6 +41,7 @@ TRUST_ALL_PROXIES = "*"
 ENCODE_URI_COMPONENT_SAFE = "-_.!~*'()"
 _FORWARDED_HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$")
 _ALLOWED_SCHEMES = ("http", "https")
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 # Erros que o parse de um token forjado pode lançar fora da hierarquia do PyJWT (header aninhado, números enormes…)
 TOKEN_PARSE_ERRORS = (jwt.PyJWTError, ValueError, TypeError, RecursionError, OverflowError)
 
@@ -79,6 +80,11 @@ class HubAuthSettings:
     hub_url: str
     public_base_url: str
     trusted_proxies: FrozenSet[str]
+
+    @property
+    def keys_configured(self) -> bool:
+        """JWKS e issuer presentes e seguros; senão nenhum token é validado (503 AUT-003)."""
+        return is_secure_auth_url(self.jwks_url) and is_secure_auth_url(self.issuer)
 
     @classmethod
     def from_env(cls) -> "HubAuthSettings":
@@ -222,6 +228,18 @@ async def verify_session_token(token: str, settings: HubAuthSettings, provider: 
 def is_admin(principal: AuthPrincipal) -> bool:
     """Só a claim `role` decide (contrato §1): o dashboard é exclusivo do cargo ADMIN (P-201)."""
     return principal.role == ADMIN_ROLE
+
+
+def is_secure_auth_url(url: str) -> bool:
+    """`https://` com host e sem userinfo; `http://` só para localhost/127.0.0.1 (S-04: MITM injetaria chave)."""
+    try:
+        parts = urlsplit(url)
+        hostname = parts.hostname
+    except ValueError:
+        return False
+    if not hostname or parts.username is not None or parts.password is not None:
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and hostname in LOCAL_HOSTS)
 
 
 def encode_uri_component(value: str) -> str:

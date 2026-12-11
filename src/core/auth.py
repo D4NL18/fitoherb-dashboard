@@ -268,14 +268,15 @@ class HubSessionASGIMiddleware:
             await self._reject_unauthenticated(scope, receive, send, settings, headers, navigation, "token_ausente")
             return
         try:
-            if not settings.jwks_url or not settings.issuer:
+            if not settings.keys_configured:
+                logger.error("AUTH_JWKS_URL/AUTH_ISSUER ausentes ou inseguros (exigido https; http só em localhost)")
                 raise SessionKeysUnavailableError()
             principal = await verify_session_token(token, settings, self._provider(settings.jwks_url))
         except InvalidSessionTokenError as error:
             await self._reject_unauthenticated(scope, receive, send, settings, headers, navigation, error.reason)
             return
         except SessionKeysUnavailableError:
-            logger.error("Sessão do hub não validada: JWKS/issuer ausentes ou inacessíveis")
+            logger.error("Sessão do hub não validada: JWKS indisponível ou configuração inválida")
             await self._respond_unavailable(scope, receive, send, navigation)
             return
 

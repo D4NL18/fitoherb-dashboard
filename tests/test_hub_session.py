@@ -522,3 +522,35 @@ def test_documento_jwks_vazio_ou_invalido_mantem_as_chaves_anteriores(doc):
     clock.now += JWKS_CACHE_SECONDS
     assert asyncio.run(provider.get_key(KID)) is not None
     assert fetcher.calls == 2
+
+
+# ------------------------------------------------------------------ JWKS só por https (S-04)
+
+@pytest.mark.parametrize("url", [
+    "http://api.fitoherb.com.br/.well-known/jwks.json",
+    "http://169.254.169.254/x",
+    "file:///etc/passwd",
+    "https://user:pw@api.fitoherb.com.br/jwks.json",
+    "api.fitoherb.com.br/jwks.json",
+])
+def test_jwks_inseguro_nao_e_buscado_e_responde_503(hub_env, monkeypatch, url):
+    monkeypatch.setenv("AUTH_JWKS_URL", url)
+    r = TestClient(app).get(PROTECTED_API, headers=_cookie(_token()))
+    assert r.status_code == 503 and hub_env.calls == 0
+
+
+def test_issuer_inseguro_responde_503(hub_env, monkeypatch):
+    monkeypatch.setenv("AUTH_ISSUER", "http://api.fitoherb.com.br")
+    assert TestClient(app).get(PROTECTED_API, headers=_cookie(_token(iss="http://api.fitoherb.com.br"))).status_code == 503
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("https://api.fitoherb.com.br/.well-known/jwks.json", True),
+    ("http://localhost:8080/.well-known/jwks.json", True),
+    ("http://127.0.0.1:8080/.well-known/jwks.json", True),
+    ("http://localhost.evil.example/jwks.json", False),
+    ("ftp://api.fitoherb.com.br/jwks.json", False),
+    ("", False),
+])
+def test_regra_de_url_segura(url, ok):
+    assert hub_session.is_secure_auth_url(url) is ok
