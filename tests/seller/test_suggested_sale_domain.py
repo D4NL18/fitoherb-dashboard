@@ -1,0 +1,170 @@
+"""Testes unitários puros do motor de Venda Sugerida, Churn do Vendedor e segurança SQL."""
+from datetime import date, timedelta
+
+import pytest
+
+from src.core.database import is_readonly_query
+from src.modules.seller.domain.churn import (
+    CHURN_STATUS_AT_RISK,
+    CHURN_STATUS_INACTIVE,
+    SellerCustomerHistory,
+    evaluate_seller_churn,
+)
+from src.modules.seller.domain.suggested_sale import (
+    CatalogProduct,
+    CoOccurrenceRule,
+    CustomerSkuPurchase,
+    URGENCY_CRITICAL,
+    URGENCY_OCCASIONAL,
+    URGENCY_REGULAR,
+    URGENCY_SOON,
+    build_cross_sell_items,
+    build_replenishment_items,
+    build_suggested_sale_plan,
+    compute_sku_cadence_days,
+    compute_weighted_avg_qty,
+)
+from src.modules.seller.repository.seller_repository import ALL_SELLER_QUERIES
+
+REF = date(2026, 12, 11)
+
+
+def _purchase(sku: str, days_ago: int, qty: float, price: float = 50.0, name: str = "PROD", supplier: str = "FORN"):
+    return CustomerSkuPurchase(
+        sku=sku,
+        name=name,
+        supplier=supplier,
+        purchase_date=REF - timedelta(days=days_ago),
+        quantity=qty,
+        unit_price=price,
+    )
+
+
+def test_cadence_mediana_e_piso_minimo_7_dias():
+    # Intervalos: 20, 30, 40 -> mediana = 30
+    dates = [REF - timedelta(days=90), REF - timedelta(days=70), REF - timedelta(days=40), REF]
+    assert compute_sku_cadence_days(dates) == 30
+
+    # Intervalos curtos: 2, 3 -> piso mínimo 7 dias
+    short_dates = [REF - timedelta(days=5), REF - timedelta(days=3), REF]
+    assert compute_sku_cadence_days(short_dates) == 7
+
+
+def test_cadence_compra_unica_usa_cadencia_geral_ou_30_dias():
+    single = [REF - timedelta(days=10)]
+    assert compute_sku_cadence_days(single, customer_general_cadence=21) == 21
+    assert compute_sku_cadence_days(single, customer_general_cadence=None) == 30
+
+
+def test_media_ponderada_da_mais_peso_as_3_compras_mais_recentes():
+    # Compras antigas = 2, 3 mais recentes = 10 -> média ponderada deve ficar bem acima da aritmética (6.8)
+    weighted = compute_weighted_avg_qty([2, 2, 10, 10, 10])
+    assert weighted > 8.0
+    assert weighted == pytest.approx(8.3, abs=0.1)
+
+
+def test_replenishment_calcula_ruptura_negativa_e_classifica_urgencias_em_ordem():
+    purchases = [
+        # SKU CRITICO: cadência 30d, última compra há 34d -> days_to_stockout = -4, coverage = 0%
+        _purchase("SKU-CRIT", 124, 10, 45.9, "WHEY"),
+        _purchase("SKU-CRIT", 94, 12, 45.9, "WHEY"),
+        _purchase("SKU-CRIT", 64, 10, 45.9, "WHEY"),
+        _purchase("SKU-CRIT", 34, 12, 45.9, "WHEY"),
+        # SKU REPOR_EM_BREVE: cadência 30d, última compra há 24d -> days_to_stockout = 6, coverage = 20%
+        _purchase("SKU-SOON", 84, 10, 30.0, "CREATINA"),
+        _purchase("SKU-SOON", 54, 10, 30.0, "CREATINA"),
+        _purchase("SKU-SOON", 24, 10, 30.0, "CREATINA"),
+        # SKU REGULAR: cadência 30d, última compra há 10d -> days_to_stockout = 20, coverage = 66.7%, 3 compras
+        _purchase("SKU-REG", 70, 8, 25.0, "COLAGENO"),
+        _purchase("SKU-REG", 40, 8, 25.0, "COLAGENO"),
+        _purchase("SKU-REG", 10, 8, 25.0, "COLAGENO"),
+    ]
+
+    items = build_replenishment_items(purchases, reference_date=REF)
+    assert [i.sku for i in items] == ["SKU-CRIT", "SKU-SOON", "SKU-REG"]
+
+    crit = items[0]
+    assert crit.urgency == URGENCY_CRITICAL
+    assert crit.avg_cadence_days == 30
+    assert crit.days_since_last_purchase == 34
+    assert crit.estimated_stock == 0.0
+    assert crit.stock_coverage_pct == 0.0
+    assert crit.days_to_stockout == -4
+    assert crit.suggested_qty >= 1
+    assert "ruptura" in crit.reason.lower()
+
+    soon = items[1]
+    assert soon.urgency == URGENCY_SOON
+    assert soon.days_to_stockout == 6
+    assert soon.stock_coverage_pct == 20.0
+    assert soon.suggested_qty == 10
+
+    reg = items[2]
+    assert reg.urgency == URGENCY_REGULAR
+    assert reg.orders_count == 3
+    assert reg.suggested_qty == 8
+
+    # SKU OCASIONAL: 1 compra há 5 dias, cadência padrão 30d -> 25d restantes (>10d e >40% cobertura)
+    oca_items = build_replenishment_items([_purchase("SKU-OCA", 5, 4, 20.0, "CHA")], reference_date=REF)
+    assert len(oca_items) == 1
+    oca = oca_items[0]
+    assert oca.urgency == URGENCY_OCCASIONAL
+    assert oca.suggested_qty == 0
+    assert oca.estimated_total == 0.0
+
+
+def test_cross_sell_filtra_comprados_180d_e_sem_estoque():
+    purchases = [
+        _purchase("A", 20, 10, 100.0, "WHEY"),
+        _purchase("RECENT", 90, 5, 40.0, "JA COMPROU"),
+        _purchase("OLD_200D", 200, 5, 35.0, "DORMENTE"),
+    ]
+    catalog = {
+        "A": CatalogProduct("A", "WHEY", "PROBIOTICA", 100.0, 50.0),
+        "RECENT": CatalogProduct("RECENT", "JA COMPROU", "PROBIOTICA", 40.0, 30.0),
+        "OLD_200D": CatalogProduct("OLD_200D", "DORMENTE", "VITAFOR", 35.0, 20.0),
+        "NEW_OK": CatalogProduct("NEW_OK", "GLUTAMINA", "VITAFOR", 65.0, 15.0),
+        "NO_STOCK": CatalogProduct("NO_STOCK", "SEM ESTOQUE", "VITAFOR", 50.0, 0.0),
+    }
+    rules = [
+        CoOccurrenceRule("A", "RECENT", 0.95, 3.0, 0.8),     # descartado (comprado há 90d <= 180d)
+        CoOccurrenceRule("A", "NO_STOCK", 0.92, 2.8, 0.75),  # descartado (estoque 0)
+        CoOccurrenceRule("A", "NEW_OK", 0.85, 2.5, 0.65),    # entra (1º)
+        CoOccurrenceRule("A", "OLD_200D", 0.72, 2.0, 0.55),  # entra (comprado há >180d)
+    ]
+
+    items = build_cross_sell_items(purchases, rules, catalog, reference_date=REF)
+    assert [i.sku for i in items] == ["NEW_OK", "OLD_200D"]
+    assert items[0].related_to_sku == "A"
+    assert "WHEY" in items[0].reason
+
+
+def test_build_suggested_sale_plan_summary_agrega_contadores_e_total():
+    purchases = [
+        _purchase("C1", 60, 10, 50.0, "P1"),
+        _purchase("C1", 30, 10, 50.0, "P1"),  # days_since=30, cadence=30 -> days_to_stockout=0 (CRITICO)
+    ]
+    plan = build_suggested_sale_plan(purchases, rules=[], catalog={}, reference_date=REF)
+    assert plan.summary.critical_count == 1
+    assert plan.summary.soon_count == 0
+    assert plan.summary.regular_count == 0
+    assert plan.summary.estimated_order_total == 500.0
+
+
+def test_evaluate_seller_churn_separa_saudavel_risco_e_inativo():
+    histories = [
+        SellerCustomerHistory("S1", "Saudavel", "Salvador", "BA", (REF - timedelta(days=10), REF - timedelta(days=40), REF - timedelta(days=70)), 30000.0),
+        SellerCustomerHistory("R1", "Em Risco", "Salvador", "BA", (REF - timedelta(days=52), REF - timedelta(days=82), REF - timedelta(days=112)), 20000.0),
+        SellerCustomerHistory("I1", "Inativo", "Feira", "BA", (REF - timedelta(days=130), REF - timedelta(days=160), REF - timedelta(days=190)), 15000.0),
+    ]
+    results = evaluate_seller_churn(histories, reference_date=REF)
+    by_code = {r.code: r for r in results}
+    assert "S1" not in by_code
+    assert by_code["R1"].status == CHURN_STATUS_AT_RISK
+    assert by_code["I1"].status == CHURN_STATUS_INACTIVE
+    assert by_code["I1"].risk_score >= by_code["R1"].risk_score
+
+
+def test_todas_queries_do_seller_repository_sao_estritamente_readonly():
+    for name, sql in ALL_SELLER_QUERIES.items():
+        assert is_readonly_query(sql), f"Query '{name}' violou política somente leitura!"
