@@ -7,9 +7,11 @@ Middlewares ASGI de autenticação (módulo core de segurança).
 - Os dois modos só atuam com `AUTH_REQUIRED=true` ou `ENVIRONMENT=production` e mantêm as mesmas isenções:
   `OPTIONS` (CORS), `GET /api/v1/pricing/health` e `POST /internal/v1/affinity-index/sync` (OIDC, ADR-009 DA-06).
 """
+import asyncio
 import base64
 from collections import deque
 import html
+import ipaddress
 import logging
 import os
 import secrets
@@ -37,6 +39,9 @@ logger = logging.getLogger(__name__)
 
 AUTH_MAX_FAILED_ATTEMPTS = 10
 AUTH_LOCKOUT_WINDOW_SECONDS = 300.0
+AUTH_DELAY_AFTER_FAILURES = 3
+AUTH_DELAY_STEP_SECONDS = 0.25
+AUTH_MAX_PROGRESSIVE_DELAY_SECONDS = 2.0
 
 # Unica rota dispensada do Basic: o Cloud Scheduler envia token OIDC, validado pela propria rota (ADR-009 DA-06).
 # Metodo e caminho exatos; qualquer outro /internal/* continua exigindo Basic.
@@ -89,19 +94,50 @@ def _set_principal(scope: dict, principal: AuthPrincipal) -> None:
     scope.setdefault("state", {})[PRINCIPAL_STATE_KEY] = principal
 
 
-def _extract_client_ip(scope: dict, headers: dict) -> str:
+def _last_forwarded_ip(headers: dict) -> Optional[str]:
+    """Último salto do `X-Forwarded-For` (o que o proxy confiável acrescentou), se for um IP válido."""
+    hops = [hop.strip() for hop in headers.get(b"x-forwarded-for", b"").decode("latin1").split(",") if hop.strip()]
+    if not hops:
+        return None
+    try:
+        return str(ipaddress.ip_address(hops[-1]))
+    except ValueError:
+        return None
+
+
+def _lockout_key(scope: dict, headers: dict) -> Optional[str]:
     """
-    Chave do lockout do Basic (S-08). O início do `X-Forwarded-For` é controlado pelo cliente; o proxy do
-    Google acrescenta o IP real no fim. Por isso: último IP do XFF só quando o par direto é proxy de
-    `PROXIES_CONFIAVEIS`; senão, o próprio par direto (`scope["client"]`).
+    Chave do lockout do Basic (S-08/S-08b). O início do `X-Forwarded-For` é do cliente; o proxy acrescenta o IP
+    real no fim. `None` = não há como identificar o cliente com segurança (sem lockout por chave; só atraso).
+    - par direto em `PROXIES_CONFIAVEIS`: último IP do XFF (ou o próprio par, se faltar);
+    - Cloud Run (`K_SERVICE`): o par direto é o front-end do Google, compartilhado por todos; vale o último IP do XFF;
+    - `PROXIES_CONFIAVEIS` configurada e par fora dela: conexão direta, vale o par;
+    - fora do Cloud Run e sem `PROXIES_CONFIAVEIS`: `None` (o par pode ser um proxy desconhecido e compartilhado).
+    Se um load balancer for colocado na frente do Cloud Run, o último IP passa a ser o do LB (ver ADR-012).
     """
     client = scope.get("client")
     peer = str(client[0]) if client and len(client) >= 1 and client[0] else None
-    if is_trusted_proxy(peer, HubAuthSettings.from_env().trusted_proxies):
-        hops = [hop.strip() for hop in headers.get(b"x-forwarded-for", b"").decode("latin1").split(",") if hop.strip()]
-        if hops:
-            return hops[-1]
-    return peer or "unknown"
+    trusted_proxies = HubAuthSettings.from_env().trusted_proxies
+    if is_trusted_proxy(peer, trusted_proxies):
+        return _last_forwarded_ip(headers) or peer
+    if os.getenv("K_SERVICE"):
+        return _last_forwarded_ip(headers)
+    if trusted_proxies and peer:
+        return peer
+    return None
+
+
+async def _sleep(seconds: float) -> None:
+    """Atraso progressivo (substituível nos testes)."""
+    await asyncio.sleep(seconds)
+
+
+def _progressive_delay(consecutive_failures: int) -> float:
+    """Sem chave por cliente: nunca 429 global; a partir da 3ª falha seguida, atraso crescente até 2 s."""
+    if consecutive_failures < AUTH_DELAY_AFTER_FAILURES:
+        return 0.0
+    steps = consecutive_failures - AUTH_DELAY_AFTER_FAILURES + 1
+    return min(AUTH_MAX_PROGRESSIVE_DELAY_SECONDS, AUTH_DELAY_STEP_SECONDS * steps)
 
 
 class HTTPBasicAuthASGIMiddleware:
@@ -109,13 +145,15 @@ class HTTPBasicAuthASGIMiddleware:
     Middleware ASGI de Autenticação HTTP Basic para ambiente de Produção (Regra P-033; ADR-009 D8).
     - Em ambiente local (AUTH_REQUIRED=false ou ENVIRONMENT!=production), o acesso é livre.
     - Em produção, solicita login e senha nativos pelo navegador (WWW-Authenticate: Basic).
-    - Hardening anti-brute-force: bloqueia IP com HTTP 429 após 10 falhas em 5 minutos.
+    - Hardening anti-brute-force: bloqueia o cliente com HTTP 429 após 10 falhas em 5 minutos, quando ele pode
+      ser identificado com segurança (`_lockout_key`); senão, nunca 429 global, só atraso progressivo até 2 s.
     - As credenciais são obtidas exclusivamente via variáveis de ambiente AUTH_USERNAME e AUTH_PASSWORD.
     - Suporta streaming SSE, arquivos estáticos e requisições OPTIONS pré-voo de CORS.
     """
     def __init__(self, app):
         self.app = app
         self._failed_attempts: Dict[str, Deque[float]] = {}
+        self._unidentified_consecutive_failures = 0
 
     def _is_locked_out(self, client_ip: str, now: float) -> bool:
         attempts = self._failed_attempts.get(client_ip)
@@ -133,6 +171,15 @@ class HTTPBasicAuthASGIMiddleware:
     def _clear_failures(self, client_ip: str) -> None:
         self._failed_attempts.pop(client_ip, None)
 
+    async def _register_failure(self, client_ip: Optional[str], now: float) -> None:
+        if client_ip is not None:
+            self._record_failure(client_ip, now)
+            return
+        self._unidentified_consecutive_failures += 1
+        delay = _progressive_delay(self._unidentified_consecutive_failures)
+        if delay > 0:
+            await _sleep(delay)
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
@@ -149,10 +196,10 @@ class HTTPBasicAuthASGIMiddleware:
             return
 
         headers = dict(scope.get("headers", []))
-        client_ip = _extract_client_ip(scope, headers)
+        client_ip = _lockout_key(scope, headers)
         now = time.monotonic()
 
-        if self._is_locked_out(client_ip, now):
+        if client_ip is not None and self._is_locked_out(client_ip, now):
             response = Response(
                 content="Muitas tentativas de autenticação inválidas. Tente novamente em alguns minutos.",
                 status_code=429,
@@ -183,7 +230,7 @@ class HTTPBasicAuthASGIMiddleware:
 
         if not authorized:
             if auth_header:
-                self._record_failure(client_ip, now)
+                await self._register_failure(client_ip, now)
             response = Response(
                 content="Autenticação necessária. Insira o usuário e senha da Fitoherb.",
                 status_code=401,
@@ -196,7 +243,10 @@ class HTTPBasicAuthASGIMiddleware:
             await response(scope, receive, send)
             return
 
-        self._clear_failures(client_ip)
+        if client_ip is None:
+            self._unidentified_consecutive_failures = 0
+        else:
+            self._clear_failures(client_ip)
         _set_principal(scope, AuthPrincipal(user_id=username, role="", method=AUTH_MODE_BASIC))
         await self.app(scope, receive, send)
 

@@ -39,7 +39,13 @@
 10. **Deploy:** o workflow passa `AUTH_MODE`, `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_COOKIE_NAME`, `AUTH_LOGIN_URL`, `AUTH_HUB_URL` e `PUBLIC_BASE_URL` (públicos, sobrescrevíveis por variável do repositório). **`AUTH_MODE` tem padrão `basic` até o corte**; um passo antes do build cancela o deploy se o modo não for `basic` e o JWKS não responder 200 com chaves. A troca do padrão para `hub` é um commit separado (`tasks/hub-corte-basic.md`).
 11. **CORS:** allowlist de `CORS_ORIGINS` (vazia por padrão: o SPA é servido na mesma origem e o `ng serve` usa proxy). Curinga, `http` remoto, caminho, query, fragmento e userinfo derrubam a inicialização; `localhost` só com `ENVIRONMENT` de desenvolvimento.
 12. **CSRF (contrato §5):** com o token vindo do cookie, métodos que alteram estado exigem `X-Requested-With: XMLHttpRequest` (403 AUT-004). Bearer fica isento.
-13. **Lockout do Basic:** chave = par direto (`scope["client"]`) ou, com par em `PROXIES_CONFIAVEIS`, o último IP do `X-Forwarded-For` (o proxy do Google acrescenta o IP real no fim).
+13. **Lockout do Basic (S-08/S-08b):** a chave identifica o cliente só quando isso é seguro, e nunca há 429 global:
+    - par direto em `PROXIES_CONFIAVEIS`: último IP do `X-Forwarded-For` (o proxy acrescenta o IP real no fim; o início é do cliente);
+    - Cloud Run (`K_SERVICE` presente) sem `PROXIES_CONFIAVEIS`: o par direto é o front-end do Google, compartilhado por todos; vale o **último** IP do `X-Forwarded-For`, que o Google acrescenta e o cliente não forja;
+    - `PROXIES_CONFIAVEIS` configurada e par fora dela: conexão direta, vale o par;
+    - sem chave segura (fora do Cloud Run sem `PROXIES_CONFIAVEIS`, ou Cloud Run sem `X-Forwarded-For`): sem lockout por chave; a partir da 3ª falha seguida, atraso progressivo de 0,25 s por falha, até 2 s. Um login correto zera a sequência.
+    - **`*` em `PROXIES_CONFIAVEIS` é proibido fora de desenvolvimento** (faria `X-Forwarded-*` de qualquer cliente valer). O workflow não define faixa padrão: só repassa `vars.PROXIES_CONFIAVEIS` quando ela existir.
+    - **Se um load balancer (ou outro proxy) for colocado na frente do Cloud Run, a regra do último IP muda:** o último salto passa a ser o do LB. Será preciso listar o LB em `PROXIES_CONFIAVEIS` e escolher o salto certo (o penúltimo, no caso do HTTPS LB do Google) antes de ligar o LB.
 
 ---
 
@@ -58,7 +64,7 @@
   - Navegação direta pela URL volta à mesma página depois do login (seção 3.1 do plano).
 - **Pontos Negativos / Débito Técnico Aceito:**
   - **Dependência de deploy:** só funciona depois que `api.fitoherb.com.br` publicar o JWKS e emitir `fh_access` (Fases 0 e 1). Até lá o deploy usa `AUTH_MODE=basic` por padrão e o passo de verificação do JWKS impede ligar o hub antes da hora.
-  - Sem `PROXIES_CONFIAVEIS`, o lockout do Basic no Cloud Run usa o par direto (o proxy interno), que é compartilhado: 10 falhas bloqueiam o Basic de todos por 5 min. Para o lockout por cliente real, configurar `PROXIES_CONFIAVEIS` com a faixa do par direto do Cloud Run (a confirmar pelo DevOps).
+  - O lockout do Basic no Cloud Run depende do formato do `X-Forwarded-For` do Google (último salto = cliente). Sem `X-Forwarded-For` ou fora do Cloud Run sem proxy configurado, só há atraso progressivo, que desacelera mas não bloqueia força bruta distribuída. Aceito porque o Basic é só transitório (`tasks/hub-corte-basic.md`).
   - Sem lockout por IP no modo hub (força bruta em assinatura RS256 é inviável); o lockout continua no modo Basic.
   - Revogação não é imediata: um token já emitido vale até expirar (15 min).
   - `updatedBy` passa a guardar o e-mail corporativo do ADMIN (dado pessoal de colaborador) no objeto de metas do GCS e na resposta de `GET /goals`, visível só para ADMIN (ver `business_rules/hub.md` §3).

@@ -29,6 +29,10 @@ Com `api.fitoherb.com.br` publicando o JWKS e o login do site emitindo `fh_acces
   - *Descritivo:* Se ficar `basic`, o Basic continua em produção depois do corte (risco S-07).
 - [ ] **Etapa 3:** Confirmar em produção (Cloud Run → Revisions → Variables) `AUTH_MODE=hub`.
 
+### Restrições até o corte (lockout do Basic, S-08b)
+- `PROXIES_CONFIAVEIS=*` é **proibido fora de desenvolvimento**. Não há faixa padrão no código nem no workflow; o workflow só repassa `vars.PROXIES_CONFIAVEIS` quando ela existir.
+- No Cloud Run (`K_SERVICE`), a chave do lockout é o último IP do `X-Forwarded-For`. **Se um load balancer for colocado na frente do serviço, essa regra muda** (o último salto vira o do LB): antes de ligar o LB, listar o LB em `PROXIES_CONFIAVEIS` e revisar `_lockout_key` em `src/core/auth.py`.
+
 ### Tarefa 2: Remover o modo Basic (release seguinte ao corte)
 
 **Descritivo Detalhado:**

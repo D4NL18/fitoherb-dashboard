@@ -157,6 +157,18 @@ jobs:
             --set-secrets="AUTH_USERNAME=fitoherb-auth-username:latest,AUTH_PASSWORD=fitoherb-auth-password:latest,DASHBOARD_PSEUDONYM_KEY=fitoherb-dashboard-pseudonym-key:latest" \
             --set-env-vars="ENV=production,ENVIRONMENT=production,AUTH_REQUIRED=${AUTH_REQUIRED},DB_HOST=${DB_HOST},DB_PORT=${DB_PORT},DB_NAME=${DB_NAME},DB_USER=${DB_USER},DB_PASSWORD=${DB_PASSWORD},DB_SCHEMA=Externo01,DB_DRIVER=ODBC Driver 17 for SQL Server,DASHBOARD_GCS_BUCKET=${DASHBOARD_GCS_BUCKET},AUTH_MODE=${AUTH_MODE},AUTH_JWKS_URL=${AUTH_JWKS_URL},AUTH_ISSUER=${AUTH_ISSUER},AUTH_COOKIE_NAME=${AUTH_COOKIE_NAME},AUTH_LOGIN_URL=${AUTH_LOGIN_URL},AUTH_HUB_URL=${AUTH_HUB_URL},PUBLIC_BASE_URL=${PUBLIC_BASE_URL}"
 
+      # Lockout do Basic (ADR-012, S-08b): so repassa PROXIES_CONFIAVEIS se a variavel do repositorio existir.
+      # Nenhuma faixa padrao (a do Cloud Run nao foi confirmada); "*" e proibido fora de dev. Sem ela, no Cloud Run
+      # o app usa o ultimo IP do X-Forwarded-For (K_SERVICE). --update-env-vars preserva as demais variaveis.
+      - name: Repassar PROXIES_CONFIAVEIS (so se definida)
+        if: ${{ vars.PROXIES_CONFIAVEIS != '' }}
+        env:
+          PROXIES_CONFIAVEIS: ${{ vars.PROXIES_CONFIAVEIS }}
+        run: |
+          gcloud run services update ${{ env.SERVICE_NAME }} \
+            --region=${{ env.GAR_LOCATION }} \
+            --update-env-vars="^;;^PROXIES_CONFIAVEIS=${PROXIES_CONFIAVEIS}"
+
       # F7 (Tendencia com IA): somente variaveis NAO secretas. So roda depois que a infra
       # (infra/trend-insights/01..04) existir e a variavel de repositorio TREND_INSIGHTS_BUCKET for definida.
       # Passo separado porque o delimitador "^;;^" e necessario (o JSON de precos contem virgulas) e

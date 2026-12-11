@@ -30,3 +30,19 @@ def test_deploy_envia_as_variaveis_do_hub():
     deploy = next(s for s in _deploy_job()["steps"] if s.get("name", "").startswith("Deploy no Google Cloud Run"))
     for var in ("AUTH_MODE", "AUTH_JWKS_URL", "AUTH_ISSUER", "AUTH_COOKIE_NAME", "AUTH_LOGIN_URL", "AUTH_HUB_URL", "PUBLIC_BASE_URL"):
         assert f"{var}=${{{var}}}" in deploy["run"], var
+
+
+def test_proxies_confiaveis_so_e_repassada_quando_a_variavel_existe_e_sem_cidr_padrao():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    steps = _deploy_job()["steps"]
+    step = next(s for s in steps if s.get("name", "").startswith("Repassar PROXIES_CONFIAVEIS"))
+    assert step["if"] == "${{ vars.PROXIES_CONFIAVEIS != '' }}"
+    assert step["env"]["PROXIES_CONFIAVEIS"] == "${{ vars.PROXIES_CONFIAVEIS }}"
+    assert "--update-env-vars" in step["run"] and "--set-env-vars" not in step["run"]  # não apaga as demais
+    assert "^;;^PROXIES_CONFIAVEIS=" in step["run"]  # a lista tem vírgulas
+    names = [s.get("name", "") for s in steps]
+    assert names.index(step["name"]) > next(i for i, n in enumerate(names) if n.startswith("Deploy no Google Cloud Run"))
+    deploy = next(s for s in steps if s.get("name", "").startswith("Deploy no Google Cloud Run"))
+    assert "PROXIES_CONFIAVEIS" not in deploy["run"]
+    assert "PROXIES_CONFIAVEIS" not in _deploy_job()["env"]
+    assert "/16" not in text and "/22" not in text and "PROXIES_CONFIAVEIS: '*'" not in text  # nenhuma faixa padrão
