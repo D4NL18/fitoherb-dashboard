@@ -21,8 +21,8 @@
    - `hub` (padrão; valor desconhecido também cai aqui, falha fechada): `HubSessionASGIMiddleware`.
    - `basic`: o middleware Basic anterior, intacto (desenvolvimento local e rollback temporário; log de aviso em produção).
    - Ambos só atuam com `ENVIRONMENT=production` ou `AUTH_REQUIRED=true`, como antes.
-2. **Validação do token** (`src/core/hub_session.py`, PyJWT 2.13 com `cryptography`): só `RS256` (o `alg` do header é conferido antes de buscar a chave; `none`/`HS256` recusados), `kid` obrigatório, `iss = AUTH_ISSUER`, `aud = fitoherb`, `exp`/`iat`/`sub` obrigatórios, tolerância de relógio de 30 s. O serviço só tem a chave pública: não consegue emitir tokens.
-3. **JWKS** (`AUTH_JWKS_URL`): cache em memória de 5 min por instância; `kid` desconhecido força um novo fetch, no máximo 1 a cada 30 s (um token com `kid` aleatório não vira ataque ao endpoint JWKS). Falha de rede mantém as chaves já carregadas; sem nenhuma chave, `503 AUT-003` (sem redirecionar, para não criar loop login ↔ serviço).
+2. **Validação do token** (`src/core/hub_session.py`, PyJWT 2.15.1 com `cryptography`; qualquer erro de parse, inclusive `ValueError`/`TypeError`/`RecursionError`/`OverflowError`, vira 401): só `RS256` (o `alg` do header é conferido antes de buscar a chave; `none`/`HS256` recusados), `kid` obrigatório, `iss = AUTH_ISSUER`, `aud = fitoherb`, `exp`/`iat`/`sub` obrigatórios, tolerância de relógio de 30 s. O serviço só tem a chave pública: não consegue emitir tokens.
+3. **JWKS** (`AUTH_JWKS_URL`, só `https://`; `http://` apenas em localhost; o mesmo vale para `AUTH_ISSUER`): cache em memória de 5 min por instância; `kid` desconhecido força atualização. **No máximo 1 tentativa de fetch a cada 30 s, com sucesso ou falha**, então nem `kid` aleatório nem a queda do JWKS viram um fetch por requisição. Falha, documento sem lista `keys` ou sem nenhuma chave válida mantêm as chaves anteriores; um JWK malformado é ignorado sem descartar os demais. As chaves valem no máximo **24 h** sem atualização. Sem chave válida: `503 AUT-003` (sem redirecionar, para não criar loop login ↔ serviço).
 4. **Autorização** só pela claim `role == "ADMIN"` (nunca por authorities herdadas).
 5. **Respostas** (sem nenhum dado de negócio):
    | Situação | Navegação HTML (`GET`/`HEAD` com `Accept: text/html`, fora de `/api/` e `/internal/`) | Chamada de API |
@@ -30,12 +30,16 @@
    | Sem token / token inválido | `302` → `{AUTH_LOGIN_URL}?voltar=<encodeURIComponent(URL pedida)>` | `401 {"error","code":"AUT-001","loginUrl"}` + `WWW-Authenticate: Bearer` |
    | Token válido, cargo ≠ ADMIN | `403` página "Sem acesso a este serviço" com link para `AUTH_HUB_URL` | `403 {"error","code":"AUT-002","hubUrl"}` |
    | JWKS indisponível | `503` página simples | `503 {"error","code":"AUT-003"}` |
+   | Escrita (`POST/PUT/PATCH/DELETE`) com token do cookie sem `X-Requested-With: XMLHttpRequest` | — | `403 {"error","code":"AUT-004"}` (Bearer isento) |
    Todas com `Cache-Control: no-store`.
-6. **URL do `voltar`:** origem pública vem de `X-Forwarded-Proto`/`X-Forwarded-Host` **só** quando o par direto está em `PROXIES_CONFIAVEIS` (lista de IPs, ou `*`) e os valores passam na validação (esquema `http`/`https`, host `[A-Za-z0-9.-]` + porta); senão, de `PUBLIC_BASE_URL`. Sem nenhuma das duas, o redirect vai ao login sem `voltar` (o login segue para o hub). Caminho e query são os recebidos; acima de 2.048 caracteres volta só para a raiz.
+6. **URL do `voltar`:** origem pública vem de `PUBLIC_BASE_URL`; só sem ela usa `X-Forwarded-Proto`/`X-Forwarded-Host`, e apenas quando o par direto está em `PROXIES_CONFIAVEIS` (IPs, redes CIDR ou `*`) e os valores passam na validação (esquema `http`/`https`, host `[A-Za-z0-9.-]` + porta). Sem nenhuma das duas, o redirect vai ao login sem `voltar` (o login segue para o hub). Caminho e query são os recebidos; acima de 2.048 caracteres volta só para a raiz.
 7. **Isenções mantidas:** `OPTIONS` (CORS), `GET /api/v1/pricing/health` e `POST /internal/v1/affinity-index/sync` (OIDC do Cloud Scheduler, método e caminho exatos, ADR-009 DA-06).
 8. **Identidade:** o middleware grava `request.state.auth_principal` (`user_id`, `role`, `method`). `dashboard/api/identity.py` usa só esse valor em `updatedBy` (o `sub`/e-mail no modo hub). Cabeçalhos não são relidos.
-9. **SPA:** interceptor funcional com `withCredentials: true`; `401` → `window.location.assign(loginUrl + '?voltar=' + encodeURIComponent(location.href))` na mesma aba (uma vez); `403 AUT-002` → tela "Sem acesso a este serviço". O token nunca é lido nem guardado pelo JavaScript.
-10. **Deploy:** o workflow passa `AUTH_MODE`, `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_COOKIE_NAME`, `AUTH_LOGIN_URL`, `AUTH_HUB_URL` e `PUBLIC_BASE_URL` (públicos, com padrões de produção sobrescrevíveis por variável do repositório). Os segredos do Basic continuam montados só para o rollback.
+9. **SPA:** interceptor funcional com `withCredentials: true` e `X-Requested-With: XMLHttpRequest`; `401` → `window.location.assign(loginUrl + '?voltar=' + encodeURIComponent(location.href))` na mesma aba (uma vez); `403 AUT-002` → tela "Sem acesso a este serviço". O token nunca é lido nem guardado pelo JavaScript.
+10. **Deploy:** o workflow passa `AUTH_MODE`, `AUTH_JWKS_URL`, `AUTH_ISSUER`, `AUTH_COOKIE_NAME`, `AUTH_LOGIN_URL`, `AUTH_HUB_URL` e `PUBLIC_BASE_URL` (públicos, sobrescrevíveis por variável do repositório). **`AUTH_MODE` tem padrão `basic` até o corte**; um passo antes do build cancela o deploy se o modo não for `basic` e o JWKS não responder 200 com chaves. A troca do padrão para `hub` é um commit separado (`tasks/hub-corte-basic.md`).
+11. **CORS:** allowlist de `CORS_ORIGINS` (vazia por padrão: o SPA é servido na mesma origem e o `ng serve` usa proxy). Curinga, `http` remoto, caminho, query, fragmento e userinfo derrubam a inicialização; `localhost` só com `ENVIRONMENT` de desenvolvimento.
+12. **CSRF (contrato §5):** com o token vindo do cookie, métodos que alteram estado exigem `X-Requested-With: XMLHttpRequest` (403 AUT-004). Bearer fica isento.
+13. **Lockout do Basic:** chave = par direto (`scope["client"]`) ou, com par em `PROXIES_CONFIAVEIS`, o último IP do `X-Forwarded-For` (o proxy do Google acrescenta o IP real no fim).
 
 ---
 
@@ -53,7 +57,8 @@
   - Nenhum segredo de login no dashboard; rotação de chave sem deploy (novo `kid` é buscado sozinho).
   - Navegação direta pela URL volta à mesma página depois do login (seção 3.1 do plano).
 - **Pontos Negativos / Débito Técnico Aceito:**
-  - **Dependência de deploy:** só funciona depois que `api.fitoherb.com.br` publicar o JWKS e emitir `fh_access` (Fases 0 e 1). Até lá, o deploy deste serviço deve usar `AUTH_MODE=basic` (variável do repositório).
+  - **Dependência de deploy:** só funciona depois que `api.fitoherb.com.br` publicar o JWKS e emitir `fh_access` (Fases 0 e 1). Até lá o deploy usa `AUTH_MODE=basic` por padrão e o passo de verificação do JWKS impede ligar o hub antes da hora.
+  - Sem `PROXIES_CONFIAVEIS`, o lockout do Basic no Cloud Run usa o par direto (o proxy interno), que é compartilhado: 10 falhas bloqueiam o Basic de todos por 5 min. Para o lockout por cliente real, configurar `PROXIES_CONFIAVEIS` com a faixa do par direto do Cloud Run (a confirmar pelo DevOps).
   - Sem lockout por IP no modo hub (força bruta em assinatura RS256 é inviável); o lockout continua no modo Basic.
   - Revogação não é imediata: um token já emitido vale até expirar (15 min).
   - `updatedBy` passa a guardar o e-mail corporativo do ADMIN (dado pessoal de colaborador) no objeto de metas do GCS e na resposta de `GET /goals`, visível só para ADMIN (ver `business_rules/hub.md` §3).

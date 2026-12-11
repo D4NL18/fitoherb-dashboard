@@ -31,7 +31,7 @@
 - **Resultado Esperado:** o SPA, ao receber `401`, faz `window.location.assign(loginUrl + '?voltar=' + encodeURIComponent(location.href))` na mesma aba, uma vez só.
 
 ### `P-203`: Origem do `voltar` só de fonte confiável
-- **Declaração Mandatória:** O sistema DEVE montar a origem pública do `voltar` a partir de `X-Forwarded-Proto/Host` só quando o par direto estiver em `PROXIES_CONFIAVEIS` e os valores forem válidos; senão, a partir de `PUBLIC_BASE_URL`. Sem nenhuma das duas, redireciona ao login sem `voltar`. URL acima de 2.048 caracteres volta só para a raiz.
+- **Declaração Mandatória:** O sistema DEVE montar a origem pública do `voltar` a partir de `PUBLIC_BASE_URL`; só sem ela usa `X-Forwarded-Proto/Host`, e apenas quando o par direto estiver em `PROXIES_CONFIAVEIS` (IPs, CIDR ou `*`) e os valores forem válidos. Sem nenhuma das duas, redireciona ao login sem `voltar`. URL acima de 2.048 caracteres volta só para a raiz.
 
 ### `P-204`: `updatedBy` é a identidade validada
 - **Declaração Mandatória:** O `updatedBy` das metas DEVE ser o `sub` (e-mail) do token validado (modo hub) ou o usuário do Basic (modo basic); sem autenticação ativa, `local`. Cabeçalhos da requisição não são relidos.
@@ -40,16 +40,17 @@
 - **Declaração Mandatória:** `OPTIONS` (CORS), `GET /api/v1/pricing/health` e `POST /internal/v1/affinity-index/sync` (OIDC do Cloud Scheduler, método e caminho exatos) NÃO passam pela sessão do hub. Qualquer outro `/internal/*` exige sessão ADMIN.
 
 ### `P-206`: Basic só por flag
-- **Declaração Mandatória:** O HTTP Basic (P-033) DEVE funcionar só com `AUTH_MODE=basic`. Padrão e qualquer valor desconhecido = `hub`. Em produção, `basic` gera log de aviso (uso só como rollback temporário).
+- **Declaração Mandatória:** O HTTP Basic (P-033) DEVE funcionar só com `AUTH_MODE=basic`. No app, padrão e qualquer valor desconhecido = `hub`. Em produção, `basic` gera log de aviso. Até o corte (`tasks/hub-corte-basic.md`), o deploy usa `basic` por padrão e não liga o `hub` sem o JWKS respondendo 200. O lockout do Basic usa o par direto ou, atrás de proxy confiável, o último IP do `X-Forwarded-For`.
 
 ### `P-207`: Nada de token, e-mail ou URL pedida em log
 - **Declaração Mandatória:** Os logs da autenticação DEVEM registrar só o motivo técnico (`token_ausente`, `expirado`, `alg_recusado`…), nunca o token, o e-mail, o cargo do usuário ou a URL pedida com query.
 
 ### `P-208`: SPA sem token em JavaScript
-- **Declaração Mandatória:** O SPA NÃO DEVE ler, gravar ou guardar o token; envia o cookie com `withCredentials: true`. `403 AUT-002` troca a tela inteira por "Sem acesso a este serviço" com link para o hub.
+- **Declaração Mandatória:** O SPA NÃO DEVE ler, gravar ou guardar o token; envia o cookie com `withCredentials: true` e `X-Requested-With: XMLHttpRequest`. `403 AUT-002` troca a tela inteira por "Sem acesso a este serviço" com link para o hub.
+- **CSRF e CORS:** com token do cookie, `POST/PUT/PATCH/DELETE` sem `X-Requested-With: XMLHttpRequest` recebem `403 {"error": "Requisição recusada: cabeçalho X-Requested-With ausente.", "code": "AUT-004"}` (Bearer isento). CORS só para a allowlist `CORS_ORIGINS` (sem curinga, só https; localhost só em desenvolvimento).
 
 ### `P-209`: JWKS em cache e falha segura
-- **Declaração Mandatória:** As chaves públicas DEVEM ficar em cache por 5 min; `kid` desconhecido refaz o fetch no máximo 1 vez a cada 30 s. Sem nenhuma chave disponível, `503 {"code": "AUT-003"}` (sem redirecionar, para não criar loop).
+- **Declaração Mandatória:** As chaves públicas DEVEM ficar em cache por 5 min, com no máximo 1 tentativa de fetch a cada 30 s (com sucesso ou falha) e validade máxima de 24 h sem atualização. `AUTH_JWKS_URL` e `AUTH_ISSUER` só `https://` (`http://` só em localhost). JWK malformado é ignorado; documento sem chaves válidas mantém as anteriores. Sem nenhuma chave válida, `503 {"code": "AUT-003"}` (sem redirecionar, para não criar loop).
 
 ---
 
@@ -75,3 +76,7 @@
 | C-07 | `AUTH_MODE=basic` | Basic com usuário/senha do ambiente | 200 / 401 / 429 |
 | C-08 | JWKS fora do ar sem chave em cache | JSON AUT-003 / página simples | 503 |
 | C-09 | `X-Forwarded-Host` de cliente não confiável | Ignorado; usa `PUBLIC_BASE_URL` | 302 |
+| C-10 | `PUT` com cookie de ADMIN sem `X-Requested-With` | JSON AUT-004 | 403 |
+| C-11 | Header do JWT muito aninhado / erro inesperado no parse | JSON AUT-001 | 401 |
+| C-12 | JWKS fora do ar por mais de 24 h | JSON AUT-003 | 503 |
+| C-13 | `Origin` fora de `CORS_ORIGINS` | Sem `Access-Control-Allow-Origin` | — |
