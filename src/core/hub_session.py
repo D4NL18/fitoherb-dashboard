@@ -26,7 +26,8 @@ TOKEN_AUDIENCE = "fitoherb"
 REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud", "sub")
 CLOCK_SKEW_SECONDS = 30
 JWKS_CACHE_SECONDS = 300.0
-JWKS_UNKNOWN_KID_REFETCH_INTERVAL_SECONDS = 30.0
+JWKS_RETRY_INTERVAL_SECONDS = 30.0  # intervalo mínimo entre tentativas de fetch (sucesso ou falha)
+JWKS_MAX_AGE_SECONDS = 24 * 3600.0  # chaves sem atualização há 24 h deixam de valer (revogação no hub)
 JWKS_FETCH_TIMEOUT_SECONDS = 3.0
 MAX_TOKEN_LENGTH = 8192
 MAX_RETURN_URL_LENGTH = 2048
@@ -101,45 +102,62 @@ async def fetch_jwks(url: str) -> Dict[str, Any]:
         return response.json()
 
 
+def _now() -> float:
+    """Relógio monotônico do cache (substituível nos testes)."""
+    return time.monotonic()
+
+
 class JwksKeyProvider:
     """
-    Cache em memória das chaves públicas por `kid` (5 min). `kid` desconhecido força um novo fetch,
-    limitado a 1 a cada 30 s para que tokens com `kid` aleatório não virem ataque ao endpoint JWKS.
+    Cache em memória das chaves públicas por `kid` (P-209):
+    - atualiza a cada 5 min; `kid` desconhecido também força atualização;
+    - no máximo 1 tentativa de fetch a cada 30 s, com sucesso ou falha (queda do JWKS ou `kid` aleatório
+      não viram uma tentativa por requisição);
+    - falha mantém as chaves anteriores, mas só por até 24 h desde a última atualização; depois, 503.
     """
 
-    def __init__(self, url: str, fetcher: Optional[JwksFetcher] = None, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, url: str, fetcher: Optional[JwksFetcher] = None, clock: Optional[Callable[[], float]] = None):
         self._url = url
         self._fetcher = fetcher
         self._clock = clock
         self._keys: Dict[str, Any] = {}
-        self._fetched_at: Optional[float] = None
+        self._fetched_at: Optional[float] = None  # último fetch bem-sucedido
+        self._last_attempt: Optional[float] = None
         self._lock = asyncio.Lock()
 
+    def _time(self) -> float:
+        return self._clock() if self._clock else _now()
+
     async def get_key(self, kid: str) -> Any:
-        now = self._clock()
-        if self._fetched_at is None or now - self._fetched_at >= JWKS_CACHE_SECONDS:
+        now = self._time()
+        if self._needs_refresh(now, kid):
             await self._refresh(now)
-        elif kid not in self._keys and now - self._fetched_at >= JWKS_UNKNOWN_KID_REFETCH_INTERVAL_SECONDS:
-            await self._refresh(now)
+        if self._fetched_at is None or now - self._fetched_at >= JWKS_MAX_AGE_SECONDS:
+            self._keys = {}
+            raise SessionKeysUnavailableError()
         key = self._keys.get(kid)
         if key is None:
             raise InvalidSessionTokenError("kid_desconhecido")
         return key
 
+    def _needs_refresh(self, now: float, kid: str) -> bool:
+        if self._last_attempt is not None and now - self._last_attempt < JWKS_RETRY_INTERVAL_SECONDS:
+            return False
+        return self._fetched_at is None or now - self._fetched_at >= JWKS_CACHE_SECONDS or kid not in self._keys
+
     async def _refresh(self, now: float) -> None:
         async with self._lock:
-            if self._fetched_at is not None and self._fetched_at >= now:
-                return  # outra corrotina acabou de atualizar
+            if self._last_attempt is not None and now - self._last_attempt < JWKS_RETRY_INTERVAL_SECONDS:
+                return  # outra corrotina acabou de tentar
+            self._last_attempt = now
             fetcher = self._fetcher or fetch_jwks
             try:
                 document = await fetcher(self._url)
-            except Exception as exc:  # rede, HTTP != 2xx ou JSON inválido
+            except Exception as exc:  # rede, HTTP != 2xx ou JSON inválido: mantém as chaves anteriores
                 logger.warning("JWKS do hub indisponível (%s)", type(exc).__name__)
-                if not self._keys:
-                    raise SessionKeysUnavailableError() from exc
-                return  # mantém as chaves anteriores até o próximo ciclo
+                return
             self._keys = _parse_jwks(document)
-            self._fetched_at = self._clock()
+            self._fetched_at = self._time()
 
 
 def _parse_jwks(document: Dict[str, Any]) -> Dict[str, Any]:

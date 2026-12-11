@@ -20,7 +20,12 @@ from fastapi.testclient import TestClient
 import src.core.hub_session as hub_session
 from src.api import app
 from src.core.auth import HubSessionASGIMiddleware
-from src.core.hub_session import JWKS_CACHE_SECONDS, JwksKeyProvider
+from src.core.hub_session import (
+    JWKS_CACHE_SECONDS,
+    JWKS_MAX_AGE_SECONDS,
+    JWKS_RETRY_INTERVAL_SECONDS,
+    JwksKeyProvider,
+)
 from src.modules.dashboard.api.identity import current_user
 
 ISSUER = "https://api.fitoherb.example"
@@ -407,3 +412,77 @@ def test_erros_inesperados_do_parse_viram_401(hub_env, monkeypatch, error, targe
     client = TestClient(app, raise_server_exceptions=False)
     r = client.get(PROTECTED_API, headers=_cookie(_token()))
     assert r.status_code == 401 and r.json()["code"] == "AUT-001"
+
+
+# ------------------------------------------------------------------ JWKS em falha (B2, S-02)
+
+class SlowFailingJwks(FakeJwks):
+    """Falha depois de ceder o loop, para que as chamadas concorrentes realmente disputem o lock."""
+
+    async def __call__(self, url):
+        self.calls += 1
+        await asyncio.sleep(0)
+        raise ConnectionError("JWKS fora do ar")
+
+
+def test_falha_do_jwks_com_chaves_em_cache_nao_refaz_fetch_por_requisicao_concorrente():
+    clock = FakeClock()
+    ok = FakeJwks(_jwks(SIGNING_KEY))
+    provider = JwksKeyProvider("https://x/jwks", fetcher=ok, clock=clock)
+    asyncio.run(provider.get_key(KID))
+    failing = SlowFailingJwks(None)
+    provider._fetcher = failing
+    clock.now += JWKS_CACHE_SECONDS + 1
+
+    async def many():
+        return await asyncio.gather(*(provider.get_key(KID) for _ in range(20)))
+
+    assert all(key is not None for key in asyncio.run(many()))  # chaves antigas continuam valendo
+    assert failing.calls == 1
+    clock.now += JWKS_RETRY_INTERVAL_SECONDS - 1
+    asyncio.run(provider.get_key(KID))
+    assert failing.calls == 1  # dentro de 30 s da tentativa que falhou
+    clock.now += 1
+    asyncio.run(provider.get_key(KID))
+    assert failing.calls == 2  # passados 30 s, tenta de novo uma vez
+
+
+def test_falha_no_cold_start_tenta_de_novo_so_a_cada_30_s():
+    clock = FakeClock()
+    failing = FakeJwks(ConnectionError("fora do ar"))
+    provider = JwksKeyProvider("https://x/jwks", fetcher=failing, clock=clock)
+    for _ in range(50):
+        with pytest.raises(hub_session.SessionKeysUnavailableError):
+            asyncio.run(provider.get_key(KID))
+    assert failing.calls == 1
+    clock.now += JWKS_RETRY_INTERVAL_SECONDS
+    with pytest.raises(hub_session.SessionKeysUnavailableError):
+        asyncio.run(provider.get_key(KID))
+    assert failing.calls == 2
+
+
+def test_chaves_sem_atualizacao_por_24h_deixam_de_valer_e_respondem_503():
+    clock = FakeClock()
+    fetcher = FakeJwks(_jwks(SIGNING_KEY))
+    provider = JwksKeyProvider("https://x/jwks", fetcher=fetcher, clock=clock)
+    asyncio.run(provider.get_key(KID))
+    fetcher.document = ConnectionError("fora do ar")
+    clock.now += JWKS_MAX_AGE_SECONDS - 1
+    assert asyncio.run(provider.get_key(KID)) is not None
+    clock.now += 1
+    with pytest.raises(hub_session.SessionKeysUnavailableError):
+        asyncio.run(provider.get_key(KID))
+    fetcher.document = _jwks(SIGNING_KEY)  # o JWKS volta: as chaves voltam a valer
+    clock.now += JWKS_RETRY_INTERVAL_SECONDS
+    assert asyncio.run(provider.get_key(KID)) is not None
+
+
+def test_chaves_vencidas_viram_503_na_api(hub_env, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(hub_session, "_now", clock)
+    client = TestClient(app)
+    assert client.get(PROTECTED_API, headers=_cookie(_token())).status_code == 200
+    hub_env.document = ConnectionError("fora do ar")
+    clock.now += JWKS_MAX_AGE_SECONDS
+    r = client.get(PROTECTED_API, headers=_cookie(_token()))
+    assert r.status_code == 503 and r.json()["code"] == "AUT-003"
