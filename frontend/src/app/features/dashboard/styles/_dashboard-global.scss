@@ -100,6 +100,11 @@ $bp-narrow: 399.98px;
   .dsh-span-12, .dsh-span-8, .dsh-span-7, .dsh-span-6, .dsh-span-5, .dsh-span-last { grid-column: 1 / -1; }
 }
 
+/* Cartões lado a lado na mesma linha da grade sempre têm a mesma altura (o cartão preenche a célula, também via host display: contents). */
+.dsh-grid > [class*='dsh-span-'] { display: flex; flex-direction: column; }
+.dsh-grid > [class*='dsh-span-'] > .dsh-card,
+.dsh-grid > [class*='dsh-span-'] > * > .dsh-card { flex: 1 1 auto; }
+
 /* ---- cartão base ---- */
 .dsh-card {
   position: relative;
@@ -119,10 +124,9 @@ $bp-narrow: 399.98px;
 
     &:hover {
       box-shadow: var(--shadow-sm);
-      transform: translateY(-1px);
       border-color: var(--border-strong);
     }
-    &:active { transform: none; box-shadow: var(--shadow-xs); border-color: var(--color-primary); }
+    &:active { box-shadow: var(--shadow-xs); border-color: var(--color-primary); }
 
     // A seta indica que o cartão abre detalhes; fica mais forte no hover e no foco do teclado.
     &:hover .dsh-card__chevron, &:has(.dsh-card__hit:focus-visible) .dsh-card__chevron {

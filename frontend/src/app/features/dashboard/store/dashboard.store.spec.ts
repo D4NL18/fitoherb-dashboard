@@ -217,7 +217,7 @@ describe('DashboardStore', () => {
   });
 
   describe('Curva ABC', () => {
-    it('busca e classe reiniciam a lista; carregar mais acrescenta', () => {
+    it('busca e classe voltam à página 1; trocar de página busca só aquela página', () => {
       const store = createStore();
       store.init();
       store.activateSection('abc');
@@ -226,12 +226,12 @@ describe('DashboardStore', () => {
       store.setAbcQuery('products', { q: 'chá', cls: 'A' });
       expect(api.getAbc.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ kind: 'products', q: 'chá', cls: 'A', offset: 0 }));
 
-      const more: AbcData = { items: makeAbcItems(20, 50), counts: { A: 211, B: 341, C: 464 }, total: 120 };
-      api.getAbc.and.returnValue(of({ data: more, meta: { ...META, page: 2, limit: 50, totalItems: 120 } }));
-      store.loadAbc('products', false);
-      expect(api.getAbc.calls.mostRecent().args[0].offset).toBe(50);
-      expect(store.abcProducts().data?.items.length).toBe(70);
-      expect(store.hasMoreAbc('products')).toBeTrue();
+      const next: AbcData = { items: makeAbcItems(10, 10), counts: { A: 211, B: 341, C: 464 }, total: 120 };
+      api.getAbc.and.returnValue(of({ data: next, meta: { ...META, page: 3, limit: 10, totalItems: 120 } }));
+      store.loadAbc('products', 3);
+      expect(api.getAbc.calls.mostRecent().args[0].offset).toBe(20);
+      expect(store.abcProducts().page).toBe(3);
+      expect(store.abcProducts().data?.items.length).toBe(10);
     });
   });
 

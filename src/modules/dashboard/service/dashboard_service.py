@@ -4,13 +4,13 @@ O serviço devolve dicionários em snake_case (serializados em camelCase pela ca
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from src.modules.dashboard.domain.abc import classify_abc
 from src.modules.dashboard.domain.constants import business_tz
 from src.modules.dashboard.domain.exceptions import InvalidParametersError
-from src.modules.dashboard.domain.goals import GoalInputs, daily_goal_for, month_key, parse_month, validate_goal, validate_pct
-from src.modules.dashboard.domain.periods import Period, last_year_range, previous_range, resolve_period, validate_reference_date
+from src.modules.dashboard.domain.goals import GoalInputs, daily_goal_for, month_key, parse_month, prorated_goal, validate_goal, validate_pct
+from src.modules.dashboard.domain.periods import Period, full_period_bounds, last_year_range, previous_range, resolve_period, validate_reference_date
 from src.modules.dashboard.domain.workdays import is_workday, load_holidays
 from src.modules.dashboard.repository.dashboard_repository import DashboardRepository
 from src.modules.dashboard.service.cache import TTL_TODAY_SECONDS
@@ -36,6 +36,7 @@ from src.modules.dashboard.service.overview_builder import (
     goal_curve_for,
     validate_metric,
 )
+from src.modules.dashboard.service.orders_builder import build_open_orders, build_people_metrics
 from src.modules.dashboard.service.pseudonym import pseudonymize, pseudonymize_seller
 from src.modules.dashboard.service.series_builder import build_series, hourly_points
 from src.modules.dashboard.service.service_models import (
@@ -102,6 +103,25 @@ class DashboardService:
             revenue = {s.day: s.revenue for s in self._data.sales_between(day.replace(day=1), day - timedelta(days=1))}
         return daily_goal_for(day, GoalInputs(self._data.goal_sources(day.year).effective(), revenue, self._cal))
 
+    # ------------------------------------------------------------------ pedidos do dia
+    def get_open_orders(self) -> ServiceResult:
+        """Pedidos de hoje ainda em fluxo, com cliente, vendedor e responsáveis por etapa (cache de 60 s)."""
+        day = self._data.today()
+        data, age = self._data.responses.get_or_load(
+            ("open_orders", day), TTL_TODAY_SECONDS, lambda: build_open_orders(self._repo.open_orders(day), day),
+        )
+        return ServiceResult(data, age)
+
+    def get_orders_by_person(self, req: ReportRequest) -> ServiceResult:
+        """Pedidos do período por pessoa e papel (digitou, vendeu, separou, conferiu, embalou)."""
+        r = self._resolve(req)
+        current = r.spans.current
+        data, age = self._data.responses.get_or_load(
+            ("orders_by_person", r.period, r.ref), r.ttl,
+            lambda: build_people_metrics(self._repo.orders_by_person(current.start, current.end)),
+        )
+        return ServiceResult(data, age, r.reference)
+
     # ------------------------------------------------------------------ /overview
     def get_overview(self, req: ReportRequest) -> ServiceResult:
         r = self._resolve(req)
@@ -159,10 +179,24 @@ class DashboardService:
             cur, ly = r.spans.current, r.spans.last_year
             fetch = lambda span: getattr(self._data.source(span.start, span.end), method)(span.start, span.end)
             got = self._data.parallel({"cur": lambda: fetch(cur), "ly": lambda: fetch(ly)})
-            return build_rankings(got["cur"], got["ly"], limit, key_of)
+            return build_rankings(got["cur"], got["ly"], limit, key_of, self._seller_goal_of(r) if is_seller else None)
 
         data, age = self._data.responses.get_or_load(("rankings", r.period, r.ref, dim, limit), r.ttl, load)
         return ServiceResult(data, age, r.reference)
+
+    def _seller_goal_of(self, r: Any) -> Callable[[str], Optional[float]]:
+        """Meta (ERP, `MetaMes`) do vendedor para o período do ranking: semana proporcional aos dias úteis, mês e ano
+        inteiros; sem meta para o dia. A chave é o código cru do vendedor (a mesma de `RankRow.key`)."""
+        if r.period is Period.DIA:
+            return lambda _code: None  # sem meta do dia: no ranking diário a barra volta a ser proporcional ao líder
+        first, last = full_period_bounds(r.period, r.ref)
+        by_seller = self._data.seller_goals(r.ref.year)
+
+        def goal_of(seller_code: str) -> Optional[float]:
+            months = by_seller.get(str(seller_code).strip().upper())
+            return prorated_goal(months, first, last, self._cal) if months else None
+
+        return goal_of
 
     def get_cities(self, req: ReportRequest, uf: Optional[str]) -> ServiceResult:
         r = self._resolve(req)

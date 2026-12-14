@@ -102,6 +102,24 @@ def week_goal(ref: date, inputs: GoalInputs) -> Optional[float]:
     return sum(known) if known else None
 
 
+def prorated_goal(month_goals: Mapping[str, float], first: date, last: date, cal: HolidayCalendar) -> Optional[float]:
+    """Meta do intervalo [first, last]: soma, por mês tocado, da meta mensal x (dias úteis do intervalo no mês / dias úteis
+    do mês). Mês inteiro devolve a meta do mês; ano inteiro, a soma do ano; dia ou semana, a fatia proporcional.
+    `None` quando nenhum mês do intervalo tem meta cadastrada."""
+    total, found = 0.0, False
+    month_first = first.replace(day=1)
+    while month_first <= last:
+        goal = month_goals.get(month_key(month_first))
+        month_last = month_end(month_first)
+        month_workdays = workdays_in_range(month_first, month_last, cal)
+        if goal and month_workdays > 0:
+            span_workdays = workdays_in_range(max(first, month_first), min(last, month_last), cal)
+            total += goal * span_workdays / month_workdays
+            found = True
+        month_first = shift_months(month_first, 1)
+    return total if found else None
+
+
 @dataclass(frozen=True)
 class YearGoal:
     value: float

@@ -21,7 +21,8 @@ else:
 
 logger = logging.getLogger(__name__)
 
-from src.core.auth import HTTPBasicAuthASGIMiddleware
+from src.core.auth import AuthASGIMiddleware
+from src.core.cors import cors_origins_from_env
 from src.modules.analytics.api.error_handlers import register_analytics_error_handlers
 from src.modules.analytics.api.router import analytics_router
 from src.modules.dashboard.api.router import dashboard_router
@@ -30,6 +31,7 @@ from src.modules.finance.api.router import finance_router
 from src.modules.inventory.api.router import inventory_router
 from src.modules.pricing.api.router import pricing_router
 from src.modules.sales_trend.api.router import sales_trend_router
+from src.modules.seller.api.router import seller_router
 from src.modules.trend_insights.api.internal_router import internal_router
 from src.modules.trend_insights.api.router import insights_router
 from src.modules.pricing.api.schemas import (
@@ -73,13 +75,14 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Adicionar autenticação HTTP Basic (ativa apenas em produção conforme P-033)
-app.add_middleware(HTTPBasicAuthASGIMiddleware)
+# Autenticação (ativa só em produção ou com AUTH_REQUIRED): sessão do hub, só ADMIN (ADR-012); Basic só com AUTH_MODE=basic
+app.add_middleware(AuthASGIMiddleware)
 
-# Habilitar CORS para o frontend Angular (localhost:4200)
+# CORS só para a allowlist de CORS_ORIGINS (ADR-012, S-05). O SPA é servido na mesma origem e o `ng serve`
+# usa proxy, então a lista vazia é o padrão. Configuração inválida derruba a inicialização.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins_from_env(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -99,9 +102,11 @@ app.include_router(finance_router, prefix="/api/v1")
 register_finance_error_handlers(app)
 # Dashboard de Vendas (ADR-011): tela inicial; erros DSH-00X tratados pela classe de rota do módulo
 app.include_router(dashboard_router, prefix="/api/v1")
+# Área do Vendedor (/api/v1/seller/*): acesso ADMIN + SELLER com isolamento anti-IDOR
+app.include_router(seller_router, prefix="/api/v1")
 # Diagnóstico de motivos da Tendência com IA (F7, ADR-009)
 app.include_router(insights_router, prefix="/api/v1")
-# Rota de maquina do Cloud Scheduler (OIDC, isenta do Basic so neste metodo e caminho): ADR-009 DA-06.
+# Rota de maquina do Cloud Scheduler (OIDC, isenta da autenticacao so neste metodo e caminho): ADR-009 DA-06.
 app.include_router(internal_router)
 
 

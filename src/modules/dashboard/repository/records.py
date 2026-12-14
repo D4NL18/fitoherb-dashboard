@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Dict, Optional, Tuple
 
 
@@ -97,6 +97,15 @@ class ErpGoal:
 
 
 @dataclass(frozen=True)
+class SellerGoalRow:
+    """Meta mensal de um vendedor (`MetaMes`), com o código do ERP normalizado (maiúsculas, sem espaços)."""
+
+    seller_code: str
+    month: date
+    value: float
+
+
+@dataclass(frozen=True)
 class BucketCount:
     bucket: date
     value: int
@@ -133,3 +142,29 @@ class SalesDictionaries:
 def to_float(value: Optional[object]) -> float:
     """Converte Decimal/None do driver em float."""
     return 0.0 if value is None else float(value)
+
+
+@dataclass(frozen=True)
+class OpenOrderRow:
+    """Pedido do dia ainda em fluxo (não faturado): quem digitou, vendeu, separou, conferiu e embalou."""
+
+    number: int
+    status: str
+    customer: str
+    seller: str
+    operator: str
+    separator: str
+    checker: str
+    packer: str
+    total: float
+    started_at: Optional[datetime]
+
+
+@dataclass(frozen=True)
+class PersonOrdersRow:
+    """Pedidos do dia por pessoa e papel (OPERATOR, SELLER, SEPARATOR, CHECKER, PACKER)."""
+
+    role: str
+    person: str
+    orders: int
+    total: float

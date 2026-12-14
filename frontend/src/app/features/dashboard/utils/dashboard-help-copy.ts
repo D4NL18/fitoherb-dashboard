@@ -16,7 +16,7 @@ export const DASHBOARD_HELP = {
     title: 'Pedidos em aberto',
     whatIs: 'Pedidos de hoje que ainda não viraram nota, com o valor total a faturar e a etapa em que estão.',
     howToAnalyze: 'Os selos mostram onde o pedido está parado: análise, separação etc.',
-    insight: 'Etapas com muitos pedidos indicam gargalo; clique no cartão para ver a lista por etapa.',
+    insight: 'Etapas com muitos pedidos indicam gargalo; clique no cartão para ver a lista de pedidos por etapa.',
   },
   discounts: {
     title: 'Descontos',

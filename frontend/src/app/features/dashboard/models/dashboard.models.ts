@@ -101,6 +101,50 @@ export interface OpenOrderStageCount {
   count: number;
 }
 
+/** Pedido de hoje em fluxo (`GET /orders/open`): cliente, vendedor e quem fez cada etapa. */
+export interface OpenOrderItem {
+  number: number;
+  stage: OpenOrderStage;
+  customer: string;
+  seller: string;
+  operator: string | null;
+  separator: string | null;
+  checker: string | null;
+  packer: string | null;
+  total: number;
+  /** HH:MM do início quando é do próprio dia. */
+  startedAt: string | null;
+}
+
+export interface OpenOrderStageSummary {
+  stage: OpenOrderStage;
+  label: string;
+  count: number;
+  total: number;
+}
+
+export interface OpenOrdersData {
+  stages: OpenOrderStageSummary[];
+  orders: OpenOrderItem[];
+}
+
+/** Pedidos de hoje por pessoa e papel (`GET /orders/people`). */
+export interface PersonOrders {
+  name: string;
+  orders: number;
+  total: number;
+}
+
+export interface PeopleRole {
+  role: 'OPERATOR' | 'SELLER' | 'SEPARATOR' | 'CHECKER' | 'PACKER';
+  label: string;
+  people: PersonOrders[];
+}
+
+export interface PeopleData {
+  roles: PeopleRole[];
+}
+
 export interface TodayOpenOrders {
   count: number;
   value: number;
@@ -225,6 +269,10 @@ export interface RankingItem {
   share: number;
   orders: number;
   lastYearDeltaPct: number | null;
+  /** Só no ranking de vendedores: meta do período (null = sem meta cadastrada). */
+  goal?: number | null;
+  /** Só no ranking de vendedores: fração faturado / meta (0,75 = 75%; pode passar de 1). */
+  goalPct?: number | null;
 }
 
 export interface RankingOthers {
@@ -401,12 +449,13 @@ export function createBlockState<T>(): BlockState<T> {
 
 export interface AbcBlockState extends BlockState<AbcData> {
   query: AbcQuery;
-  isLoadingMore: boolean;
+  /** Página atual (1-based) da lista paginada no servidor. */
+  page: number;
   totalItems: number;
 }
 
 export function createAbcBlockState(): AbcBlockState {
-  return { ...createBlockState<AbcData>(), query: { q: '', cls: null }, isLoadingMore: false, totalItems: 0 };
+  return { ...createBlockState<AbcData>(), query: { q: '', cls: null }, page: 1, totalItems: 0 };
 }
 
 /** Faixa de datas ISO (YYYY-MM-DD) inclusiva. */

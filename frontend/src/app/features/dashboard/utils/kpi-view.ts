@@ -8,11 +8,12 @@ import { formatInteger, formatMoney, formatOneDecimal, formatPercent } from './d
 import { DashboardHelpKey } from './dashboard-help-copy';
 
 export interface KpiCardView {
-  key: 'margin' | 'avgTicket' | 'customers' | 'ordersPerCustomer' | 'skusPerOrder';
+  key: 'margin' | 'orders' | 'avgTicket' | 'customers' | 'ordersPerCustomer' | 'skusPerOrder';
   title: string;
   /** `null` quando o indicador é autoexplicativo e dispensa o ⓘ. */
   helpKey: DashboardHelpKey | null;
-  metric: SeriesMetric;
+  /** `null` para o cartão de pedidos, que abre o modal por pessoa em vez da série temporal. */
+  metric: SeriesMetric | null;
   valueText: string;
   secondaryText: string | null;
   deltas: (DeltaView | null)[];
@@ -63,6 +64,16 @@ export function buildKpiCards(kpis: OverviewKpis, period: DashboardPeriod, month
       valueText: formatInteger(kpis.customers.value),
       secondaryText: null,
       deltas: deltasFor(kpis.customers, period, 'pct'),
+      sparkline: null,
+    },
+    {
+      key: 'orders',
+      title: 'Pedidos',
+      helpKey: null,
+      metric: null,
+      valueText: formatInteger(kpis.orders.value),
+      secondaryText: null,
+      deltas: deltasFor(kpis.orders, period, 'pct'),
       sparkline: null,
     },
     {

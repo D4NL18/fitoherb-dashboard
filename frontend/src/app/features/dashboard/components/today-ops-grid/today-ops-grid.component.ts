@@ -3,8 +3,8 @@
  * clientes atendidos. Grade 2×2 (4×1 entre 1024 e 1279 px; 1 coluna em celular estreito). Só "Pedidos em aberto"
  * tem ⓘ e abre detalhes (com seta); os demais são autoexplicativos. Ícones tonais sem roxo (filtro Anti-IA).
  */
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
-import { OpenOrderStageCount, TodayInvoices, TodayOpenOrders } from '../../models/dashboard.models';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { BlockState, OpenOrderItem, OpenOrderStageCount, OpenOrdersData, TodayInvoices, TodayOpenOrders } from '../../models/dashboard.models';
 import { DshIntPipe, DshMoneyPipe } from '../../pipes/dashboard-format.pipes';
 import { DASHBOARD_HELP } from '../../utils/dashboard-help-copy';
 import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
@@ -55,7 +55,7 @@ const ANALYSIS_STAGE = 'ANALISE';
             }
           </ul>
         }
-        <button type="button" class="dsh-card__hit" aria-label="Ver pedidos em aberto por etapa" (click)="isOrdersOpen.set(true)"></button>
+        <button type="button" class="dsh-card__hit" aria-label="Ver pedidos em aberto por etapa" (click)="openOrdersModal()"></button>
       </article>
 
       <article class="dsh-card" aria-labelledby="dsh-ops-ticket">
@@ -86,19 +86,55 @@ const ANALYSIS_STAGE = 'ANALISE';
     </div>
 
     @if (isOrdersOpen()) {
-      <app-dsh-modal title="Pedidos em aberto por etapa" (closed)="isOrdersOpen.set(false)">
+      <app-dsh-modal title="Pedidos em aberto" size="lg" (closed)="closeOrders()">
         <p class="dsh-caption">{{ openOrders().count | dshInt }} pedidos · {{ openOrders().value | dshMoney }} a faturar</p>
-        <table class="dsh-table stage-table">
-          <caption class="dsh-sr-only">Pedidos de hoje que ainda não viraram nota, por etapa</caption>
-          <thead><tr><th scope="col">Etapa</th><th scope="col" class="is-right">Pedidos</th></tr></thead>
-          <tbody>
-            @for (stage of openOrders().byStage; track stage.stage) {
-              <tr><td>{{ stage.label }}</td><td class="is-right">{{ stage.count | dshInt }}</td></tr>
-            } @empty {
-              <tr><td colspan="2" class="dsh-muted">Nenhum pedido em aberto.</td></tr>
-            }
-          </tbody>
-        </table>
+          <table class="dsh-table stage-table">
+            <caption class="dsh-sr-only">Pedidos de hoje que ainda não viraram nota, por etapa; escolha uma etapa para ver os pedidos</caption>
+            <thead><tr><th scope="col">Etapa</th><th scope="col" class="is-right">Pedidos</th><th scope="col" class="is-right">Valor</th></tr></thead>
+            <tbody>
+              @for (stage of stages(); track stage.stage) {
+                <tr class="stage-row" [class.is-selected]="selectedStage() === stage.stage">
+                  <td>
+                    <button type="button" class="stage-btn" [attr.aria-expanded]="selectedStage() === stage.stage" (click)="toggleStage(stage.stage)">
+                      <span aria-hidden="true">{{ selectedStage() === stage.stage ? '▾' : '▸' }}</span> {{ stage.label }}
+                    </button>
+                  </td>
+                  <td class="is-right">{{ stage.count | dshInt }}</td>
+                  <td class="is-right">{{ stage.total | dshMoney }}</td>
+                </tr>
+                @if (selectedStage() === stage.stage) {
+                  <tr class="orders-row">
+                    <td colspan="3">
+                      @if (details().data; as data) {
+                        <div class="orders-scroll">
+                          <table class="orders-table">
+                            <thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col">Vendedor</th><th scope="col">{{ responsibleHeader(stage.stage) }}</th><th scope="col" class="is-right">Valor</th></tr></thead>
+                            <tbody>
+                              @for (order of ordersOf(data.orders, stage.stage); track order.number) {
+                                <tr>
+                                  <td class="dsh-num">{{ order.number }}</td>
+                                  <td class="cell-ellipsis" [title]="order.customer">{{ order.customer }}</td>
+                                  <td>{{ order.seller }}</td>
+                                  <td>{{ responsible(order) ?? '—' }}</td>
+                                  <td class="is-right dsh-num">{{ order.total | dshMoney }}</td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                        </div>
+                      } @else if (details().error) {
+                        <p class="dsh-muted">Não foi possível carregar os pedidos agora.</p>
+                      } @else {
+                        <p class="dsh-muted">Carregando pedidos…</p>
+                      }
+                    </td>
+                  </tr>
+                }
+              } @empty {
+                <tr><td colspan="3" class="dsh-muted">Nenhum pedido em aberto.</td></tr>
+              }
+            </tbody>
+          </table>
       </app-dsh-modal>
     }
   `,
@@ -108,11 +144,54 @@ export class TodayOpsGridComponent {
   readonly openOrders = input.required<TodayOpenOrders>();
   readonly avgTicket = input.required<number | null>();
   readonly customersServed = input.required<number>();
+  /** Pedidos em aberto (lista) e pedidos por pessoa; carregados ao abrir o modal (ver `detailsWanted`). */
+  readonly details = input.required<BlockState<OpenOrdersData>>();
+  readonly detailsWanted = output<void>();
 
   protected readonly help = DASHBOARD_HELP;
   protected readonly isOrdersOpen = signal(false);
+  protected readonly selectedStage = signal<string | null>(null);
+  /** Etapas do modal: com valor quando o detalhe já chegou; senão só contagem (do relatório do dia). */
+  protected readonly stages = computed(() => {
+    const detail = this.details().data?.stages;
+    return detail ?? this.openOrders().byStage.map((s) => ({ ...s, total: null as number | null }));
+  });
 
   protected isAnalysis(stage: OpenOrderStageCount): boolean {
     return stage.stage === ANALYSIS_STAGE;
+  }
+
+  protected openOrdersModal(): void {
+    this.isOrdersOpen.set(true);
+    this.detailsWanted.emit();
+  }
+
+  protected closeOrders(): void {
+    this.isOrdersOpen.set(false);
+    this.selectedStage.set(null);
+  }
+
+  protected toggleStage(stage: string): void {
+    this.selectedStage.set(this.selectedStage() === stage ? null : stage);
+  }
+
+  protected ordersOf(orders: OpenOrderItem[], stage: string): OpenOrderItem[] {
+    return orders.filter((o) => o.stage === stage);
+  }
+
+  /** Quem responde pela etapa: separação → separador; conferência → conferente; demais → quem digitou. */
+  protected responsible(order: OpenOrderItem): string | null {
+    switch (order.stage) {
+      case 'EM_SEPARACAO':
+        return order.separator;
+      case 'CONFERENCIA':
+        return order.checker ?? order.separator;
+      default:
+        return order.operator;
+    }
+  }
+
+  protected responsibleHeader(stage: string): string {
+    return stage === 'EM_SEPARACAO' ? 'Separador' : stage === 'CONFERENCIA' ? 'Conferente' : 'Digitou';
   }
 }

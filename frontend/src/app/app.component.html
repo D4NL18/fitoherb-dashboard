@@ -1,6 +1,12 @@
-<div class="platform-shell">
-  <app-navbar></app-navbar>
-  <main class="platform-main">
-    <router-outlet></router-outlet>
+@if (accessDenied()) {
+  <main class="platform-shell">
+    <app-access-denied></app-access-denied>
   </main>
-</div>
+} @else {
+  <div class="platform-shell">
+    <app-navbar></app-navbar>
+    <main class="platform-main">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+}

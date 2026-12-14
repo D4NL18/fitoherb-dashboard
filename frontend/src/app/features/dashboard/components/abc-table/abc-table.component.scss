@@ -11,7 +11,7 @@
   &.is-c { background-color: var(--abc-c); }
 }
 
-.scroll { max-height: 420px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); transition: opacity var(--transition-fast); &.is-refreshing { opacity: 0.6; } }
+.scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); transition: opacity var(--transition-fast); &.is-refreshing { opacity: 0.6; } }
 .name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 600; color: var(--text-primary); background: none; position: static; font-size: 0.875rem; letter-spacing: 0; }
 
 .c-value { white-space: nowrap; }
@@ -20,7 +20,10 @@
 .cum__fill { height: 100%; background-color: var(--color-primary); border-radius: var(--radius-full); }
 .cum__text { min-width: 34px; font-size: 0.75rem; text-align: right; }
 
-.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.foot__buttons { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.foot__buttons .is-active { background-color: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.foot__gap { padding: 0 var(--space-1); color: var(--text-muted); }
 .skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
 
 /* Até 1439 px as duas tabelas lado a lado ficam estreitas: nome mais curto; até 1279 px o % individual sai (o acumulado continua). */
@@ -40,7 +43,6 @@
  *   2)      valor ............ barra + % acumulado
  */
 @media (max-width: 767.98px) {
-  .scroll { max-height: 480px; }
   .c-share { display: none; }
 
   .dsh-table thead {
