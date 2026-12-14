@@ -1,0 +1,26 @@
+/* 3 cartões por linha; a última linha divide a largura toda (sem espaço em branco). */
+.roles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); align-items: stretch; }
+.roles > .role { grid-column: span 2; }
+.roles > .role:last-child:nth-child(3n + 1) { grid-column: span 6; }
+.roles > .role:nth-child(3n + 1):nth-last-child(2),
+.roles > .role:last-child:nth-child(3n + 2) { grid-column: span 3; }
+@media (max-width: 899.98px) {
+  .roles { grid-template-columns: minmax(0, 1fr); }
+  .roles > .role, .roles > .role:last-child:nth-child(n), .roles > .role:nth-child(n):nth-last-child(2) { grid-column: auto; }
+}
+.role { display: flex; flex-direction: column; min-width: 0; padding: var(--space-3); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  ul { list-style: none; max-height: 14rem; overflow: auto; margin: 0; padding: 0; flex: 1; }
+  li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 4rem; align-items: center; gap: var(--space-2); padding: 5px 6px; font-size: 0.8125rem; border-radius: var(--radius-xs);
+    &:hover { background-color: color-mix(in srgb, var(--color-primary) 6%, transparent); }
+  }
+  .dsh-num { text-align: right; }
+}
+.role__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2);
+  h4 { margin: 0; font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-primary); }
+}
+.role__total { font-size: 0.6875rem; color: var(--text-muted); white-space: nowrap; }
+.role__cols { display: grid; grid-template-columns: minmax(0, 1fr) 4rem; gap: var(--space-2); padding: 0 6px 4px; font-size: 0.6875rem; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border-default);
+  span:not(:first-child) { text-align: right; }
+}
+.role__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.role__orders { font-weight: 700; }

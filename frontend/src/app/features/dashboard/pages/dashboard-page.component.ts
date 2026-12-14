@@ -11,6 +11,7 @@ import { EmptyStateComponent } from '../components/empty-state/empty-state.compo
 import { KpiCardComponent } from '../components/kpi-card/kpi-card.component';
 import { KpiDetailModalComponent } from '../components/kpi-detail-modal/kpi-detail-modal.component';
 import { MonthlyRevenueChartComponent } from '../components/monthly-revenue-chart/monthly-revenue-chart.component';
+import { OrdersPeopleModalComponent } from '../components/orders-people-modal/orders-people-modal.component';
 import { PeriodEvolutionChartComponent } from '../components/period-evolution-chart/period-evolution-chart.component';
 import { PeriodFilterComponent } from '../components/period-filter/period-filter.component';
 import { RevenueGoalCardComponent } from '../components/revenue-goal-card/revenue-goal-card.component';
@@ -43,6 +44,7 @@ import { buildDetailTitle } from '../utils/metric-format';
     MonthlyRevenueChartComponent,
     PeriodEvolutionChartComponent,
     KpiDetailModalComponent,
+    OrdersPeopleModalComponent,
     BlockErrorComponent,
     EmptyStateComponent,
     SectionSkeletonComponent,
@@ -81,7 +83,7 @@ import { buildDetailTitle } from '../utils/metric-format';
               <app-dsh-today-forecast-card [forecast]="today.forecast" [businessEnd]="businessEnd()" />
             </div>
             <div class="dsh-span-5">
-              <app-dsh-today-ops-grid [invoices]="today.invoices" [openOrders]="today.openOrders" [avgTicket]="today.avgTicket" [customersServed]="today.customersServed" />
+              <app-dsh-today-ops-grid [invoices]="today.invoices" [openOrders]="today.openOrders" [avgTicket]="today.avgTicket" [customersServed]="today.customersServed" [details]="store.openOrderDetails()" (detailsWanted)="store.loadOrderDetails()" />
             </div>
             <div class="dsh-span-12">
               <app-dsh-today-composition-card [composition]="today.composition" [monthMarginPct]="monthMarginPct()" />
@@ -130,8 +132,13 @@ import { buildDetailTitle } from '../utils/metric-format';
                   [toInvoice]="periodToInvoice()"
                 />
               </div>
-              @for (card of kpiCards(); track card.key; let first = $first; let last = $last) {
-                <div [class]="kpiColumnClass(first, last)">
+              @if (kpiCards()[0]; as margin) {
+                <div class="dsh-span-4">
+                  <app-dsh-kpi-card [title]="margin.title" [help]="margin.helpKey ? help[margin.helpKey] : null" [valueText]="margin.valueText" [secondaryText]="margin.secondaryText" [deltas]="margin.deltas" [sparkline]="margin.sparkline" (activate)="margin.metric ? store.openDetail(margin.metric) : store.openPeople()" />
+                </div>
+              }
+              <div class="dsh-span-12 dsh-kpi-row">
+                @for (card of kpiRest(); track card.key) {
                   <app-dsh-kpi-card
                     [title]="card.title"
                     [help]="card.helpKey ? help[card.helpKey] : null"
@@ -139,10 +146,10 @@ import { buildDetailTitle } from '../utils/metric-format';
                     [secondaryText]="card.secondaryText"
                     [deltas]="card.deltas"
                     [sparkline]="card.sparkline"
-                    (activate)="store.openDetail(card.metric)"
+                    (activate)="card.metric ? store.openDetail(card.metric) : store.openPeople()"
                   />
-                </div>
-              }
+                }
+              </div>
               <div class="dsh-span-6">
                 <app-dsh-monthly-revenue-chart [points]="overview.monthly" [currentMonth]="store.referenceDate().slice(0, 7)" (monthSelect)="store.selectMonth($event)" />
               </div>
@@ -212,6 +219,10 @@ import { buildDetailTitle } from '../utils/metric-format';
       }
     </div>
 
+    @if (store.isPeopleOpen()) {
+      <app-dsh-orders-people-modal [block]="store.ordersByPerson()" [reference]="store.peopleReference()" (retry)="store.loadPeople()" (closed)="store.closePeople()" />
+    }
+
     @if (store.detailMetric(); as metric) {
       <app-dsh-kpi-detail-modal
         [metric]="metric"
@@ -228,7 +239,7 @@ import { buildDetailTitle } from '../utils/metric-format';
 export class DashboardPageComponent implements OnInit {
   protected readonly store = inject(DashboardStore);
   protected readonly help = DASHBOARD_HELP;
-  protected readonly kpiSkeletons = [0, 1, 2, 3];
+  protected readonly kpiSkeletons = [0, 1, 2, 3, 4];
 
   protected readonly updatedLabel = computed(() => {
     const at = this.store.today().updatedAt;
@@ -250,6 +261,8 @@ export class DashboardPageComponent implements OnInit {
     const data = this.store.overview().data;
     return data ? buildKpiCards(data.kpis, this.store.period(), data.monthly) : [];
   });
+  /** Demais KPIs (após a margem): ficam numa linha própria de colunas iguais. */
+  protected readonly kpiRest = computed(() => this.kpiCards().slice(1));
   protected readonly missingGoalMonths = computed(() => countMonthsWithoutGoal(this.store.overview().data?.monthly ?? []));
   protected readonly isPeriodEmpty = computed(() => {
     const kpis = this.store.overview().data?.kpis;
@@ -281,11 +294,5 @@ export class DashboardPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.init();
-  }
-
-  /** Colunas dos KPIs: o primeiro (margem) ao lado do faturamento; o último ocupa a linha quando sobra sozinho. */
-  protected kpiColumnClass(isFirst: boolean, isLast: boolean): string {
-    const base = isFirst ? 'dsh-span-4' : 'dsh-span-3';
-    return isLast ? `${base} dsh-span-last` : base;
   }
 }

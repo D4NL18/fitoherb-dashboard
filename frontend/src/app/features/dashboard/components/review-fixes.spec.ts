@@ -10,6 +10,7 @@ import { META, envelope, makeAbc, makeOverview, makeSuggestions, makeToday } fro
 import { buildKpiCards } from '../utils/kpi-view';
 import { DASHBOARD_HELP } from '../utils/dashboard-help-copy';
 import { AbcTableComponent } from './abc-table/abc-table.component';
+import { createBlockState } from '../models/dashboard.models';
 import { GoalModalComponent } from './goal-modal/goal-modal.component';
 import { KpiCardComponent } from './kpi-card/kpi-card.component';
 import { TodayCompositionCardComponent } from './today-composition-card/today-composition-card.component';
@@ -72,18 +73,36 @@ describe('KpiCardComponent', () => {
 });
 
 describe('TodayOpsGridComponent', () => {
-  it('só "Pedidos em aberto" tem ⓘ e seta de detalhes', () => {
+  function render(): { fixture: ReturnType<typeof TestBed.createComponent<TodayOpsGridComponent>>; el: HTMLElement } {
     const fixture = TestBed.createComponent(TodayOpsGridComponent);
     const today = makeToday();
     fixture.componentRef.setInput('invoices', today.invoices);
     fixture.componentRef.setInput('openOrders', today.openOrders);
     fixture.componentRef.setInput('avgTicket', today.avgTicket);
     fixture.componentRef.setInput('customersServed', today.customersServed);
+    fixture.componentRef.setInput('details', createBlockState());
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    const helps = Array.from(el.querySelectorAll('app-info-help'));
-    expect(helps.length).toBe(1);
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('só "Pedidos em aberto" tem ⓘ e seta de detalhes', () => {
+    const { el } = render();
+    expect(el.querySelectorAll('app-info-help').length).toBe(1);
     expect(el.querySelectorAll('.dsh-card__chevron').length).toBe(1);
+  });
+
+  it('clicar no cartão abre o modal, pede os detalhes e permite abrir a etapa (sem aba por pessoa)', () => {
+    const { fixture, el } = render();
+    const spy = jasmine.createSpy('detailsWanted');
+    fixture.componentInstance.detailsWanted.subscribe(spy);
+    (el.querySelector('.dsh-card__hit') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+    (el.querySelector('.stage-btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('.orders-row')).not.toBeNull();
+    expect(el.querySelectorAll('[role="tab"]').length).toBe(0);
   });
 });
 

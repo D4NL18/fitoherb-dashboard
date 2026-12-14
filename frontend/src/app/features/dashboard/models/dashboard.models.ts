@@ -101,6 +101,50 @@ export interface OpenOrderStageCount {
   count: number;
 }
 
+/** Pedido de hoje em fluxo (`GET /orders/open`): cliente, vendedor e quem fez cada etapa. */
+export interface OpenOrderItem {
+  number: number;
+  stage: OpenOrderStage;
+  customer: string;
+  seller: string;
+  operator: string | null;
+  separator: string | null;
+  checker: string | null;
+  packer: string | null;
+  total: number;
+  /** HH:MM do início quando é do próprio dia. */
+  startedAt: string | null;
+}
+
+export interface OpenOrderStageSummary {
+  stage: OpenOrderStage;
+  label: string;
+  count: number;
+  total: number;
+}
+
+export interface OpenOrdersData {
+  stages: OpenOrderStageSummary[];
+  orders: OpenOrderItem[];
+}
+
+/** Pedidos de hoje por pessoa e papel (`GET /orders/people`). */
+export interface PersonOrders {
+  name: string;
+  orders: number;
+  total: number;
+}
+
+export interface PeopleRole {
+  role: 'OPERATOR' | 'SELLER' | 'SEPARATOR' | 'CHECKER' | 'PACKER';
+  label: string;
+  people: PersonOrders[];
+}
+
+export interface PeopleData {
+  roles: PeopleRole[];
+}
+
 export interface TodayOpenOrders {
   count: number;
   value: number;

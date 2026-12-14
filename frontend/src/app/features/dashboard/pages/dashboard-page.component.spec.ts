@@ -15,7 +15,7 @@ describe('DashboardPageComponent', () => {
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   beforeEach(async () => {
-    api = jasmine.createSpyObj<DashboardApiService>('DashboardApiService', ['getToday', 'getOverview', 'getSeries', 'getGoalSuggestions', 'getGoals']);
+    api = jasmine.createSpyObj<DashboardApiService>('DashboardApiService', ['getToday', 'getOverview', 'getSeries', 'getGoalSuggestions', 'getGoals', 'getOrdersByPerson']);
     api.getToday.and.returnValue(of({ data: makeToday(), meta: { ...META, businessHours: { start: '08:00', end: '18:00' } } }));
     api.getOverview.and.returnValue(of(envelope(makeOverview(), { reference: { period: 'MES', date: '2026-12-09', start: '2026-12-01', end: '2026-12-09' } })));
     await TestBed.configureTestingModule({
@@ -46,7 +46,7 @@ describe('DashboardPageComponent', () => {
     expect(text).toContain('R$ 1.234.567,89');
     expect(text).toContain('Meta de dezembro');
     expect(text).toContain('comparando com 01–09 nov e 01–09 dez 2025');
-    expect(el().querySelectorAll('app-dsh-kpi-card').length).toBe(5);
+    expect(el().querySelectorAll('app-dsh-kpi-card').length).toBe(6);
   });
 
   it('títulos sem numerais circulados e sem códigos internos na tela', () => {
@@ -114,6 +114,15 @@ describe('DashboardPageComponent', () => {
     render();
     expect(el().textContent).toContain('Nenhuma meta cadastrada no ERP');
     expect(Array.from(el().querySelectorAll('button')).some((b) => b.textContent?.includes('Meta'))).toBeFalse();
+  });
+
+  it('o cartão Pedidos abre o modal por pessoa do período', () => {
+    api.getOrdersByPerson.and.returnValue(of(envelope({ roles: [{ role: 'SELLER' as const, label: 'Vendedor', people: [{ name: 'ANA', orders: 3, total: 100 }] }] })));
+    render();
+    (el().querySelectorAll('app-dsh-kpi-card')[3].querySelector('.dsh-card__hit') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.getOrdersByPerson).toHaveBeenCalledWith(jasmine.objectContaining({ period: 'MES' }));
+    expect(el().querySelector('[role="dialog"]')?.textContent).toContain('ANA');
   });
 
   it('abre o modal de detalhe ao ativar um KPI', () => {

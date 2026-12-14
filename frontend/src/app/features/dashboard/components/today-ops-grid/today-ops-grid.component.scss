@@ -21,6 +21,16 @@
 }
 
 .stage-table { margin-top: var(--space-3); }
+.stage-btn { all: unset; cursor: pointer; font-weight: 600; &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; } &:hover { text-decoration: underline; } }
+.stage-row.is-selected td { background-color: var(--bg-subtle); }
+.orders-row > td { padding: 0 0 var(--space-2); }
+.orders-scroll { max-height: 18rem; overflow: auto; }
+.orders-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem;
+  th { padding: 6px 8px; text-align: left; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; position: sticky; top: 0; background: var(--bg-surface); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+  .is-right { text-align: right; }
+}
+.cell-ellipsis { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 
 /* 1024–1279 px: o bloco ocupa a linha inteira, então cabem 4 cartões lado a lado. */
 @media (min-width: 1024px) and (max-width: 1279.98px) {

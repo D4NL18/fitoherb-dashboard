@@ -21,7 +21,9 @@ import {
   DashboardEnvelope,
   DashboardPeriod,
   DashboardReference,
+  OpenOrdersData,
   OverviewData,
+  PeopleData,
   RankingData,
   RankingDimension,
   SeriesData,
@@ -33,7 +35,7 @@ import {
 } from '../models/dashboard.models';
 import { DashboardApiService, PeriodQuery } from '../services/dashboard-api.service';
 import { PageVisibilityService } from '../services/page-visibility.service';
-import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
+import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, ORDER_DETAILS_TTL_MS, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
 import { addDays, isValidDashboardDate, lastDayOfMonth, parseIsoMonth, toIsoDate, todayIso } from '../utils/dashboard-dates';
 import { toDashboardError } from '../utils/dashboard-error';
 import { buildComparisonPhrase } from '../utils/comparison-phrase';
@@ -65,8 +67,13 @@ export class DashboardStore {
   readonly cities = signal<BlockState<CitiesData>>(createBlockState());
   readonly abcProducts = signal<AbcBlockState>(createAbcBlockState());
   readonly abcCustomers = signal<AbcBlockState>(createAbcBlockState());
+  readonly openOrderDetails = signal<BlockState<OpenOrdersData>>(createBlockState());
+  readonly ordersByPerson = signal<BlockState<PeopleData>>(createBlockState());
   readonly detail = signal<BlockState<SeriesData>>(createBlockState());
   readonly detailMetric = signal<SeriesMetric | null>(null);
+  /** Modal "Pedidos por pessoa" do período filtrado (aberto pelo cartão Pedidos). */
+  readonly isPeopleOpen = signal(false);
+  readonly peopleReference = signal<DashboardReference | null>(null);
   readonly detailReference = signal<DashboardReference | null>(null);
 
 
@@ -178,6 +185,18 @@ export class DashboardStore {
     );
   }
 
+  /** Detalhes dos pedidos em aberto (lista por etapa e pedidos por pessoa), carregados no hover e renovados após 60 s. */
+  loadOrderDetails(): void {
+    this.loadIfStale('order-details', this.openOrderDetails, () => this.api.getOpenOrders());
+  }
+
+  private loadIfStale<T>(key: string, target: WritableSignal<BlockState<T>>, request: () => Observable<DashboardEnvelope<T, unknown>>): void {
+    const state = target();
+    const isFresh = !!state.updatedAt && Date.now() - state.updatedAt.getTime() < ORDER_DETAILS_TTL_MS;
+    if (state.isLoading || (isFresh && !state.error)) return;
+    this.run(key, target, request());
+  }
+
   loadCities(): void {
     this.run('cities', this.cities, this.api.getCities(this.query()));
   }
@@ -225,6 +244,23 @@ export class DashboardStore {
   retryDetail(): void {
     const metric = this.detailMetric();
     if (metric) this.openDetail(metric);
+  }
+
+  openPeople(): void {
+    this.isPeopleOpen.set(true);
+    this.loadPeople();
+  }
+
+  loadPeople(): void {
+    this.ordersByPerson.set(createBlockState());
+    this.run('people', this.ordersByPerson, this.api.getOrdersByPerson(this.query()), (env) =>
+      this.peopleReference.set(env.meta.reference ?? null),
+    );
+  }
+
+  closePeople(): void {
+    this.subscriptions.get('people')?.unsubscribe();
+    this.isPeopleOpen.set(false);
   }
 
   closeDetail(): void {

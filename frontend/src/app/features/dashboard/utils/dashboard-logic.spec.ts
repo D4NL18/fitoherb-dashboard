@@ -152,14 +152,15 @@ describe('meta e sugestões', () => {
 });
 
 describe('KPIs do período', () => {
-  it('monta 5 cartões com margem em R$ + % e deltas em p.p.', () => {
+  it('monta 6 cartões com margem em R$ + % e deltas em p.p.', () => {
     const cards = buildKpiCards(makeOverview().kpis, 'MES', makeOverview().monthly);
-    expect(cards.map((c) => c.key)).toEqual(['margin', 'avgTicket', 'customers', 'ordersPerCustomer', 'skusPerOrder']);
+    expect(cards.map((c) => c.key)).toEqual(['margin', 'avgTicket', 'customers', 'orders', 'ordersPerCustomer', 'skusPerOrder']);
     expect(cards[0].secondaryText).toBe('37,0%');
     expect(cards[0].deltas[0]?.text).toBe('0,8 p.p.');
     expect(cards[0].deltas[1]?.tone).toBe('negative');
     expect(cards[0].sparkline?.length).toBe(12);
-    expect(cards[4].valueText).toBe('8,4 SKUs');
+    expect(cards[3].metric).toBeNull();
+    expect(cards[5].valueText).toBe('8,4 SKUs');
   });
 
   it('em ANO não mostra comparativo com o período anterior', () => {
