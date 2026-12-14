@@ -26,7 +26,6 @@ from src.modules.seller.domain.dashboard import (
 from src.modules.seller.domain.exceptions import (
     CustomerNotFoundError,
     SellerDatabaseUnavailableError,
-    SellerForbiddenError,
     SellerNotFoundError,
 )
 from src.modules.seller.domain.suggested_sale import (
@@ -131,7 +130,7 @@ class SellerService:
                 f_churn = pool.submit(repo.get_churn_histories, code, ref)
                 f_customers = pool.submit(repo.list_customers, code, ref)
                 f_catalog = pool.submit(repo.get_active_catalog)
-                f_rules = pool.submit(repo.get_cooccurrence_rules, ref)
+                f_rules = pool.submit(repo.get_cooccurrence_rules, code, ref)
                 f_warm = pool.submit(warm, code, ref) if warm else None
                 snapshot = f_snapshot.result()
                 if snapshot is None:
@@ -344,14 +343,12 @@ class SellerService:
             customers = repo.list_customers(s_code, ref)
             customer = next((c for c in customers if c.code == c_code), None)
             if customer is None:
-                owner = repo.get_customer_owner(c_code, ref)
-                if owner is not None and owner != s_code and is_seller_role:
-                    raise SellerForbiddenError("Acesso negado: cliente pertence à carteira de outro vendedor.")
+                # Cliente de outra carteira responde igual a "inexistente": nunca confirma que existe nem de quem é.
                 raise CustomerNotFoundError(f"Cliente '{c_code}' não encontrado na carteira do vendedor '{s_code}'.")
 
             purchases = repo.get_customer_sku_purchases(s_code, c_code, ref)
             catalog = repo.get_active_catalog()
-            rules = repo.get_cooccurrence_rules(ref)
+            rules = repo.get_cooccurrence_rules(s_code, ref)
             return customer, purchases, catalog, rules
 
         (customer, purchases, catalog, rules), source = self._run_with_fallback(_load)
@@ -437,9 +434,7 @@ class SellerService:
             customers = repo.list_customers(s_code, ref)
             customer = next((c for c in customers if c.code == c_code), None)
             if customer is None:
-                owner = repo.get_customer_owner(c_code, ref)
-                if owner is not None and owner != s_code and is_seller_role:
-                    raise SellerForbiddenError("Acesso negado: cliente pertence à carteira de outro vendedor.")
+                # Cliente de outra carteira responde igual a "inexistente": nunca confirma que existe nem de quem é.
                 raise CustomerNotFoundError(f"Cliente '{c_code}' não encontrado na carteira do vendedor '{s_code}'.")
             orders = repo.get_customer_recent_orders(s_code, c_code, ref, max_orders)
             return customer, orders
@@ -570,7 +565,7 @@ class SellerService:
         def _load(repo: object):
             customers = repo.list_customers(code, ref)
             catalog = repo.get_active_catalog()
-            rules = repo.get_cooccurrence_rules(ref)
+            rules = repo.get_cooccurrence_rules(code, ref)
             opportunities: List[dict] = []
             for cust in customers[:40]:
                 purchases = repo.get_customer_sku_purchases(code, cust.code, ref)

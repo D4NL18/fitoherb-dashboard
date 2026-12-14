@@ -182,14 +182,19 @@ def test_sem_token_recebe_401_na_area_do_vendedor(seller_hub_env, client):
     assert r.json()["code"] == "AUT-001"
 
 
-def test_seller_tentando_ver_cliente_de_outro_vendedor_recebe_403(seller_hub_env, client):
+def test_seller_tentando_ver_cliente_de_outro_vendedor_recebe_404_sem_confirmar_existencia(seller_hub_env, client):
     # Cliente 2010 pertence a V101; V100 não pode acessá-lo
     r = client.get(
         "/api/v1/seller/customers/2010/suggested-sale",
         headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
     )
-    assert r.status_code == 403
-    assert r.json()["code"] == "SLR-003"
+    assert r.status_code == 404
+    assert r.json()["code"] == "SLR-005"
+    inexistente = client.get(
+        "/api/v1/seller/customers/999999/suggested-sale",
+        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+    )
+    assert inexistente.json()["code"] == r.json()["code"]  # indistinguível de um cliente que não existe
 
 
 def test_cliente_inexistente_retorna_404(seller_hub_env, client):
@@ -369,3 +374,18 @@ def test_cross_sell_paginado_no_servidor_ordena_e_filtra_por_fornecedor(seller_h
 def test_cross_sell_sem_page_mantem_formato_antigo(seller_hub_env, client):
     data = _get(client, "/api/v1/seller/cross-sell").json()["data"]
     assert data["pagination"] is None and data["suppliers"] is None
+
+
+@pytest.mark.parametrize(
+    "caminho",
+    [
+        "/api/v1/dashboard/today",
+        "/api/v1/dashboard/overview?period=MES&date=2026-12-11",
+        "/api/v1/dashboard/orders/open",
+        "/api/v1/dashboard/orders/people?period=MES&date=2026-12-11",
+        "/api/v1/seller/list",
+    ],
+)
+def test_seller_nao_alcanca_dashboard_da_empresa_nem_lista_de_vendedores(seller_hub_env, client, caminho):
+    r = client.get(caminho, headers=_cookie(_token(role="SELLER", cod_vendedor="V100")))
+    assert r.status_code == 403

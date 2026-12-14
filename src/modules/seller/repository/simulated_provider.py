@@ -252,14 +252,6 @@ class SimulatedSellerProvider:
             )
         return records
 
-    def get_customer_owner(self, customer_code: str, reference_date: date) -> Optional[str]:
-        norm = customer_code.strip().upper()
-        for seller in SIMULATED_SELLERS:
-            for item in self._build_customers(seller.code, reference_date):
-                if item["code"] == norm:
-                    return seller.code
-        return None
-
     def get_customer_recent_orders(
         self,
         seller_code: str,
@@ -313,5 +305,5 @@ class SimulatedSellerProvider:
     def get_active_catalog(self) -> Dict[str, CatalogProduct]:
         return dict(SIMULATED_CATALOG)
 
-    def get_cooccurrence_rules(self, reference_date: date) -> List[CoOccurrenceRule]:
+    def get_cooccurrence_rules(self, seller_code: str, reference_date: date) -> List[CoOccurrenceRule]:
         return list(SIMULATED_RULES)

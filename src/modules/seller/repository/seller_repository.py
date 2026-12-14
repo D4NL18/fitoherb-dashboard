@@ -155,15 +155,6 @@ GROUP BY {CUSTOMER_CODE_EXPR}
 ORDER BY revenue_90d DESC, revenue_12m DESC
 """.strip()
 
-CUSTOMER_OWNERSHIP_SQL = f"""
-SELECT TOP 1 {SELLER_CODE_EXPR} AS seller_code
-FROM Externo01.Vendas v
-WHERE {SALES_FILTER}
-  AND {CUSTOMER_CODE_EXPR} = ?
-  AND v.[Data] >= ?
-ORDER BY v.[Data] DESC
-""".strip()
-
 CUSTOMER_SKU_PURCHASES_SQL = f"""
 SELECT {SKU_CODE_EXPR} AS sku,
        MAX(ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}')) AS name,
@@ -260,6 +251,7 @@ SELECT TOP 5000
        {SKU_CODE_EXPR} AS sku
 FROM Externo01.Vendas v
 WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND {SELLER_CODE_EXPR} = ?
   AND v.[Data] >= ? AND v.[Data] < ?
   AND v.[Valor Venda] > 0
 GROUP BY v.[Numero Nota], {SKU_CODE_EXPR}
@@ -274,7 +266,6 @@ ALL_SELLER_QUERIES: Dict[str, str] = {
     "seller_supplier_positivation": SELLER_SUPPLIER_POSITIVATION_SQL,
     "seller_product_positivation": SELLER_PRODUCT_POSITIVATION_SQL,
     "seller_customers": SELLER_CUSTOMERS_SQL,
-    "customer_ownership": CUSTOMER_OWNERSHIP_SQL,
     "customer_sku_purchases": CUSTOMER_SKU_PURCHASES_SQL,
     "seller_churn_order_dates": SELLER_CHURN_ORDER_DATES_SQL,
     "seller_sku_purchases": SELLER_SKU_PURCHASES_SQL,
@@ -500,13 +491,6 @@ class SellerRepository:
             )
         return customers
 
-    def get_customer_owner(self, customer_code: str, reference_date: date) -> Optional[str]:
-        since_18m = reference_date - timedelta(days=540)
-        rows = self._query("customer_ownership", (customer_code.strip().upper(), since_18m))
-        if not rows or rows[0][0] is None:
-            return None
-        return str(rows[0][0]).strip().upper()
-
     _SKU_CACHE_TTL_SECONDS = 600
 
     def _seller_sku_purchases(self, seller_code: str, reference_date: date) -> Dict[str, List[CustomerSkuPurchase]]:
@@ -633,13 +617,15 @@ class SellerRepository:
             for r in rows
         }
 
-    def get_cooccurrence_rules(self, reference_date: date) -> List[CoOccurrenceRule]:
-        return self._cached(("rules", reference_date), lambda: self._load_cooccurrence_rules(reference_date))
+    def get_cooccurrence_rules(self, seller_code: str, reference_date: date) -> List[CoOccurrenceRule]:
+        """Regras de venda cruzada calculadas SÓ com as notas do próprio vendedor (nunca com as de outros nem o total)."""
+        code = seller_code.strip().upper()
+        return self._cached(("rules", code, reference_date), lambda: self._load_cooccurrence_rules(code, reference_date))
 
-    def _load_cooccurrence_rules(self, reference_date: date) -> List[CoOccurrenceRule]:
+    def _load_cooccurrence_rules(self, code: str, reference_date: date) -> List[CoOccurrenceRule]:
         since_180d = reference_date - timedelta(days=180)
         end_excl = reference_date + timedelta(days=1)
-        rows = self._query("cooccurrence_baskets", (since_180d, end_excl))
+        rows = self._query("cooccurrence_baskets", (code, since_180d, end_excl))
         return _compute_cooccurrence_rules([(r[0], str(r[1]).strip()) for r in rows])
 
 
