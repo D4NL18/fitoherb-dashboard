@@ -199,7 +199,7 @@ async def verify_session_token(token: str, settings: HubAuthSettings, provider: 
     if not token or len(token) > MAX_TOKEN_LENGTH:
         raise InvalidSessionTokenError("token_ausente_ou_grande")
     try:
-        header = jwt.get_unverified_header(token)
+        header = jwt.get_unverified_header(token)  # NOSONAR S5659: só lê o header (kid/alg) para escolher a chave; a assinatura é verificada no jwt.decode abaixo
     except TOKEN_PARSE_ERRORS as exc:
         raise InvalidSessionTokenError("token_malformado") from exc
     if not isinstance(header, dict) or header.get("alg") != TOKEN_ALGORITHM:
