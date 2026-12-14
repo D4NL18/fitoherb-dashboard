@@ -57,23 +57,17 @@ describe('toDashboardError', () => {
 });
 
 describe('previsão do dia', () => {
-  it('escala a barra pela maior grandeza e posiciona o marcador da meta', () => {
-    const below = buildForecastBar(makeForecast({ invoiced: 50, toInvoice: 30, total: 80, dayGoal: 100 }));
-    expect(below.invoicedPct).toBeCloseTo(50);
-    expect(below.toInvoicePct).toBeCloseTo(30);
-    expect(below.goalMarkerPct).toBeCloseTo(100);
-
-    const above = buildForecastBar(makeForecast({ invoiced: 150, toInvoice: 50, total: 200, dayGoal: 100 }));
-    expect(above.goalMarkerPct).toBeCloseTo(50);
-    expect(above.invoicedPct + above.toInvoicePct).toBeCloseTo(100);
+  it('escala a barra pela previsão do dia (faturado + a faturar)', () => {
+    const bar = buildForecastBar(makeForecast({ invoiced: 50, toInvoice: 30, total: 80 }));
+    expect(bar.invoicedPct).toBeCloseTo(62.5);
+    expect(bar.toInvoicePct).toBeCloseTo(37.5);
+    expect(bar.invoicedPct + bar.toInvoicePct).toBeCloseTo(100);
   });
 
-  it('sem meta não há marcador; sem valores a barra fica vazia', () => {
-    expect(buildForecastBar(makeForecast({ dayGoal: null })).goalMarkerPct).toBeNull();
-    expect(buildForecastBar(makeForecast({ invoiced: 0, toInvoice: 0, total: 0, dayGoal: null }))).toEqual({
+  it('sem valores a barra fica vazia', () => {
+    expect(buildForecastBar(makeForecast({ invoiced: 0, toInvoice: 0, total: 0 }))).toEqual({
       invoicedPct: 0,
       toInvoicePct: 0,
-      goalMarkerPct: null,
     });
   });
 

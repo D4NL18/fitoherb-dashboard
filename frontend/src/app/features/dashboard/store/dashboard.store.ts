@@ -185,41 +185,32 @@ export class DashboardStore {
   setAbcQuery(kind: AbcKind, patch: Partial<AbcQuery>): void {
     const target = this.abcSignal(kind);
     target.update((s) => ({ ...s, query: { ...s.query, ...patch } }));
-    this.loadAbc(kind, true);
+    this.loadAbc(kind, 1);
   }
 
-  loadAbc(kind: AbcKind, shouldReset: boolean): void {
+  /** Carrega uma página (1-based) da Curva ABC; a lista mostra só essa página (paginação no servidor). */
+  loadAbc(kind: AbcKind, page = 1): void {
     const target = this.abcSignal(kind);
     const current = target();
-    const offset = shouldReset ? 0 : (current.data?.items.length ?? 0);
-    target.update((s) => ({ ...s, isLoading: shouldReset, isLoadingMore: !shouldReset, error: null }));
+    target.update((s) => ({ ...s, isLoading: true, error: null }));
     this.replaceSubscription(
       `abc-${kind}`,
       this.api
-        .getAbc({ ...this.query(), kind, q: current.query.q, cls: current.query.cls, limit: ABC_PAGE_SIZE, offset })
+        .getAbc({ ...this.query(), kind, q: current.query.q, cls: current.query.cls, limit: ABC_PAGE_SIZE, offset: (page - 1) * ABC_PAGE_SIZE })
         .subscribe({
           next: (env) =>
             target.update((s) => ({
               ...s,
               isLoading: false,
-              isLoadingMore: false,
               error: null,
               updatedAt: new Date(),
+              page,
               totalItems: env.meta.totalItems ?? env.data.total,
-              data: {
-                ...env.data,
-                items: shouldReset || !s.data ? env.data.items : [...s.data.items, ...env.data.items],
-              },
+              data: env.data,
             })),
-          error: (err: unknown) =>
-            target.update((s) => ({ ...s, isLoading: false, isLoadingMore: false, error: toDashboardError(err) })),
+          error: (err: unknown) => target.update((s) => ({ ...s, isLoading: false, error: toDashboardError(err) })),
         }),
     );
-  }
-
-  hasMoreAbc(kind: AbcKind): boolean {
-    const state = this.abcSignal(kind)();
-    return (state.data?.items.length ?? 0) < state.totalItems;
   }
 
   /** Drill-down de um KPI (P-193). */
@@ -268,8 +259,8 @@ export class DashboardStore {
         this.loadCities();
         break;
       default:
-        this.loadAbc('products', true);
-        this.loadAbc('customers', true);
+        this.loadAbc('products');
+        this.loadAbc('customers');
     }
   }
 

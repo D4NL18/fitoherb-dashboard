@@ -29,14 +29,14 @@ describe('TodayForecastCardComponent', () => {
     fixture.detectChanges();
   }
 
-  it('mostra o total, o selo "No caminho da meta" e os mini-cards', () => {
+  it('mostra o total e os mini-cards, sem meta do dia', () => {
     render();
     expect(el().textContent).toContain('R$ 280.000,00');
-    expect(el().querySelector('.tag-positive')?.textContent).toContain('No caminho da meta');
     expect(el().textContent).toContain('Ritmo atual');
     expect(el().textContent).toContain('Projeção às 18h');
-    expect(el().textContent).toContain('250%');
-    expect(el().querySelector('.bar__goal')).not.toBeNull();
+    expect(el().textContent).not.toContain('meta');
+    expect(el().querySelector('.bar__goal')).toBeNull();
+    expect(el().querySelector('.tag')).toBeNull();
   });
 
   it('destaca faturado e a faturar acima da previsão do dia', () => {
@@ -47,34 +47,10 @@ describe('TodayForecastCardComponent', () => {
     expect(el().querySelector('.total__value')?.textContent).toContain('R$ 280.000,00');
   });
 
-  it('muda o selo conforme o status (Atenção, Abaixo da meta)', () => {
-    render({ status: 'ATTENTION' });
-    expect(el().querySelector('.tag-warning')?.textContent).toContain('Atenção');
-    render({ status: 'BELOW' });
-    expect(el().querySelector('.tag-critical')?.textContent).toContain('Abaixo da meta');
-  });
-
-  it('sem meta: selo cinza, link "Definir meta" e sem marcador', () => {
-    const spy = jasmine.createSpy('defineGoal');
-    fixture.componentInstance.defineGoal.subscribe(spy);
-    render({ status: 'NO_GOAL', dayGoal: null, invoicedGoalPct: null, totalGoalPct: null });
-    expect(el().querySelector('.tag-neutral')?.textContent).toContain('Sem meta');
-    expect(el().querySelector('.bar__goal')).toBeNull();
-    const link = Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Definir meta'));
-    link?.click();
-    expect(spy).toHaveBeenCalled();
-  });
-
   it('antes do expediente exibe "Expediente não iniciado"', () => {
     render({ pacePerHour: null, projection18h: null, projection18hGoalPct: null, hoursLeft: 10 });
     expect(el().textContent).toContain('Expediente não iniciado');
     expect(el().textContent).not.toContain('Ritmo atual');
-  });
-
-  it('projeção abaixo de 100% da meta usa o indicador de queda', () => {
-    render({ projection18hGoalPct: 0.85 });
-    expect(el().querySelector('.mini__pct')?.textContent).toContain('▼');
-    expect(el().querySelector('.mini__pct')?.classList).toContain('is-negative');
   });
 });
 
@@ -158,18 +134,16 @@ describe('AbcTableComponent', () => {
     expect(spy).not.toHaveBeenCalled();
   }));
 
-  it('"Carregar mais" só aparece com mais itens no servidor', () => {
-    const spy = jasmine.createSpy('loadMore');
-    fixture.componentInstance.loadMore.subscribe(spy);
-    fixture.componentRef.setInput('hasMore', true);
-    render(loaded());
-    const button = Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Carregar mais'));
-    button?.click();
-    expect(spy).toHaveBeenCalled();
+  it('paginação numerada emite a página escolhida e some com uma só página', () => {
+    const spy = jasmine.createSpy('pageChange');
+    fixture.componentInstance.pageChange.subscribe(spy);
+    render({ ...loaded(), totalItems: 120, page: 1 });
+    const button = Array.from(el().querySelectorAll('.foot__buttons button')).find((b) => b.textContent?.trim() === '3') as HTMLButtonElement;
+    button.click();
+    expect(spy).toHaveBeenCalledWith(3);
 
-    fixture.componentRef.setInput('hasMore', false);
-    fixture.detectChanges();
-    expect(Array.from(el().querySelectorAll('button')).some((b) => b.textContent?.includes('Carregar mais'))).toBeFalse();
+    render({ ...loaded(), totalItems: 8, page: 1 });
+    expect(el().querySelector('.foot__buttons')).toBeNull();
   });
 
   it('exibe skeleton enquanto carrega e empty state sem resultados', () => {

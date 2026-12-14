@@ -16,7 +16,7 @@ export const TODAY_REFRESH_MS = 5 * 60 * 1000;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 /** Tamanho de página da Curva ABC (contrato: limit <= 200). */
-export const ABC_PAGE_SIZE = 50;
+export const ABC_PAGE_SIZE = 10;
 
 /** Limite de itens pedidos ao ranking (vendedor/fornecedor: top 15 + demais, P-184). */
 export const RANKING_REQUEST_LIMIT = 15;

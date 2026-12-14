@@ -3,12 +3,11 @@
  * e as seções diferidas Quem vende, Onde vende e Curva ABC (`@defer (on viewport)` com skeleton de mesma geometria).
  * Componente de composição: toda a lógica de estado está em `DashboardStore`; formatação em utils/pipes.
  */
-import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, computed, inject } from '@angular/core';
 import { AbcSectionComponent, WhereSectionComponent, WhoSectionComponent } from '../components/sections/sections.component';
 import { BlockErrorComponent } from '../components/block-error/block-error.component';
 import { DashboardHeaderComponent } from '../components/dashboard-header/dashboard-header.component';
 import { EmptyStateComponent } from '../components/empty-state/empty-state.component';
-import { GoalModalComponent } from '../components/goal-modal/goal-modal.component';
 import { KpiCardComponent } from '../components/kpi-card/kpi-card.component';
 import { KpiDetailModalComponent } from '../components/kpi-detail-modal/kpi-detail-modal.component';
 import { MonthlyRevenueChartComponent } from '../components/monthly-revenue-chart/monthly-revenue-chart.component';
@@ -44,7 +43,6 @@ import { buildDetailTitle } from '../utils/metric-format';
     MonthlyRevenueChartComponent,
     PeriodEvolutionChartComponent,
     KpiDetailModalComponent,
-    GoalModalComponent,
     BlockErrorComponent,
     EmptyStateComponent,
     SectionSkeletonComponent,
@@ -80,7 +78,7 @@ import { buildDetailTitle } from '../utils/metric-format';
           } @else {
           <div class="dsh-grid">
             <div class="dsh-span-7">
-              <app-dsh-today-forecast-card [forecast]="today.forecast" [businessEnd]="businessEnd()" (defineGoal)="openGoalModal()" />
+              <app-dsh-today-forecast-card [forecast]="today.forecast" [businessEnd]="businessEnd()" />
             </div>
             <div class="dsh-span-5">
               <app-dsh-today-ops-grid [invoices]="today.invoices" [openOrders]="today.openOrders" [avgTicket]="today.avgTicket" [customersServed]="today.customersServed" />
@@ -130,7 +128,6 @@ import { buildDetailTitle } from '../utils/metric-format';
                   [referenceDate]="store.referenceDate()"
                   [missingMonths]="missingGoalMonths()"
                   [toInvoice]="periodToInvoice()"
-                  (editGoal)="openGoalModal()"
                 />
               </div>
               @for (card of kpiCards(); track card.key; let first = $first; let last = $last) {
@@ -226,17 +223,12 @@ import { buildDetailTitle } from '../utils/metric-format';
         (closed)="store.closeDetail()"
       />
     }
-
-    @if (isGoalModalOpen()) {
-      <app-dsh-goal-modal [month]="goalMonth()" (saved)="onGoalSaved()" (closed)="isGoalModalOpen.set(false)" />
-    }
   `,
 })
 export class DashboardPageComponent implements OnInit {
   protected readonly store = inject(DashboardStore);
   protected readonly help = DASHBOARD_HELP;
   protected readonly kpiSkeletons = [0, 1, 2, 3];
-  protected readonly isGoalModalOpen = signal(false);
 
   protected readonly updatedLabel = computed(() => {
     const at = this.store.today().updatedAt;
@@ -277,7 +269,6 @@ export class DashboardPageComponent implements OnInit {
     return !!forecast && forecast.invoiced === 0 && forecast.toInvoice === 0;
   });
 
-  protected readonly goalMonth = computed(() => this.store.referenceDate().slice(0, 7));
   protected readonly detailTitle = computed(() => {
     const metric = this.store.detailMetric();
     return metric ? buildDetailTitle(metric, this.store.period(), this.store.detailReference()) : '';
@@ -296,14 +287,5 @@ export class DashboardPageComponent implements OnInit {
   protected kpiColumnClass(isFirst: boolean, isLast: boolean): string {
     const base = isFirst ? 'dsh-span-4' : 'dsh-span-3';
     return isLast ? `${base} dsh-span-last` : base;
-  }
-
-  protected openGoalModal(): void {
-    this.isGoalModalOpen.set(true);
-  }
-
-  protected onGoalSaved(): void {
-    this.isGoalModalOpen.set(false);
-    this.store.reloadAfterGoalChange();
   }
 }

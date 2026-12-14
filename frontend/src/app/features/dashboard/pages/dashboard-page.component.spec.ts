@@ -107,12 +107,13 @@ describe('DashboardPageComponent', () => {
     expect(el().querySelectorAll('app-dsh-kpi-card').length).toBe(0);
   });
 
-  it('sem meta cadastrada mostra o CTA "Definir meta de dezembro"', () => {
+  it('sem meta cadastrada avisa que a meta vem do ERP, sem botão de edição', () => {
     const noGoal = makeOverview();
     noGoal.goal = { ...noGoal.goal, source: 'NONE', value: null, achievedPct: null, expectedPctToDate: null, dailyGoal: null };
     api.getOverview.and.returnValue(of(envelope(noGoal)));
     render();
-    expect(el().textContent).toContain('Definir meta de');
+    expect(el().textContent).toContain('Nenhuma meta cadastrada no ERP');
+    expect(Array.from(el().querySelectorAll('button')).some((b) => b.textContent?.includes('Meta'))).toBeFalse();
   });
 
   it('abre o modal de detalhe ao ativar um KPI', () => {

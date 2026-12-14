@@ -216,6 +216,10 @@ export interface RankingItem {
   share: number;
   orders: number;
   lastYearDeltaPct: number | null;
+  /** Só no ranking de vendedores: meta do período (null = sem meta cadastrada). */
+  goal?: number | null;
+  /** Só no ranking de vendedores: fração faturado / meta (0,75 = 75%; pode passar de 1). */
+  goalPct?: number | null;
 }
 
 export interface RankingOthers {
@@ -392,12 +396,13 @@ export function createBlockState<T>(): BlockState<T> {
 
 export interface AbcBlockState extends BlockState<AbcData> {
   query: AbcQuery;
-  isLoadingMore: boolean;
+  /** Página atual (1-based) da lista paginada no servidor. */
+  page: number;
   totalItems: number;
 }
 
 export function createAbcBlockState(): AbcBlockState {
-  return { ...createBlockState<AbcData>(), query: { q: '', cls: null }, isLoadingMore: false, totalItems: 0 };
+  return { ...createBlockState<AbcData>(), query: { q: '', cls: null }, page: 1, totalItems: 0 };
 }
 
 /** Faixa de datas ISO (YYYY-MM-DD) inclusiva. */

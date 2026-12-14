@@ -1,6 +1,6 @@
 /**
  * Tabela da Curva ABC genérica (produtos/clientes, P-186): busca com debounce de 300 ms, chips A/B/C (toggle),
- * rolagem interna com cabeçalho fixo e "carregar mais" (paginação no servidor). Selos: A verde, B âmbar, C neutro.
+ * rolagem interna com cabeçalho fixo e paginação numerada (no servidor). Selos: A verde, B âmbar, C neutro.
  * Em celular cada linha vira duas linhas compactas (nº, nome e selo; depois valor e acumulado), sem rolagem horizontal.
  * A busca de clientes sai por POST (a store decide); aqui só se emite o termo normalizado.
  */
@@ -9,7 +9,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, debounceTime, filter, map } from 'rxjs';
 import { AbcBlockState, AbcClass, AbcQuery } from '../../models/dashboard.models';
 import { DshIntPipe, DshMoneyPipe, DshPercentPipe } from '../../pipes/dashboard-format.pipes';
-import { SEARCH_DEBOUNCE_MS, SEARCH_MAX_LENGTH } from '../../utils/dashboard-constants';
+import { pageButtons as buildPageButtons } from '../../utils/pagination';
+import { ABC_PAGE_SIZE, SEARCH_DEBOUNCE_MS, SEARCH_MAX_LENGTH } from '../../utils/dashboard-constants';
 import { normalizeSearchTerm } from '../../utils/text-search';
 import { InfoHelpComponent, InfoHelpContent } from '../../../../shared/components/info-help/info-help.component';
 import { BlockErrorComponent } from '../block-error/block-error.component';
@@ -93,14 +94,22 @@ const FULL = 100;
               </tbody>
             </table>
           </div>
-          <div class="foot">
-            <span class="dsh-caption">{{ data.items.length | dshInt }} de {{ state().totalItems | dshInt }} itens</span>
-            @if (hasMore()) {
-              <button type="button" class="dsh-btn is-small" [disabled]="state().isLoadingMore" (click)="loadMore.emit()">
-                {{ state().isLoadingMore ? 'Carregando…' : 'Carregar mais' }}
-              </button>
+          <nav class="foot" aria-label="Paginação da tabela">
+            <span class="dsh-caption">{{ range().from | dshInt }}–{{ range().to | dshInt }} de {{ state().totalItems | dshInt }} itens</span>
+            @if (totalPages() > 1) {
+              <div class="foot__buttons">
+                <button type="button" class="dsh-btn is-small" [disabled]="state().page <= 1 || state().isLoading" (click)="go(state().page - 1)" aria-label="Página anterior">‹</button>
+                @for (p of pageButtons(); track $index) {
+                  @if (p === null) {
+                    <span class="foot__gap" aria-hidden="true">…</span>
+                  } @else {
+                    <button type="button" class="dsh-btn is-small" [class.is-active]="p === state().page" [attr.aria-current]="p === state().page ? 'page' : null" [disabled]="state().isLoading" (click)="go(p)">{{ p }}</button>
+                  }
+                }
+                <button type="button" class="dsh-btn is-small" [disabled]="state().page >= totalPages() || state().isLoading" (click)="go(state().page + 1)" aria-label="Próxima página">›</button>
+              </div>
             }
-          </div>
+          </nav>
         }
       } @else if (state().isLoading) {
         <div class="skeleton" role="status" aria-busy="true">
@@ -118,10 +127,9 @@ export class AbcTableComponent {
   readonly titleId = input.required<string>();
   readonly help = input.required<InfoHelpContent>();
   readonly state = input.required<AbcBlockState>();
-  readonly hasMore = input(false);
 
   readonly queryChange = output<Partial<AbcQuery>>();
-  readonly loadMore = output<void>();
+  readonly pageChange = output<number>();
   readonly retry = output<void>();
 
   protected readonly classes = CLASSES;
@@ -129,6 +137,14 @@ export class AbcTableComponent {
   protected readonly skeletonRows = SKELETON_ROWS;
   protected readonly searchText = signal('');
   protected readonly counts = computed(() => this.state().data?.counts ?? { A: 0, B: 0, C: 0 });
+
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.state().totalItems / ABC_PAGE_SIZE)));
+  protected readonly pageButtons = computed(() => buildPageButtons(this.state().page, this.totalPages()));
+  protected readonly range = computed(() => {
+    const { page, totalItems } = this.state();
+    const from = totalItems === 0 ? 0 : (page - 1) * ABC_PAGE_SIZE + 1;
+    return { from, to: Math.min(totalItems, page * ABC_PAGE_SIZE) };
+  });
 
   protected readonly hasFilters = computed(() => !!this.state().query.q || !!this.state().query.cls);
 
@@ -166,6 +182,10 @@ export class AbcTableComponent {
 
   protected toggleClass(cls: AbcClass): void {
     this.queryChange.emit({ cls: this.state().query.cls === cls ? null : cls });
+  }
+
+  protected go(page: number): void {
+    if (page >= 1 && page <= this.totalPages() && page !== this.state().page) this.pageChange.emit(page);
   }
 
   protected cumPct(fraction: number): number {
