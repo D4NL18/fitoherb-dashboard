@@ -21,7 +21,9 @@ import {
   DashboardEnvelope,
   DashboardPeriod,
   DashboardReference,
+  OpenOrdersData,
   OverviewData,
+  PeopleData,
   RankingData,
   RankingDimension,
   SeriesData,
@@ -33,7 +35,7 @@ import {
 } from '../models/dashboard.models';
 import { DashboardApiService, PeriodQuery } from '../services/dashboard-api.service';
 import { PageVisibilityService } from '../services/page-visibility.service';
-import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
+import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, ORDER_DETAILS_TTL_MS, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
 import { addDays, isValidDashboardDate, lastDayOfMonth, parseIsoMonth, toIsoDate, todayIso } from '../utils/dashboard-dates';
 import { toDashboardError } from '../utils/dashboard-error';
 import { buildComparisonPhrase } from '../utils/comparison-phrase';
@@ -65,8 +67,13 @@ export class DashboardStore {
   readonly cities = signal<BlockState<CitiesData>>(createBlockState());
   readonly abcProducts = signal<AbcBlockState>(createAbcBlockState());
   readonly abcCustomers = signal<AbcBlockState>(createAbcBlockState());
+  readonly openOrderDetails = signal<BlockState<OpenOrdersData>>(createBlockState());
+  readonly ordersByPerson = signal<BlockState<PeopleData>>(createBlockState());
   readonly detail = signal<BlockState<SeriesData>>(createBlockState());
   readonly detailMetric = signal<SeriesMetric | null>(null);
+  /** Modal "Pedidos por pessoa" do período filtrado (aberto pelo cartão Pedidos). */
+  readonly isPeopleOpen = signal(false);
+  readonly peopleReference = signal<DashboardReference | null>(null);
   readonly detailReference = signal<DashboardReference | null>(null);
 
 
@@ -178,6 +185,18 @@ export class DashboardStore {
     );
   }
 
+  /** Detalhes dos pedidos em aberto (lista por etapa e pedidos por pessoa), carregados no hover e renovados após 60 s. */
+  loadOrderDetails(): void {
+    this.loadIfStale('order-details', this.openOrderDetails, () => this.api.getOpenOrders());
+  }
+
+  private loadIfStale<T>(key: string, target: WritableSignal<BlockState<T>>, request: () => Observable<DashboardEnvelope<T, unknown>>): void {
+    const state = target();
+    const isFresh = !!state.updatedAt && Date.now() - state.updatedAt.getTime() < ORDER_DETAILS_TTL_MS;
+    if (state.isLoading || (isFresh && !state.error)) return;
+    this.run(key, target, request());
+  }
+
   loadCities(): void {
     this.run('cities', this.cities, this.api.getCities(this.query()));
   }
@@ -185,41 +204,32 @@ export class DashboardStore {
   setAbcQuery(kind: AbcKind, patch: Partial<AbcQuery>): void {
     const target = this.abcSignal(kind);
     target.update((s) => ({ ...s, query: { ...s.query, ...patch } }));
-    this.loadAbc(kind, true);
+    this.loadAbc(kind, 1);
   }
 
-  loadAbc(kind: AbcKind, shouldReset: boolean): void {
+  /** Carrega uma página (1-based) da Curva ABC; a lista mostra só essa página (paginação no servidor). */
+  loadAbc(kind: AbcKind, page = 1): void {
     const target = this.abcSignal(kind);
     const current = target();
-    const offset = shouldReset ? 0 : (current.data?.items.length ?? 0);
-    target.update((s) => ({ ...s, isLoading: shouldReset, isLoadingMore: !shouldReset, error: null }));
+    target.update((s) => ({ ...s, isLoading: true, error: null }));
     this.replaceSubscription(
       `abc-${kind}`,
       this.api
-        .getAbc({ ...this.query(), kind, q: current.query.q, cls: current.query.cls, limit: ABC_PAGE_SIZE, offset })
+        .getAbc({ ...this.query(), kind, q: current.query.q, cls: current.query.cls, limit: ABC_PAGE_SIZE, offset: (page - 1) * ABC_PAGE_SIZE })
         .subscribe({
           next: (env) =>
             target.update((s) => ({
               ...s,
               isLoading: false,
-              isLoadingMore: false,
               error: null,
               updatedAt: new Date(),
+              page,
               totalItems: env.meta.totalItems ?? env.data.total,
-              data: {
-                ...env.data,
-                items: shouldReset || !s.data ? env.data.items : [...s.data.items, ...env.data.items],
-              },
+              data: env.data,
             })),
-          error: (err: unknown) =>
-            target.update((s) => ({ ...s, isLoading: false, isLoadingMore: false, error: toDashboardError(err) })),
+          error: (err: unknown) => target.update((s) => ({ ...s, isLoading: false, error: toDashboardError(err) })),
         }),
     );
-  }
-
-  hasMoreAbc(kind: AbcKind): boolean {
-    const state = this.abcSignal(kind)();
-    return (state.data?.items.length ?? 0) < state.totalItems;
   }
 
   /** Drill-down de um KPI (P-193). */
@@ -234,6 +244,23 @@ export class DashboardStore {
   retryDetail(): void {
     const metric = this.detailMetric();
     if (metric) this.openDetail(metric);
+  }
+
+  openPeople(): void {
+    this.isPeopleOpen.set(true);
+    this.loadPeople();
+  }
+
+  loadPeople(): void {
+    this.ordersByPerson.set(createBlockState());
+    this.run('people', this.ordersByPerson, this.api.getOrdersByPerson(this.query()), (env) =>
+      this.peopleReference.set(env.meta.reference ?? null),
+    );
+  }
+
+  closePeople(): void {
+    this.subscriptions.get('people')?.unsubscribe();
+    this.isPeopleOpen.set(false);
   }
 
   closeDetail(): void {
@@ -268,8 +295,8 @@ export class DashboardStore {
         this.loadCities();
         break;
       default:
-        this.loadAbc('products', true);
-        this.loadAbc('customers', true);
+        this.loadAbc('products');
+        this.loadAbc('customers');
     }
   }
 

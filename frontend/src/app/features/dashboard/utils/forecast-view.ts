@@ -23,24 +23,17 @@ export const FORECAST_STATUS_VIEW: Record<ForecastStatus, StatusView> = {
 export interface ForecastBarView {
   invoicedPct: number;
   toInvoicePct: number;
-  /** Posição do marcador da meta (0–100); `null` sem meta. */
-  goalMarkerPct: number | null;
 }
 
 const FULL_SCALE = 100;
 
-/**
- * A barra escala até 100% da maior grandeza (previsão ou meta): se a previsão ultrapassa a meta,
- * o marcador se desloca proporcionalmente (Design Plan §3.2).
- */
+/** A barra escala até 100% da previsão do dia: faturado sólido + a faturar hachurado. */
 export function buildForecastBar(forecast: TodayForecast): ForecastBarView {
-  const goal = forecast.dayGoal ?? 0;
-  const scaleMax = Math.max(forecast.total, forecast.invoiced + forecast.toInvoice, goal);
-  if (scaleMax <= 0) return { invoicedPct: 0, toInvoicePct: 0, goalMarkerPct: null };
+  const scaleMax = Math.max(forecast.total, forecast.invoiced + forecast.toInvoice);
+  if (scaleMax <= 0) return { invoicedPct: 0, toInvoicePct: 0 };
   return {
     invoicedPct: (forecast.invoiced / scaleMax) * FULL_SCALE,
     toInvoicePct: (forecast.toInvoice / scaleMax) * FULL_SCALE,
-    goalMarkerPct: goal > 0 ? (goal / scaleMax) * FULL_SCALE : null,
   };
 }
 

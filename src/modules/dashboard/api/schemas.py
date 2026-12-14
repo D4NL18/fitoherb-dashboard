@@ -139,6 +139,48 @@ class TodayData(CamelSchema):
     discount_by_seller: List[SellerDiscount]
 
 
+# ------------------------------------------------------------------ /orders
+class OpenOrderStage(CamelSchema):
+    stage: str
+    label: str
+    count: int
+    total: float
+
+
+class OpenOrderItem(CamelSchema):
+    number: int
+    stage: str
+    customer: str
+    seller: str
+    operator: Optional[str] = None
+    separator: Optional[str] = None
+    checker: Optional[str] = None
+    packer: Optional[str] = None
+    total: float
+    started_at: Optional[str] = None
+
+
+class OpenOrdersData(CamelSchema):
+    stages: List[OpenOrderStage]
+    orders: List[OpenOrderItem]
+
+
+class PersonOrders(CamelSchema):
+    name: str
+    orders: int
+    total: float
+
+
+class PeopleRole(CamelSchema):
+    role: str
+    label: str
+    people: List[PersonOrders]
+
+
+class PeopleData(CamelSchema):
+    roles: List[PeopleRole]
+
+
 # ------------------------------------------------------------------ /overview
 class Kpis(CamelSchema):
     revenue: Comparison
@@ -208,6 +250,9 @@ class RankingItem(CamelSchema):
     share: float
     orders: int
     last_year_delta_pct: Optional[float] = None
+    # Só no ranking de vendedores: meta do período (proporcional aos dias úteis) e fração atingida (faturado / meta).
+    goal: Optional[float] = None
+    goal_pct: Optional[float] = None
 
 
 class RankingOthers(CamelSchema):

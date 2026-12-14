@@ -32,6 +32,8 @@ const POPOVER_GAP_PX = 8;
 const FALLBACK_VIEWPORT_WIDTH = 1024;
 const FALLBACK_VIEWPORT_HEIGHT = 768;
 
+const HOVER_CLOSE_DELAY_MS = 150;
+
 let nextHelpInstanceId = 0;
 
 @Component({
@@ -52,6 +54,8 @@ export class InfoHelpComponent {
 
   private readonly helpId = `info-help-${++nextHelpInstanceId}`;
   private listenersAttached = false;
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
+  private isPinned = false;
 
   readonly topicLabel = input.required<string>();
   readonly content = input.required<InfoHelpContent>();
@@ -98,6 +102,7 @@ export class InfoHelpComponent {
             this.attachListeners();
             this.repositionPopover(dialogEl);
           } else {
+            this.isPinned = false;
             this.detachListeners();
           }
         });
@@ -106,14 +111,51 @@ export class InfoHelpComponent {
     );
 
     this.destroyRef.onDestroy(() => {
+      this.clearCloseTimer();
       this.detachListeners();
       this.coordinator.close(this.helpId);
     });
   }
 
+  /** Mouse: o guia abre no hover e o clique o "fixa" (continua aberto ao tirar o mouse); novo clique fecha. No toque, o toque abre e o toque seguinte fecha. */
   protected onToggle(event: MouseEvent): void {
     event.stopPropagation();
-    this.coordinator.toggle(this.helpId);
+    this.clearCloseTimer();
+    if (!this.isOpen()) {
+      this.isPinned = true;
+      this.coordinator.open(this.helpId);
+    } else if (!this.isPinned) {
+      this.isPinned = true; // aberto só pelo hover: o clique prende
+    } else {
+      this.isPinned = false;
+      this.coordinator.close(this.helpId);
+    }
+  }
+
+  protected onHoverEnter(): void {
+    this.clearCloseTimer();
+    if (!this.isOpen()) this.coordinator.open(this.helpId);
+  }
+
+  protected onHoverLeave(): void {
+    if (this.isPinned) return;
+    this.clearCloseTimer();
+    this.closeTimer = setTimeout(() => this.coordinator.close(this.helpId), HOVER_CLOSE_DELAY_MS);
+  }
+
+  protected onFocusIn(): void {
+    if (!this.isOpen()) this.coordinator.open(this.helpId);
+  }
+
+  protected onFocusOut(): void {
+    this.onHoverLeave();
+  }
+
+  private clearCloseTimer(): void {
+    if (this.closeTimer !== null) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = null;
+    }
   }
 
   protected closeAndRestoreFocus(): void {

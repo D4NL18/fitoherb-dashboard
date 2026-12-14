@@ -1,4 +1,4 @@
-<span class="info-help-root">
+<span class="info-help-root" (mouseenter)="onHoverEnter()" (mouseleave)="onHoverLeave()">
   <button
     #triggerBtn
     type="button"
@@ -11,6 +11,8 @@
     [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
     [attr.aria-controls]="dialogId"
     (click)="onToggle($event)"
+    (focus)="onFocusIn()"
+    (blur)="onFocusOut()"
   >
     <svg
       [attr.width]="size() === 'xs' ? 10 : 12"

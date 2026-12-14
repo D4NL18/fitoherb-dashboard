@@ -107,23 +107,6 @@
   }
 }
 
-.navbar-meta {
-  display: flex;
-  align-items: center;
-}
-
-.catalog-status-pill {
-  font-family: var(--font-family-body);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #FFFFFF !important;
-  background: var(--tag-bg-neutral, #3B423C);
-  border: 1px solid var(--feedback-neutral-border, #282D29);
-  padding: 4px 10px;
-  border-radius: var(--radius-xs, 4px);
-  white-space: nowrap;
-}
-
 .mobile-menu-toggle {
   display: none;
   background: transparent;
@@ -148,12 +131,6 @@
 @media (max-width: 1439.98px) {
   .nav-link {
     padding: 8px 12px;
-  }
-}
-
-@media (max-width: 1365.98px) {
-  .navbar-meta {
-    display: none;
   }
 }
 

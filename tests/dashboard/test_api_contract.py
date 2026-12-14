@@ -233,7 +233,8 @@ def test_goals_ciclo_completo_put_get_e_conflito(client):
     assert put.status_code == 200
     assert put.json()["data"]["month"] == "2026-12" and put.json()["meta"]["version"] == "1"
     listed = client.get(f"{BASE}/goals?year=2026").json()
-    assert listed["data"]["items"][0]["updatedBy"] == "diretoria" and listed["data"]["items"][0]["value"] == 4_800_000.0
+    # ADR-012: `updatedBy` vem só da identidade validada pelo middleware; um Basic avulso não é confiável
+    assert listed["data"]["items"][0]["updatedBy"] == "local" and listed["data"]["items"][0]["value"] == 4_800_000.0
     assert "segredo" not in str(listed)
     stale = client.put(f"{BASE}/goals/2026-12", json={"value": 5_000_000.0, "expectedVersion": "0"})
     assert stale.status_code == 409 and stale.json()["code"] == "DSH-003"

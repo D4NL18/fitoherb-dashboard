@@ -17,7 +17,9 @@
 
 - **Dashboard de Vendas (tela inicial):** ⏸️ Checkpoint da Etapa 2 em 2026-12-09 (`P-174..P-193`, `ADR-011`, contrato `dashboard-vendas.md`, Design Plan, parecer LGPD) · Agentes: PO/analista, arquiteto e designer consolidados pelo orquestrador; `privacy_officer` parecer prévio (Bypass: `dba` sem DDL, `ai_specialist` sem IA, `security` dedicado sem mudança de auth) · `STATE_Dashboard.md`
 
-**Último ID de regra alocado:** `P-193` (`P-174..P-199` reservados para o Dashboard de Vendas)
+- **Sessão do Hub Fitoherb (login único, só ADMIN):** Etapa 3 concluída na branch `feat/hub-por-cargo` em 2026-12-10 (`P-200..P-209`, `ADR-012` substitui o Basic P-033, `business_rules/hub.md` · pytest 1674 passed + 12 falhas pré-existentes de DB sem `.env` · Karma 583/589 com as mesmas 6 falhas do baseline · `ng build` OK) · Pendente: deploy depende das Fases 0/1 do hub (`api.fitoherb.com.br` + JWKS); até lá `AUTH_MODE=basic` como variável do repositório
+
+**Último ID de regra alocado:** `P-209` (`P-200..P-209` sessão do hub, ADR-012; `P-174..P-199` reservados para o Dashboard de Vendas)
 **Anterior:** `P-173` (`P-166..P-173` para F1 Sazonalidade v2; `P-150..P-165` reservados para Financeiro)
 - `P-150..P-165`: Financeiro (`business_rules/financeiro.md`, ADR-009)
 - `P-058..P-071` e `P-094`: F4 Cross-sell

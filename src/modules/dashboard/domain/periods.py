@@ -57,6 +57,20 @@ def week_start(ref: date) -> date:
     return ref - timedelta(days=ref.weekday())
 
 
+def full_period_bounds(period: Period, ref: date) -> "tuple[date, date]":
+    """Limites do período INTEIRO que contém `ref` (dia; segunda a domingo; mês; ano), usados para comparar com a meta."""
+    if period is Period.DIA:
+        return ref, ref
+    if period is Period.SEMANA:
+        monday = week_start(ref)
+        return monday, monday + timedelta(days=6)
+    if period is Period.MES:
+        first = ref.replace(day=1)
+        nxt = (first + timedelta(days=32)).replace(day=1)
+        return first, nxt - timedelta(days=1)
+    return date(ref.year, 1, 1), date(ref.year, 12, 31)
+
+
 def resolve_period(period: Period, ref: date) -> DateRange:
     """Intervalo do período corrente terminando em `ref` (P-174)."""
     if period is Period.DIA:

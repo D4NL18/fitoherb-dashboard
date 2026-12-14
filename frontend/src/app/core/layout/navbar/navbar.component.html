@@ -137,15 +137,5 @@
         </li>
       </ul>
     </nav>
-
-    <div class="navbar-meta">
-      <span class="catalog-status-pill tabular-nums">
-        @if (activeCatalogCount(); as count) {
-          Catálogo Ativo: {{ count | ptDecimal }} {{ count === 1 ? 'produto' : 'produtos' }}
-        } @else {
-          Catálogo Ativo
-        }
-      </span>
-    </div>
   </div>
 </header>

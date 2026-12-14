@@ -122,3 +122,15 @@ def test_period_parse_rejeita_valor_desconhecido():
     with pytest.raises(InvalidParametersError) as err:
         Period.parse("QUINZENA")
     assert err.value.fields == ("period",)
+
+
+def test_limites_do_periodo_inteiro_para_comparar_com_meta():
+    from datetime import date
+
+    from src.modules.dashboard.domain.periods import Period, full_period_bounds
+
+    ref = date(2026, 12, 10)  # quinta-feira
+    assert full_period_bounds(Period.DIA, ref) == (ref, ref)
+    assert full_period_bounds(Period.SEMANA, ref) == (date(2026, 12, 7), date(2026, 12, 13))
+    assert full_period_bounds(Period.MES, ref) == (date(2026, 12, 1), date(2026, 12, 31))
+    assert full_period_bounds(Period.ANO, ref) == (date(2026, 1, 1), date(2026, 12, 31))

@@ -130,6 +130,22 @@ class DashboardData:
         rows = self.cached(("erp_goals", year), ERP_GOALS_TTL_SECONDS, lambda: self.repository.erp_goals(first, last))
         return {month_key(r.month): r.value for r in rows}
 
+    def seller_goals(self, year: int) -> Dict[str, Dict[str, float]]:
+        """Metas mensais do ERP por vendedor: {codigo: {YYYY-MM: valor}}; falha de leitura degrada para 'sem meta'."""
+        first, last = date(year, 1, 1), date(year, 12, 1)
+
+        def load() -> Dict[str, Dict[str, float]]:
+            out: Dict[str, Dict[str, float]] = {}
+            for row in self.repository.erp_seller_goals(first, last):
+                out.setdefault(row.seller_code, {})[month_key(row.month)] = row.value
+            return out
+
+        try:
+            return self.cached(("erp_seller_goals", year), ERP_GOALS_TTL_SECONDS, load)
+        except Exception:  # noqa: BLE001 - metas são complemento do ranking; nunca derrubam a resposta
+            logger.warning("[DASHBOARD] Metas por vendedor indisponíveis; ranking sem meta individual.")
+            return {}
+
     def goals_document(self) -> GoalsDocument:
         return self._goals_cache.get_or_load(GOALS_CACHE_KEY, GOALS_CACHE_SECONDS, self._store.load)[0]
 

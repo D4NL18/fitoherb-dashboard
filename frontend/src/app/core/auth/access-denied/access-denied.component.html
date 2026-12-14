@@ -1,0 +1,12 @@
+<section class="access-denied" role="alert" aria-labelledby="access-denied-title">
+  <div class="access-denied__icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="28" height="28" focusable="false">
+      <path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 5a3 3 0 0 1 6 0v3H9V7Z" fill="currentColor" />
+    </svg>
+  </div>
+  <h1 id="access-denied-title" class="access-denied__title">Sem acesso a este serviço</h1>
+  <p class="access-denied__text">
+    Seu cargo não tem permissão para abrir o Dashboard Fitoherb. Se precisar de acesso, fale com um administrador.
+  </p>
+  <a class="access-denied__cta" [href]="hubUrl()">Voltar ao hub</a>
+</section>

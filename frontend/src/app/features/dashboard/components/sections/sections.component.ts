@@ -20,7 +20,7 @@ import { RankingCardComponent } from '../ranking-card/ranking-card.component';
       <div class="dsh-section__head"><h2 id="dsh-who-heading" class="dsh-section__title">Quem vende</h2></div>
       <div class="dsh-grid">
         <div class="dsh-span-6">
-          <app-dsh-ranking-card title="Ranking de vendedores" titleId="dsh-rank-seller" [block]="store.sellers()" [yoyLabel]="yoyLabel()" (retry)="store.loadRankings('SELLER')" />
+          <app-dsh-ranking-card title="Ranking de vendedores" titleId="dsh-rank-seller" [block]="store.sellers()" [yoyLabel]="yoyLabel()" [byGoal]="true" (retry)="store.loadRankings('SELLER')" />
         </div>
         <div class="dsh-span-6">
           <app-dsh-ranking-card title="Ranking de fornecedores" titleId="dsh-rank-supplier" [block]="store.suppliers()" [yoyLabel]="yoyLabel()" (retry)="store.loadRankings('SUPPLIER')" />
@@ -77,10 +77,9 @@ export class WhereSectionComponent implements OnInit {
             titleId="dsh-abc-products"
             [help]="help.abc"
             [state]="store.abcProducts()"
-            [hasMore]="store.hasMoreAbc('products')"
             (queryChange)="store.setAbcQuery('products', $event)"
-            (loadMore)="store.loadAbc('products', false)"
-            (retry)="store.loadAbc('products', true)"
+            (pageChange)="store.loadAbc('products', $event)"
+            (retry)="store.loadAbc('products')"
           />
         </div>
         <div class="dsh-span-6">
@@ -89,10 +88,9 @@ export class WhereSectionComponent implements OnInit {
             titleId="dsh-abc-customers"
             [help]="help.abc"
             [state]="store.abcCustomers()"
-            [hasMore]="store.hasMoreAbc('customers')"
             (queryChange)="store.setAbcQuery('customers', $event)"
-            (loadMore)="store.loadAbc('customers', false)"
-            (retry)="store.loadAbc('customers', true)"
+            (pageChange)="store.loadAbc('customers', $event)"
+            (retry)="store.loadAbc('customers')"
           />
         </div>
       </div>

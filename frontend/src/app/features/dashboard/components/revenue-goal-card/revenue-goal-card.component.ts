@@ -1,9 +1,9 @@
 /**
  * Card principal do período: faturamento (valor + comparativos MoM/YoY em % e R$), barra de meta com marcador do
- * "esperado até hoje", quanto falta e meta diária, botão ✎ Meta e CTA quando não há meta (P-185). Quando o período
+ * "esperado até hoje", quanto falta e meta diária (a meta vem sempre do ERP, sem edição manual). Quando o período
  * inclui hoje, mostra discretamente o valor dos pedidos em aberto ainda a faturar.
  */
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Comparison, DashboardPeriod, OverviewGoal } from '../../models/dashboard.models';
 import { DshCompactMoneyPipe, DshIntPipe, DshMoneyPipe, DshPercentPipe } from '../../pipes/dashboard-format.pipes';
 import { buildDelta, lastYearLabel, previousLabel } from '../../utils/delta';
@@ -26,9 +26,6 @@ import { DeltaComponent } from '../delta/delta.component';
           Faturamento
           <app-info-help topicLabel="Faturamento" [content]="help.revenue" size="xs" preferredAlign="start" />
         </h3>
-        <button type="button" class="dsh-btn is-small" aria-label="Editar meta de faturamento" (click)="editGoal.emit()">
-          <span aria-hidden="true">✎</span> Meta
-        </button>
       </header>
 
       <p class="dsh-value dsh-value--xl">
@@ -52,9 +49,6 @@ import { DeltaComponent } from '../delta/delta.component';
             <span class="goal__label">
               {{ view().label }}
               <strong class="dsh-num">{{ goal().value | dshCompactMoney }}</strong>
-              @if (view().sourceLabel; as source) {
-                <span class="goal__source">({{ source }})</span>
-              }
             </span>
             <strong class="dsh-num goal__pct">{{ goal().achievedPct | dshPercent }}</strong>
           </div>
@@ -79,8 +73,7 @@ import { DeltaComponent } from '../delta/delta.component';
             <p class="dsh-alert is-warning goal__warn">{{ view().missingMonths }} {{ view().missingMonths === 1 ? 'mês' : 'meses' }} sem meta cadastrada: a meta do ano está incompleta.</p>
           }
         } @else {
-          <p class="goal__empty">Nenhuma meta cadastrada para este período.</p>
-          <button type="button" class="dsh-btn is-primary is-small goal__cta" (click)="editGoal.emit()">{{ view().ctaLabel }}</button>
+          <p class="goal__empty">Nenhuma meta cadastrada no ERP para este período.</p>
         }
       </div>
     </article>
@@ -94,7 +87,6 @@ export class RevenueGoalCardComponent {
   readonly missingMonths = input(0);
   /** Valor dos pedidos em aberto a faturar; null/0 quando o período não inclui hoje. */
   readonly toInvoice = input<number | null>(null);
-  readonly editGoal = output<void>();
 
   protected readonly help = DASHBOARD_HELP;
   protected readonly spoken = computed(() => spokenMoney(this.revenue().value));

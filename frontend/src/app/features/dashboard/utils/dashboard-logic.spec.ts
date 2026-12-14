@@ -57,23 +57,17 @@ describe('toDashboardError', () => {
 });
 
 describe('previsão do dia', () => {
-  it('escala a barra pela maior grandeza e posiciona o marcador da meta', () => {
-    const below = buildForecastBar(makeForecast({ invoiced: 50, toInvoice: 30, total: 80, dayGoal: 100 }));
-    expect(below.invoicedPct).toBeCloseTo(50);
-    expect(below.toInvoicePct).toBeCloseTo(30);
-    expect(below.goalMarkerPct).toBeCloseTo(100);
-
-    const above = buildForecastBar(makeForecast({ invoiced: 150, toInvoice: 50, total: 200, dayGoal: 100 }));
-    expect(above.goalMarkerPct).toBeCloseTo(50);
-    expect(above.invoicedPct + above.toInvoicePct).toBeCloseTo(100);
+  it('escala a barra pela previsão do dia (faturado + a faturar)', () => {
+    const bar = buildForecastBar(makeForecast({ invoiced: 50, toInvoice: 30, total: 80 }));
+    expect(bar.invoicedPct).toBeCloseTo(62.5);
+    expect(bar.toInvoicePct).toBeCloseTo(37.5);
+    expect(bar.invoicedPct + bar.toInvoicePct).toBeCloseTo(100);
   });
 
-  it('sem meta não há marcador; sem valores a barra fica vazia', () => {
-    expect(buildForecastBar(makeForecast({ dayGoal: null })).goalMarkerPct).toBeNull();
-    expect(buildForecastBar(makeForecast({ invoiced: 0, toInvoice: 0, total: 0, dayGoal: null }))).toEqual({
+  it('sem valores a barra fica vazia', () => {
+    expect(buildForecastBar(makeForecast({ invoiced: 0, toInvoice: 0, total: 0 }))).toEqual({
       invoicedPct: 0,
       toInvoicePct: 0,
-      goalMarkerPct: null,
     });
   });
 
@@ -158,14 +152,15 @@ describe('meta e sugestões', () => {
 });
 
 describe('KPIs do período', () => {
-  it('monta 5 cartões com margem em R$ + % e deltas em p.p.', () => {
+  it('monta 6 cartões com margem em R$ + % e deltas em p.p.', () => {
     const cards = buildKpiCards(makeOverview().kpis, 'MES', makeOverview().monthly);
-    expect(cards.map((c) => c.key)).toEqual(['margin', 'avgTicket', 'customers', 'ordersPerCustomer', 'skusPerOrder']);
+    expect(cards.map((c) => c.key)).toEqual(['margin', 'avgTicket', 'customers', 'orders', 'ordersPerCustomer', 'skusPerOrder']);
     expect(cards[0].secondaryText).toBe('37,0%');
     expect(cards[0].deltas[0]?.text).toBe('0,8 p.p.');
     expect(cards[0].deltas[1]?.tone).toBe('negative');
     expect(cards[0].sparkline?.length).toBe(12);
-    expect(cards[4].valueText).toBe('8,4 SKUs');
+    expect(cards[3].metric).toBeNull();
+    expect(cards[5].valueText).toBe('8,4 SKUs');
   });
 
   it('em ANO não mostra comparativo com o período anterior', () => {

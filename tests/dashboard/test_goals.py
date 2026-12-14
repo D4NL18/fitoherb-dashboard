@@ -142,3 +142,32 @@ def test_validate_pct():
     for bad in (-0.01, 1.01):
         with pytest.raises(InvalidParametersError):
             validate_pct(bad, "lyPct")
+
+
+# ------------------------------------------------------------------ meta proporcional (ranking de vendedores)
+def test_meta_proporcional_mes_inteiro_devolve_a_meta_do_mes():
+    from src.modules.dashboard.domain.goals import prorated_goal
+
+    assert prorated_goal({"2026-12": 100000.0}, date(2026, 12, 1), date(2026, 12, 31), CAL) == pytest.approx(100000.0)
+
+
+def test_meta_proporcional_ano_inteiro_soma_os_meses_cadastrados():
+    from src.modules.dashboard.domain.goals import prorated_goal
+
+    metas = {"2026-01": 10.0, "2026-06": 20.0, "2026-12": 30.0}
+    assert prorated_goal(metas, date(2026, 1, 1), date(2026, 12, 31), CAL) == pytest.approx(60.0)
+
+
+def test_meta_proporcional_dia_util_e_fatia_dos_dias_uteis_do_mes():
+    from src.modules.dashboard.domain.goals import prorated_goal
+    from src.modules.dashboard.domain.workdays import month_end, workdays_in_range
+
+    dia = date(2026, 12, 10)  # quinta-feira, dia útil
+    uteis = workdays_in_range(date(2026, 12, 1), month_end(dia), CAL)
+    assert prorated_goal({"2026-12": 2100.0}, dia, dia, CAL) == pytest.approx(2100.0 / uteis)
+
+
+def test_meta_proporcional_sem_meta_no_intervalo_e_none():
+    from src.modules.dashboard.domain.goals import prorated_goal
+
+    assert prorated_goal({"2026-01": 10.0}, date(2026, 12, 1), date(2026, 12, 31), CAL) is None

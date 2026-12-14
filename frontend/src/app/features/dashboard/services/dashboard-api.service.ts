@@ -22,7 +22,9 @@ import {
   GoalSuggestionsData,
   GoalsData,
   GoalsMeta,
+  OpenOrdersData,
   OverviewData,
+  PeopleData,
   RankingData,
   RankingDimension,
   SeriesData,
@@ -59,6 +61,14 @@ export class DashboardApiService {
 
   getToday(): Observable<DashboardEnvelope<TodayData, TodayMeta>> {
     return this.http.get<DashboardEnvelope<TodayData, TodayMeta>>(`${this.baseUrl}/today`);
+  }
+
+  getOpenOrders(): Observable<DashboardEnvelope<OpenOrdersData>> {
+    return this.http.get<DashboardEnvelope<OpenOrdersData>>(`${this.baseUrl}/orders/open`);
+  }
+
+  getOrdersByPerson(query: PeriodQuery): Observable<DashboardEnvelope<PeopleData>> {
+    return this.http.get<DashboardEnvelope<PeopleData>>(`${this.baseUrl}/orders/people`, { params: this.periodParams(query) });
   }
 
   getOverview(query: PeriodQuery): Observable<DashboardEnvelope<OverviewData>> {
