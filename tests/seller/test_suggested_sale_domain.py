@@ -15,12 +15,11 @@ from src.modules.seller.domain.suggested_sale import (
     CoOccurrenceRule,
     CustomerSkuPurchase,
     URGENCY_CRITICAL,
-    URGENCY_OCCASIONAL,
-    URGENCY_REGULAR,
     URGENCY_SOON,
     build_cross_sell_items,
     build_replenishment_items,
     build_suggested_sale_plan,
+    RECENT_WINDOW_DAYS,
     compute_sku_cadence_days,
     compute_weighted_avg_qty,
 )
@@ -81,7 +80,8 @@ def test_replenishment_calcula_ruptura_negativa_e_classifica_urgencias_em_ordem(
     ]
 
     items = build_replenishment_items(purchases, reference_date=REF)
-    assert [i.sku for i in items] == ["SKU-CRIT", "SKU-SOON", "SKU-REG"]
+    # SKU-REG ainda está dentro do prazo (estoque estimado em 66%) e SKU-OCA idem: só entram os que estão no prazo de recompra.
+    assert [i.sku for i in items] == ["SKU-CRIT", "SKU-SOON"]
 
     crit = items[0]
     assert crit.urgency == URGENCY_CRITICAL
@@ -99,18 +99,38 @@ def test_replenishment_calcula_ruptura_negativa_e_classifica_urgencias_em_ordem(
     assert soon.stock_coverage_pct == 20.0
     assert soon.suggested_qty == 10
 
-    reg = items[2]
-    assert reg.urgency == URGENCY_REGULAR
-    assert reg.orders_count == 3
-    assert reg.suggested_qty == 8
+    # SKU OCASIONAL: 1 compra há 5 dias, cadência padrão 30d -> ainda não venceu o prazo, não é sugerido
+    assert build_replenishment_items([_purchase("SKU-OCA", 5, 4, 20.0, "CHA")], reference_date=REF) == []
 
-    # SKU OCASIONAL: 1 compra há 5 dias, cadência padrão 30d -> 25d restantes (>10d e >40% cobertura)
-    oca_items = build_replenishment_items([_purchase("SKU-OCA", 5, 4, 20.0, "CHA")], reference_date=REF)
-    assert len(oca_items) == 1
-    oca = oca_items[0]
-    assert oca.urgency == URGENCY_OCCASIONAL
-    assert oca.suggested_qty == 0
-    assert oca.estimated_total == 0.0
+
+def test_so_entra_na_reposicao_o_que_foi_comprado_na_janela_recente():
+    # Comprava a cada ~25 dias, mas a última compra foi há ~2 anos: parou de comprar, não é falta de estoque.
+    antigas = [_purchase("OLD", d, 2) for d in (760, 735, 710, 685)]
+    # Ritmo de ~25 dias e última compra há 40 dias: prazo vencido, entra.
+    vencidas = [_purchase("OK", d, 2) for d in (115, 90, 65, 40)]
+    catalogo = {
+        "OLD": CatalogProduct("OLD", "ANTIGO", "F", 10.0, 5),
+        "OK": CatalogProduct("OK", "ATUAL", "F", 10.0, 5),
+    }
+    itens = build_replenishment_items(antigas + vencidas, REF, catalogo)
+    assert [i.sku for i in itens] == ["OK"]
+    assert all(i.days_since_last_purchase <= RECENT_WINDOW_DAYS for i in itens)
+
+
+def test_item_comprado_na_janela_mas_ainda_dentro_do_prazo_nao_e_sugerido():
+    # Ritmo de ~30 dias e comprado há 5 dias: ainda tem estoque, não deve ser sugerido.
+    recentes = [_purchase("FRESCO", d, 4) for d in (125, 95, 65, 35, 5)]
+    catalogo = {"FRESCO": CatalogProduct("FRESCO", "F", "F", 10.0, 5)}
+    assert build_replenishment_items(recentes, REF, catalogo) == []
+
+
+def test_reposicao_considera_apenas_produtos_ativos_do_catalogo():
+    compras = [_purchase("ATIVO", d, 2) for d in (115, 90, 65, 40)] + [
+        _purchase("INATIVO", d, 2) for d in (115, 90, 65, 40)
+    ]
+    catalogo = {"ATIVO": CatalogProduct("ATIVO", "A", "F", 10.0, 5)}
+    itens = build_replenishment_items(compras, REF, catalogo)
+    assert [i.sku for i in itens] == ["ATIVO"]
 
 
 def test_cross_sell_filtra_comprados_180d_e_sem_estoque():

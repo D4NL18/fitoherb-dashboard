@@ -24,6 +24,11 @@ SOON_COVERAGE_PCT = 40.0
 SOON_DAYS_TO_STOCKOUT = 10
 REGULAR_MIN_ORDERS = 2
 
+# Reposição sugerida = o que o cliente comprou NA JANELA RECENTE e já está no prazo de comprar de novo. O ritmo (cadência) vem
+# do histórico completo; só entram SKUs com compra nos últimos RECENT_WINDOW_DAYS dias. Quem não compra um item há mais que
+# isso já parou de comprá-lo, e não está com o estoque acabando.
+RECENT_WINDOW_DAYS = 60
+
 URGENCY_CRITICAL = "CRITICO"
 URGENCY_SOON = "REPOR_EM_BREVE"
 URGENCY_REGULAR = "REGULAR"
@@ -248,7 +253,10 @@ def build_replenishment_items(
     catalog: Optional[Mapping[str, CatalogProduct]] = None,
 ) -> List[ReplenishmentItem]:
     """
-    Calcula previsão de estoque e lista priorizada de reposição para todos os SKUs do histórico do cliente.
+    Calcula previsão de estoque e lista priorizada de reposição para os SKUs do histórico do cliente.
+
+    Só entram produtos ATIVOS do catálogo (quando o catálogo é informado), comprados nos últimos RECENT_WINDOW_DAYS dias e
+    cujo prazo estimado de recompra (cadência do cliente naquele item) já venceu ou está próximo (CRITICO / REPOR_EM_BREVE).
     """
     if not purchases:
         return []
@@ -281,6 +289,14 @@ def build_replenishment_items(
         days_since = max(0, (reference_date - last_purchase_date).days)
         last_qty = round(daily_qtys[-1], 2)
 
+        # Apenas produtos ativos do catálogo (com preço, estoque e não inativos no ERP).
+        if catalog and sku not in catalog:
+            continue
+
+        # Só o que ele comprou na janela recente; o que parou de comprar há mais tempo não é falta de estoque.
+        if days_since > RECENT_WINDOW_DAYS:
+            continue
+
         avg_cadence = compute_sku_cadence_days(sorted_dates, customer_general_cadence)
         avg_qty = compute_weighted_avg_qty(daily_qtys)
 
@@ -302,6 +318,9 @@ def build_replenishment_items(
             days_to_stockout = 0
 
         urgency = classify_urgency(stock_coverage_pct, days_to_stockout, orders_count)
+        # Só sugere quando o prazo estimado de recompra venceu ou está perto; item ainda "em estoque" fica de fora.
+        if urgency not in (URGENCY_CRITICAL, URGENCY_SOON):
+            continue
         suggested_qty = (
             max(1, int(round(avg_qty)))
             if urgency in (URGENCY_CRITICAL, URGENCY_SOON, URGENCY_REGULAR)
