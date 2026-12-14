@@ -32,6 +32,7 @@ from src.modules.dashboard.repository.records import (
     RankRow,
     SalesDictionaries,
     SellerDiscountRow,
+    SellerGoalRow,
     StatusRow,
     to_float,
 )
@@ -183,6 +184,16 @@ GROUP BY g.Mesano_Met
 ORDER BY g.Mesano_Met
 """.strip()
 
+ERP_SELLER_GOALS_SQL = """
+SELECT UPPER(LTRIM(RTRIM(CAST(g.Vendedor_Met AS VARCHAR(50))))) AS seller_code,
+       g.Mesano_Met AS goal_month,
+       SUM(CAST(g.valor_Met AS DECIMAL(18,2))) AS goal_value
+FROM dbo.MetaMes g
+WHERE g.Empresa_met = ?
+  AND g.Mesano_Met >= ? AND g.Mesano_Met < ?
+GROUP BY UPPER(LTRIM(RTRIM(CAST(g.Vendedor_Met AS VARCHAR(50))))), g.Mesano_Met
+""".strip()
+
 ORDERS_BY_STATUS_SQL = f"""
 SELECT c.Status_CabPed AS status, COUNT(*) AS orders, SUM(CAST(c.Total_CabPed AS DECIMAL(18,2))) AS total
 FROM dbo.CabPedidos c
@@ -322,6 +333,7 @@ ALL_QUERIES: Dict[str, str] = {
     "abc_products": ABC_PRODUCTS_SQL,
     "abc_customers": ABC_CUSTOMERS_SQL,
     "erp_goals": ERP_GOALS_SQL,
+    "erp_seller_goals": ERP_SELLER_GOALS_SQL,
     "orders_by_status": ORDERS_BY_STATUS_SQL,
     "orders_by_hour": ORDERS_BY_HOUR_SQL,
     "order_composition": ORDER_COMPOSITION_SQL,
@@ -456,6 +468,12 @@ class DashboardRepository:
         end_exclusive = (last_month.replace(day=28) + timedelta(days=4)).replace(day=1)
         rows = self._query("erp_goals", (COMPANY_ID, first_month, end_exclusive))
         return [ErpGoal(_as_date(r[0]), to_float(r[1])) for r in rows]
+
+    def erp_seller_goals(self, first_month: date, last_month: date) -> List[SellerGoalRow]:
+        """`MetaMes` por vendedor e mês (somente leitura), para a meta individual do ranking de vendedores."""
+        end_exclusive = (last_month.replace(day=28) + timedelta(days=4)).replace(day=1)
+        rows = self._query("erp_seller_goals", (COMPANY_ID, first_month, end_exclusive))
+        return [SellerGoalRow(str(r[0]).strip().upper(), _as_date(r[1]), to_float(r[2])) for r in rows]
 
     # ------------------------------------------------------------------ Relatório do Dia
     def orders_by_status(self, day: date) -> List[StatusRow]:

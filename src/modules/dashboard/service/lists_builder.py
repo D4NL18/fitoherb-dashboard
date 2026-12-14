@@ -17,9 +17,22 @@ def _share(value: float, total: float) -> float:
     return round(safe_div(value, total), RATIO_DECIMALS)
 
 
-def build_rankings(current: Sequence[RankRow], last_year: Sequence[RankRow], limit: int, key_of: Callable[[str], str] = str) -> dict:
+def _goal_fields(revenue: float, goal: Optional[float]) -> dict:
+    if goal is None or goal <= 0:
+        return {"goal": None, "goal_pct": None}
+    return {"goal": round(goal, MONEY_DECIMALS), "goal_pct": round(revenue / goal, RATIO_DECIMALS)}
+
+
+def build_rankings(
+    current: Sequence[RankRow],
+    last_year: Sequence[RankRow],
+    limit: int,
+    key_of: Callable[[str], str] = str,
+    goal_of: Optional[Callable[[str], Optional[float]]] = None,
+) -> dict:
     """Ranking por faturamento: top `limit` + 'demais', com participação e variação YoY por chave (P-184).
-    `key_of` transforma a chave exposta (pseudônimo do vendedor, OBS-2); o pareamento com o ano anterior usa a chave crua."""
+    `key_of` transforma a chave exposta (pseudônimo do vendedor, OBS-2); o pareamento com o ano anterior usa a chave crua.
+    `goal_of` (só vendedores) devolve a meta do período pela chave crua; preenche `goal` e `goal_pct` (fração faturado / meta)."""
     total = sum(r.revenue for r in current)
     base = {r.key: r.revenue for r in last_year}
     ordered = sorted(current, key=lambda r: r.revenue, reverse=True)
@@ -27,6 +40,7 @@ def build_rankings(current: Sequence[RankRow], last_year: Sequence[RankRow], lim
         {
             "rank": index, "key": key_of(r.key), "name": r.name, "revenue": round(r.revenue, MONEY_DECIMALS),
             "share": _share(r.revenue, total), "orders": r.orders, "last_year_delta_pct": delta_pct(r.revenue, base.get(r.key)),
+            **_goal_fields(r.revenue, goal_of(r.key) if goal_of else None),
         }
         for index, r in enumerate(ordered[:limit], start=1)
     ]

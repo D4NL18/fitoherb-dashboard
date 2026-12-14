@@ -208,6 +208,9 @@ class RankingItem(CamelSchema):
     share: float
     orders: int
     last_year_delta_pct: Optional[float] = None
+    # Só no ranking de vendedores: meta do período (proporcional aos dias úteis) e fração atingida (faturado / meta).
+    goal: Optional[float] = None
+    goal_pct: Optional[float] = None
 
 
 class RankingOthers(CamelSchema):

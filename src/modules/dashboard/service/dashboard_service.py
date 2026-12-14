@@ -4,13 +4,13 @@ O serviço devolve dicionários em snake_case (serializados em camelCase pela ca
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from src.modules.dashboard.domain.abc import classify_abc
 from src.modules.dashboard.domain.constants import business_tz
 from src.modules.dashboard.domain.exceptions import InvalidParametersError
-from src.modules.dashboard.domain.goals import GoalInputs, daily_goal_for, month_key, parse_month, validate_goal, validate_pct
-from src.modules.dashboard.domain.periods import Period, last_year_range, previous_range, resolve_period, validate_reference_date
+from src.modules.dashboard.domain.goals import GoalInputs, daily_goal_for, month_key, parse_month, prorated_goal, validate_goal, validate_pct
+from src.modules.dashboard.domain.periods import Period, full_period_bounds, last_year_range, previous_range, resolve_period, validate_reference_date
 from src.modules.dashboard.domain.workdays import is_workday, load_holidays
 from src.modules.dashboard.repository.dashboard_repository import DashboardRepository
 from src.modules.dashboard.service.cache import TTL_TODAY_SECONDS
@@ -159,10 +159,24 @@ class DashboardService:
             cur, ly = r.spans.current, r.spans.last_year
             fetch = lambda span: getattr(self._data.source(span.start, span.end), method)(span.start, span.end)
             got = self._data.parallel({"cur": lambda: fetch(cur), "ly": lambda: fetch(ly)})
-            return build_rankings(got["cur"], got["ly"], limit, key_of)
+            return build_rankings(got["cur"], got["ly"], limit, key_of, self._seller_goal_of(r) if is_seller else None)
 
         data, age = self._data.responses.get_or_load(("rankings", r.period, r.ref, dim, limit), r.ttl, load)
         return ServiceResult(data, age, r.reference)
+
+    def _seller_goal_of(self, r: Any) -> Callable[[str], Optional[float]]:
+        """Meta (ERP, `MetaMes`) do vendedor para o período do ranking: semana proporcional aos dias úteis, mês e ano
+        inteiros; sem meta para o dia. A chave é o código cru do vendedor (a mesma de `RankRow.key`)."""
+        if r.period is Period.DIA:
+            return lambda _code: None  # sem meta do dia: no ranking diário a barra volta a ser proporcional ao líder
+        first, last = full_period_bounds(r.period, r.ref)
+        by_seller = self._data.seller_goals(r.ref.year)
+
+        def goal_of(seller_code: str) -> Optional[float]:
+            months = by_seller.get(str(seller_code).strip().upper())
+            return prorated_goal(months, first, last, self._cal) if months else None
+
+        return goal_of
 
     def get_cities(self, req: ReportRequest, uf: Optional[str]) -> ServiceResult:
         r = self._resolve(req)

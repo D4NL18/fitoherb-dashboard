@@ -97,6 +97,15 @@ class ErpGoal:
 
 
 @dataclass(frozen=True)
+class SellerGoalRow:
+    """Meta mensal de um vendedor (`MetaMes`), com o código do ERP normalizado (maiúsculas, sem espaços)."""
+
+    seller_code: str
+    month: date
+    value: float
+
+
+@dataclass(frozen=True)
 class BucketCount:
     bucket: date
     value: int

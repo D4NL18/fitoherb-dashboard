@@ -138,3 +138,18 @@ def test_goals_apos_gravar_invalida_cache_do_overview(repo, make_client):
     client.put("/api/v1/dashboard/goals/2026-12", json={"value": 1_000_000})
     after = client.get("/api/v1/dashboard/overview?period=MES&date=2026-12-09").json()["data"]["goal"]["source"]
     assert (before, after) == ("ERP_SELLERS", "DASHBOARD")
+
+
+def test_ranking_de_vendedores_traz_meta_e_percentual_atingido():
+    current = [RankRow("A1", "ANA", 150.0, 5), RankRow("B2", "BIA", 40.0, 3), RankRow("C3", "CLO", 10.0, 1)]
+    goals = {"A1": 200.0, "B2": 40.0}
+    data = build_rankings(current, [], limit=3, goal_of=goals.get)
+    por_nome = {i["name"]: i for i in data["items"]}
+    assert por_nome["ANA"]["goal"] == 200.0 and por_nome["ANA"]["goal_pct"] == 0.75
+    assert por_nome["BIA"]["goal_pct"] == 1.0
+    assert por_nome["CLO"]["goal"] is None and por_nome["CLO"]["goal_pct"] is None
+
+
+def test_ranking_sem_goal_of_mantem_campos_de_meta_nulos():
+    data = build_rankings([RankRow("1", "A", 10.0, 1)], [], limit=1)
+    assert data["items"][0]["goal"] is None and data["items"][0]["goal_pct"] is None
