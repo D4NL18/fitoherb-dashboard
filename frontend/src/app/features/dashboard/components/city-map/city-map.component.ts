@@ -1,7 +1,8 @@
 /**
  * Distribuição geográfica (Design Plan §3.12): mapa Leaflet (carregado só quando visível) com bolhas de raio ∝ √faturamento
  * e lista lateral com chips de UF, busca e sincronismo lista ↔ bolha. O mapa é `aria-hidden`: a lista é a alternativa acessível.
- * Em telas pequenas o mapa fica oculto por padrão, com o botão "Ver mapa".
+ * Em telas pequenas o mapa fica oculto por padrão, com o botão "Ver mapa". A lista lateral mostra só as principais cidades;
+ * "Ver todas" abre um modal com a tabela completa, paginada e com busca. O zoom do mapa responde à roda do mouse.
  */
 import { DOCUMENT } from '@angular/common';
 import {
@@ -40,8 +41,14 @@ import { formatCompactMoney } from '../../utils/dashboard-format';
 import { InfoHelpComponent } from '../../../../shared/components/info-help/info-help.component';
 import { BlockErrorComponent } from '../block-error/block-error.component';
 import { EmptyStateComponent } from '../empty-state/empty-state.component';
+import { ModalShellComponent } from '../modal-shell/modal-shell.component';
+import { pageButtons as buildPageButtons } from '../../utils/pagination';
+import { normalizeText } from '../../utils/text-search';
 
 const FULL = 100;
+/** Cidades exibidas na lista lateral; as demais ficam no modal "Ver todas". */
+const TOP_CITIES = 8;
+const ALL_CITIES_PAGE_SIZE = 10;
 const HIGHLIGHT_WEIGHT = 3;
 const BASE_WEIGHT = 1.5;
 /** Sem o token `--color-primary` resolvido, o Leaflet herda a cor do texto (nunca um hex fixo no código). */
@@ -68,7 +75,7 @@ export function heatTier(rank: number, count: number): number {
   selector: 'app-dsh-city-map',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DshCompactMoneyPipe, DshIntPipe, DshPercentPipe, InfoHelpComponent, BlockErrorComponent, EmptyStateComponent],
+  imports: [DshCompactMoneyPipe, DshIntPipe, DshPercentPipe, InfoHelpComponent, BlockErrorComponent, EmptyStateComponent, ModalShellComponent],
   styleUrl: './city-map.component.scss',
   template: `
     <article class="dsh-card" aria-labelledby="dsh-cities-title">
@@ -129,7 +136,7 @@ export function heatTier(rank: number, count: number): number {
               </label>
 
               <ol class="rows" [attr.aria-label]="'Cidades por faturamento'">
-                @for (city of filtered(); track key(city)) {
+                @for (city of topCities(); track key(city)) {
                   <li>
                     <button
                       type="button"
@@ -161,6 +168,12 @@ export function heatTier(rank: number, count: number): number {
                 }
               </ol>
 
+              @if (filtered().length > topCities().length) {
+                <button type="button" class="dsh-btn is-small see-all" (click)="openAll()">
+                  Ver todas as cidades ({{ data.items.length | dshInt }})
+                </button>
+              }
+
               <p class="foot dsh-caption">
                 {{ data.totals.cities | dshInt }} cidades em {{ data.totals.ufs | dshInt }} UFs
                 @if (data.topCity; as top) {
@@ -172,6 +185,59 @@ export function heatTier(rank: number, count: number): number {
               </p>
             </div>
           </div>
+
+          @if (isAllOpen()) {
+            <app-dsh-modal title="Todas as cidades" size="lg" (closed)="isAllOpen.set(false)">
+              <label class="search">
+                <span class="dsh-sr-only">Buscar cidade</span>
+                <input type="search" class="dsh-input" placeholder="Buscar cidade" [value]="allQuery()" (input)="onAllQuery($event)" />
+              </label>
+              <div class="all-table-wrap">
+                <table class="all-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="num">#</th>
+                      <th scope="col">Cidade</th>
+                      <th scope="col">UF</th>
+                      <th scope="col" class="num">Faturamento</th>
+                      <th scope="col" class="num">Pedidos</th>
+                      <th scope="col" class="num">Participação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (city of allPageRows(); track key(city)) {
+                      <tr>
+                        <td class="num dsh-num">{{ city.rank }}</td>
+                        <td>{{ city.city }}</td>
+                        <td>{{ city.uf }}</td>
+                        <td class="num dsh-num">{{ city.revenue | dshCompactMoney }}</td>
+                        <td class="num dsh-num">{{ city.orders | dshInt }}</td>
+                        <td class="num dsh-num">{{ city.share | dshPercent }}</td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="6" class="dsh-muted">Nenhuma cidade para a busca.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <nav class="all-pager" aria-label="Paginação das cidades">
+                <span class="dsh-caption">
+                  {{ allRange().from | dshInt }}–{{ allRange().to | dshInt }} de {{ allRange().total | dshInt }}
+                </span>
+                <div class="all-pager__buttons">
+                  <button type="button" class="dsh-btn is-small" [disabled]="allPage() <= 1" (click)="goAllPage(allPage() - 1)" aria-label="Página anterior">‹</button>
+                  @for (p of allPageButtons(); track $index) {
+                    @if (p === null) {
+                      <span class="all-pager__gap" aria-hidden="true">…</span>
+                    } @else {
+                      <button type="button" class="dsh-btn is-small" [class.is-active]="p === allPage()" [attr.aria-current]="p === allPage() ? 'page' : null" (click)="goAllPage(p)">{{ p }}</button>
+                    }
+                  }
+                  <button type="button" class="dsh-btn is-small" [disabled]="allPage() >= allTotalPages()" (click)="goAllPage(allPage() + 1)" aria-label="Próxima página">›</button>
+                </div>
+              </nav>
+            </app-dsh-modal>
+          }
         }
       } @else if (block().isLoading) {
         <div class="skeleton" aria-busy="true" aria-label="Carregando mapa">
@@ -206,6 +272,32 @@ export class CityMapComponent {
   protected readonly hasMapError = signal(false);
 
   protected readonly filtered = computed(() => filterCities(this.block().data?.items ?? [], this.selectedUf(), this.query()));
+  protected readonly topCities = computed(() => this.filtered().slice(0, TOP_CITIES));
+
+  // ---- modal "Ver todas": todas as cidades (sem filtro de UF), busca por nome e paginação no cliente
+  protected readonly isAllOpen = signal(false);
+  protected readonly allQuery = signal('');
+  protected readonly allPage = signal(1);
+  private readonly allFiltered = computed(() => {
+    const needle = normalizeText(this.allQuery().trim());
+    const items = this.block().data?.items ?? [];
+    return needle ? items.filter((c) => normalizeText(c.city).includes(needle)) : items;
+  });
+  protected readonly allTotalPages = computed(() => Math.max(1, Math.ceil(this.allFiltered().length / ALL_CITIES_PAGE_SIZE)));
+  protected readonly allPageRows = computed(() => {
+    const start = (Math.min(this.allPage(), this.allTotalPages()) - 1) * ALL_CITIES_PAGE_SIZE;
+    return this.allFiltered().slice(start, start + ALL_CITIES_PAGE_SIZE);
+  });
+  protected readonly allRange = computed(() => {
+    const total = this.allFiltered().length;
+    const from = total === 0 ? 0 : (this.allPage() - 1) * ALL_CITIES_PAGE_SIZE + 1;
+    return { from, to: Math.min(total, from + ALL_CITIES_PAGE_SIZE - 1), total };
+  });
+  /** Números de página: primeira, última e uma janela de 5 ao redor da atual (null = reticências). */
+  protected readonly allPageButtons = computed<(number | null)[]>(() => {
+    return buildPageButtons(this.allPage(), this.allTotalPages());
+  });
+
   private readonly maxRevenue = computed(() => this.filtered().reduce((acc, c) => Math.max(acc, c.revenue), 0));
   private readonly topShare = computed(() => this.block().data?.items.reduce((acc, c) => Math.max(acc, c.share), 0) ?? 0);
 
@@ -249,6 +341,21 @@ export class CityMapComponent {
     return top > 0 ? (city.share / top) * FULL : 0;
   }
 
+  protected openAll(): void {
+    this.allQuery.set('');
+    this.allPage.set(1);
+    this.isAllOpen.set(true);
+  }
+
+  protected onAllQuery(event: Event): void {
+    this.allQuery.set((event.target as HTMLInputElement).value);
+    this.allPage.set(1);
+  }
+
+  protected goAllPage(page: number): void {
+    if (page >= 1 && page <= this.allTotalPages()) this.allPage.set(page);
+  }
+
   protected clearFilters(): void {
     this.selectedUf.set(null);
     this.query.set('');
@@ -287,7 +394,7 @@ export class CityMapComponent {
       if (this.isDestroyed || this.mapEl()?.nativeElement !== el || this.map) return;
       this.leaflet = L;
       this.zone.runOutsideAngular(() => {
-        const map = L.map(el, { zoomControl: true, keyboard: false, scrollWheelZoom: false, attributionControl: true });
+        const map = L.map(el, { zoomControl: true, keyboard: false, scrollWheelZoom: true, attributionControl: true });
         L.tileLayer(MAP_TILE_URL, { attribution: MAP_ATTRIBUTION, className: MAP_TILE_CLASS, maxZoom: MAP_MAX_ZOOM }).addTo(map);
         this.map = map;
         this.layer = L.layerGroup().addTo(map);
