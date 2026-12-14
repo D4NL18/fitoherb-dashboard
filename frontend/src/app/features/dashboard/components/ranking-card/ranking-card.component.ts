@@ -68,11 +68,11 @@ const SKELETON_ROWS = Array.from({ length: RANKING_VISIBLE_ITEMS }, (_, i) => i)
             Faturamento <span aria-hidden="true">{{ arrow('revenue') }}</span>
           </button>
           @if (goalMode()) {
-            <button type="button" class="rank__sort" [class.is-active]="sortKey() === 'goal'" [attr.aria-sort]="ariaSort('goal')" (click)="sortBy('goal')">
+            <button type="button" class="rank__sort is-center" [class.is-active]="sortKey() === 'goal'" [attr.aria-sort]="ariaSort('goal')" (click)="sortBy('goal')">
               % da meta <span aria-hidden="true">{{ arrow('goal') }}</span>
             </button>
           }
-          <button type="button" class="rank__sort" [class.is-active]="sortKey() === 'yoy'" [attr.aria-sort]="ariaSort('yoy')" (click)="sortBy('yoy')">
+          <button type="button" class="rank__sort is-center" [class.is-active]="sortKey() === 'yoy'" [attr.aria-sort]="ariaSort('yoy')" (click)="sortBy('yoy')">
             {{ yoyLabel() }} <span aria-hidden="true">{{ arrow('yoy') }}</span>
           </button>
         </div>

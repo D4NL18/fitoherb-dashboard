@@ -49,9 +49,6 @@ import { DeltaComponent } from '../delta/delta.component';
             <span class="goal__label">
               {{ view().label }}
               <strong class="dsh-num">{{ goal().value | dshCompactMoney }}</strong>
-              @if (view().sourceLabel; as source) {
-                <span class="goal__source">({{ source }})</span>
-              }
             </span>
             <strong class="dsh-num goal__pct">{{ goal().achievedPct | dshPercent }}</strong>
           </div>
