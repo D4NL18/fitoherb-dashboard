@@ -104,8 +104,18 @@ class SellerCustomerListItem(BaseModel):
     revenue_90d: float
 
 
+class PaginationSchema(BaseModel):
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
 class SellerCustomersData(BaseModel):
     customers: List[SellerCustomerListItem]
+    # Preenchidos apenas na listagem paginada (`page` informado): paginação e todas as cidades da carteira (filtro).
+    pagination: Optional[PaginationSchema] = None
+    cities: Optional[List[str]] = None
 
 
 # ------------------------------------------------------------------ /seller/customers/{code}/suggested-sale
@@ -192,6 +202,9 @@ class SellerChurnCustomerSchema(BaseModel):
 class SellerChurnData(BaseModel):
     summary: ChurnSummarySchema
     customers: List[SellerChurnCustomerSchema]
+    # Só na listagem paginada (`page` informado): paginação e todas as cidades da carteira em churn.
+    pagination: Optional[PaginationSchema] = None
+    cities: Optional[List[str]] = None
 
 
 # ------------------------------------------------------------------ /seller/cross-sell
@@ -210,3 +223,39 @@ class CrossSellOpportunitySchema(BaseModel):
 
 class SellerCrossSellData(BaseModel):
     opportunities: List[CrossSellOpportunitySchema]
+    # Só na listagem paginada: paginação e todos os fornecedores das oportunidades (filtro).
+    pagination: Optional[PaginationSchema] = None
+    suppliers: Optional[List[str]] = None
+
+
+# ------------------------------------------------------------------ /seller/customers/{code}/purchases
+
+class PurchaseCustomerSchema(BaseModel):
+    code: str
+    name: str
+    city: str
+    uf: str
+    last_purchase_date: Optional[str] = None
+    days_since_last_purchase: int
+
+
+class PurchaseItemSchema(BaseModel):
+    sku: str
+    name: str
+    supplier: str
+    quantity: float
+    unit_price: float
+    total: float
+
+
+class PurchaseOrderSchema(BaseModel):
+    invoice_no: str
+    order_date: str
+    items_count: int
+    total: float
+    items: List[PurchaseItemSchema]
+
+
+class CustomerPurchasesData(BaseModel):
+    customer: PurchaseCustomerSchema
+    orders: List[PurchaseOrderSchema]

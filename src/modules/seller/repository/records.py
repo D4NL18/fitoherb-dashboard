@@ -52,3 +52,21 @@ class SellerMonthlySnapshot:
     customers_positivated: int
     by_supplier: tuple[SupplierPositivationRecord, ...]
     by_product: tuple[ProductPositivationRecord, ...]
+
+
+@dataclass(frozen=True)
+class OrderItemRecord:
+    sku: str
+    name: str
+    supplier: str
+    quantity: float
+    total: float
+
+
+@dataclass(frozen=True)
+class CustomerOrderRecord:
+    """Uma compra (nota) do cliente com seus itens."""
+
+    invoice_no: str
+    order_date: date
+    items: tuple

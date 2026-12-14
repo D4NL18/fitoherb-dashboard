@@ -280,3 +280,92 @@ def test_producao_falha_fechado_503_quando_erp_indisponivel(seller_hub_env, clie
     )
     assert r.status_code == 503
     assert r.json()["code"] == "SLR-503"
+
+
+# ------------------------------------------------------------------ Carteira paginada no servidor
+
+def _clientes_pagina(client, query):
+    return client.get(
+        f"/api/v1/seller/customers?{query}",
+        headers=_cookie(_token(role="SELLER", sub="carlos@fitoherb.example", cod_vendedor="v100")),
+    )
+
+
+def test_carteira_paginada_devolve_so_a_pagina_e_metadados(seller_hub_env, client):
+    r = _clientes_pagina(client, "page=1&page_size=2")
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert len(data["customers"]) <= 2
+    pag = data["pagination"]
+    assert pag["page"] == 1 and pag["page_size"] == 2
+    assert pag["total"] >= len(data["customers"])
+    assert pag["total_pages"] == max(1, -(-pag["total"] // 2))
+    assert isinstance(data["cities"], list)
+
+
+def test_carteira_paginada_ordena_no_servidor_asc_e_desc(seller_hub_env, client):
+    asc = _clientes_pagina(client, "page=1&page_size=100&sort=name&direction=asc").json()["data"]["customers"]
+    desc = _clientes_pagina(client, "page=1&page_size=100&sort=name&direction=desc").json()["data"]["customers"]
+    nomes = [c["name"].casefold() for c in asc]
+    assert nomes == sorted(nomes)
+    assert [c["name"] for c in desc] == [c["name"] for c in reversed(asc)]
+
+
+def test_carteira_paginada_filtra_por_cidade_e_pagina_alem_do_fim_vai_para_a_ultima(seller_hub_env, client):
+    todas = _clientes_pagina(client, "page=1&page_size=100").json()["data"]
+    cidade = todas["cities"][0]
+    filtrada = _clientes_pagina(client, f"page=1&page_size=100&city={cidade}").json()["data"]
+    assert filtrada["customers"] and all(c["city"] == cidade for c in filtrada["customers"])
+    alem = _clientes_pagina(client, "page=999&page_size=2").json()["data"]["pagination"]
+    assert alem["page"] == alem["total_pages"]
+
+
+def test_carteira_sem_page_mantem_o_formato_antigo(seller_hub_env, client):
+    data = _clientes_pagina(client, "limit=5").json()["data"]
+    assert data["pagination"] is None and data["cities"] is None
+    assert len(data["customers"]) <= 5
+
+
+def _get(client, path):
+    return client.get(
+        path,
+        headers=_cookie(_token(role="SELLER", sub="carlos@fitoherb.example", cod_vendedor="v100")),
+    )
+
+
+def test_churn_paginado_no_servidor_ordena_e_filtra_por_cidade(seller_hub_env, client):
+    base = _get(client, "/api/v1/seller/churn?page=1&page_size=100").json()["data"]
+    assert base["pagination"]["total"] == len(base["customers"])
+    assert isinstance(base["cities"], list)
+    pequena = _get(client, "/api/v1/seller/churn?page=1&page_size=2&sort=revenue&direction=desc").json()["data"]
+    assert len(pequena["customers"]) <= 2
+    assert pequena["pagination"]["total_pages"] == max(1, -(-pequena["pagination"]["total"] // 2))
+    receitas = [c["revenue_12m"] for c in pequena["customers"]]
+    assert receitas == sorted(receitas, reverse=True)
+    if base["cities"]:
+        cidade = base["cities"][0]
+        filtrado = _get(client, f"/api/v1/seller/churn?page=1&page_size=100&city={cidade}").json()["data"]
+        assert filtrado["customers"] and all(c["city"] == cidade for c in filtrado["customers"])
+
+
+def test_churn_sem_page_mantem_formato_antigo(seller_hub_env, client):
+    data = _get(client, "/api/v1/seller/churn").json()["data"]
+    assert data["pagination"] is None and data["cities"] is None
+
+
+def test_cross_sell_paginado_no_servidor_ordena_e_filtra_por_fornecedor(seller_hub_env, client):
+    base = _get(client, "/api/v1/seller/cross-sell?page=1&page_size=100").json()["data"]
+    assert base["pagination"]["total"] == len(base["opportunities"])
+    assert isinstance(base["suppliers"], list)
+    ordenado = _get(client, "/api/v1/seller/cross-sell?page=1&page_size=100&sort=price&direction=asc").json()["data"]
+    precos = [o["unit_price"] for o in ordenado["opportunities"]]
+    assert precos == sorted(precos)
+    if base["suppliers"]:
+        fornecedor = base["suppliers"][0]
+        filtrado = _get(client, f"/api/v1/seller/cross-sell?page=1&page_size=100&supplier={fornecedor}").json()["data"]
+        assert filtrado["opportunities"] and all(o["supplier"] == fornecedor for o in filtrado["opportunities"])
+
+
+def test_cross_sell_sem_page_mantem_formato_antigo(seller_hub_env, client):
+    data = _get(client, "/api/v1/seller/cross-sell").json()["data"]
+    assert data["pagination"] is None and data["suppliers"] is None

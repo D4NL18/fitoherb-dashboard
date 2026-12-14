@@ -11,8 +11,9 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 import logging
+import threading
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 import pyodbc
 
@@ -34,6 +35,8 @@ from src.modules.seller.domain.suggested_sale import (
     CustomerSkuPurchase,
 )
 from src.modules.seller.repository.records import (
+    CustomerOrderRecord,
+    OrderItemRecord,
     ProductPositivationRecord,
     SellerCustomerRecord,
     SellerInfoRecord,
@@ -42,6 +45,8 @@ from src.modules.seller.repository.records import (
 )
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 # Expressões SQL constantes (nenhuma entrada do usuário é interpolada)
 SELLER_CODE_EXPR = "UPPER(LTRIM(RTRIM(CAST(v.[Cod Vendedor] AS VARCHAR(50)))))"
@@ -179,16 +184,61 @@ GROUP BY {SKU_CODE_EXPR}, {SALE_DAY_EXPR}
 ORDER BY {SALE_DAY_EXPR} ASC
 """.strip()
 
-SELLER_CHURN_ORDER_DATES_SQL = f"""
-SELECT {CUSTOMER_CODE_EXPR} AS code,
-       {SALE_DAY_EXPR} AS order_date
+# Compras por SKU de TODOS os clientes do vendedor numa só consulta (antes: uma consulta por cliente, 25 por dashboard, cada
+# uma abrindo conexão no ERP lento). Filtro direto em [Cod Vendedor] para não estourar o TEMPDB (ver abaixo).
+SELLER_SKU_PURCHASES_SQL = f"""
+SELECT {CUSTOMER_CODE_EXPR} AS customer,
+       {SKU_CODE_EXPR} AS sku,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}')) AS name,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}')) AS supplier,
+       {SALE_DAY_EXPR} AS purchase_date,
+       SUM({QTY_VALUE}) AS qty,
+       CASE
+           WHEN SUM({QTY_VALUE}) > 0 THEN SUM({NET_VALUE}) / SUM({QTY_VALUE})
+           ELSE 0
+       END AS unit_price
 FROM Externo01.Vendas v
 WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Qtd Venda] > 0
+GROUP BY {CUSTOMER_CODE_EXPR}, {SKU_CODE_EXPR}, {SALE_DAY_EXPR}
+OPTION (MAXDOP 1, RECOMPILE)
+""".strip()
+
+# Filtro direto em [Cod Vendedor] (sargável) e sem GROUP BY/ORDER BY: com UPPER/LTRIM/CAST na coluna o SQL Server varre a
+# view inteira e estoura o TEMPDB do ERP (insufficient disk space). A deduplicação por dia e a ordenação ficam no Python.
+SELLER_CHURN_ORDER_DATES_SQL = f"""
+SELECT {CUSTOMER_CODE_EXPR} AS code,
+       v.[Data] AS order_date
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
   AND v.[Valor Venda] > 0
-GROUP BY {CUSTOMER_CODE_EXPR}, {SALE_DAY_EXPR}
-ORDER BY code, order_date ASC
+OPTION (MAXDOP 1, RECOMPILE)
+""".strip()
+
+# Últimas compras (linhas de nota) de UM cliente do vendedor. Filtros diretos nas colunas (sargável); as notas são agrupadas
+# no Python. TOP limita o volume; a última nota pode vir incompleta e é descartada quando o limite é atingido.
+CUSTOMER_RECENT_PURCHASES_LIMIT = 800
+CUSTOMER_RECENT_PURCHASES_SQL = f"""
+SELECT TOP {CUSTOMER_RECENT_PURCHASES_LIMIT}
+       v.[Numero Nota] AS invoice_no,
+       v.[Data] AS order_date,
+       {SKU_CODE_EXPR} AS sku,
+       ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}') AS name,
+       ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}') AS supplier,
+       {QTY_VALUE} AS qty,
+       {NET_VALUE} AS total
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Cod Vendedor] = ?
+  AND v.[Cod Cliente] = ?
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Valor Venda] > 0
+ORDER BY v.[Data] DESC, v.[Numero Nota] DESC
+OPTION (MAXDOP 1, RECOMPILE)
 """.strip()
 
 ACTIVE_CATALOG_SQL = f"""
@@ -227,6 +277,8 @@ ALL_SELLER_QUERIES: Dict[str, str] = {
     "customer_ownership": CUSTOMER_OWNERSHIP_SQL,
     "customer_sku_purchases": CUSTOMER_SKU_PURCHASES_SQL,
     "seller_churn_order_dates": SELLER_CHURN_ORDER_DATES_SQL,
+    "seller_sku_purchases": SELLER_SKU_PURCHASES_SQL,
+    "customer_recent_purchases": CUSTOMER_RECENT_PURCHASES_SQL,
     "active_catalog": ACTIVE_CATALOG_SQL,
     "cooccurrence_baskets": COOCCURRENCE_BASKETS_SQL,
 }
@@ -290,6 +342,29 @@ class SellerRepository:
 
     data_source = "ERP"
 
+    def __init__(self) -> None:
+        self._sku_lock = threading.Lock()
+        self._sku_cache: Dict[Tuple[str, date], Tuple[float, Dict[str, List[CustomerSkuPurchase]]]] = {}
+        self._cache_guard = threading.Lock()
+        self._key_locks: Dict[Tuple, threading.Lock] = {}
+        self._cache: Dict[Tuple, Tuple[float, object]] = {}
+
+    def _cached(self, key: Tuple, loader: Callable[[], T]) -> T:
+        """Cache curto em memória com trava por chave: chamadas paralelas à mesma consulta esperam a primeira."""
+        with self._cache_guard:
+            lock = self._key_locks.setdefault(key, threading.Lock())
+        with lock:
+            hit = self._cache.get(key)
+            if hit and time.monotonic() - hit[0] < self._SKU_CACHE_TTL_SECONDS:
+                return hit[1]  # type: ignore[return-value]
+            value = loader()
+            self._cache[key] = (time.monotonic(), value)
+            return value
+
+    def warm_sku_purchases(self, seller_code: str, reference_date: date) -> None:
+        """Carrega (e guarda em cache) as compras por SKU do vendedor; usado em paralelo com as demais consultas."""
+        self._seller_sku_purchases(seller_code.strip().upper(), reference_date)
+
     def _query(self, name: str, params: Sequence[object] = ()) -> List[tuple]:
         sql = ALL_SELLER_QUERIES[name]
         if not is_readonly_query(sql):
@@ -331,6 +406,18 @@ class SellerRepository:
         reference_date: date,
     ) -> Optional[SellerMonthlySnapshot]:
         code = seller_code.strip().upper()
+        return self._cached(
+            ("snapshot", code, month_start, month_end, reference_date),
+            lambda: self._load_monthly_snapshot(code, month_start, month_end, reference_date),
+        )
+
+    def _load_monthly_snapshot(
+        self,
+        code: str,
+        month_start: date,
+        month_end: date,
+        reference_date: date,
+    ) -> Optional[SellerMonthlySnapshot]:
         seller = self.get_seller_info(code)
         if seller is None:
             return None
@@ -386,6 +473,9 @@ class SellerRepository:
 
     def list_customers(self, seller_code: str, reference_date: date) -> List[SellerCustomerRecord]:
         code = seller_code.strip().upper()
+        return self._cached(("customers", code, reference_date), lambda: self._load_customers(code, reference_date))
+
+    def _load_customers(self, code: str, reference_date: date) -> List[SellerCustomerRecord]:
         since_90d = reference_date - timedelta(days=90)
         since_12m = reference_date - timedelta(days=365)
         end_excl = reference_date + timedelta(days=1)
@@ -417,32 +507,92 @@ class SellerRepository:
             return None
         return str(rows[0][0]).strip().upper()
 
+    _SKU_CACHE_TTL_SECONDS = 600
+
+    def _seller_sku_purchases(self, seller_code: str, reference_date: date) -> Dict[str, List[CustomerSkuPurchase]]:
+        """Compras por SKU de todos os clientes do vendedor, agrupadas por cliente (cache curto por vendedor/dia)."""
+        key = (seller_code, reference_date)
+        with self._sku_lock:
+            cached = self._sku_cache.get(key)
+            if cached and time.monotonic() - cached[0] < self._SKU_CACHE_TTL_SECONDS:
+                return cached[1]
+            since_18m = reference_date - timedelta(days=540)
+            end_excl = reference_date + timedelta(days=1)
+            rows = self._query("seller_sku_purchases", (seller_code, since_18m, end_excl))
+            by_customer: Dict[str, List[CustomerSkuPurchase]] = defaultdict(list)
+            for r in rows:
+                qty = _to_float(r[5])
+                if qty <= 0:
+                    continue
+                by_customer[str(r[0]).strip().upper()].append(
+                    CustomerSkuPurchase(
+                        sku=str(r[1]).strip(),
+                        name=str(r[2]).strip(),
+                        supplier=str(r[3]).strip(),
+                        purchase_date=_as_date(r[4]) or reference_date,
+                        quantity=qty,
+                        unit_price=round(_to_float(r[6]), 2),
+                    )
+                )
+            for purchases in by_customer.values():
+                purchases.sort(key=lambda p: p.purchase_date)
+            result = dict(by_customer)
+            self._sku_cache = {k: v for k, v in self._sku_cache.items() if k != key}
+            self._sku_cache[key] = (time.monotonic(), result)
+            return result
+
     def get_customer_sku_purchases(
         self,
         seller_code: str,
         customer_code: str,
         reference_date: date,
     ) -> List[CustomerSkuPurchase]:
-        since_18m = reference_date - timedelta(days=540)
+        by_customer = self._seller_sku_purchases(seller_code.strip().upper(), reference_date)
+        return list(by_customer.get(customer_code.strip().upper(), []))
+
+    def get_customer_recent_orders(
+        self,
+        seller_code: str,
+        customer_code: str,
+        reference_date: date,
+        max_orders: int = 10,
+    ) -> List[CustomerOrderRecord]:
+        """Últimas compras do cliente (mais recente primeiro), com os itens de cada nota."""
+        since = reference_date - timedelta(days=365)
         end_excl = reference_date + timedelta(days=1)
         rows = self._query(
-            "customer_sku_purchases",
-            (seller_code.strip().upper(), customer_code.strip().upper(), since_18m, end_excl),
+            "customer_recent_purchases",
+            (seller_code.strip().upper(), customer_code.strip().upper(), since, end_excl),
         )
-        return [
-            CustomerSkuPurchase(
-                sku=str(r[0]).strip(),
-                name=str(r[1]).strip(),
-                supplier=str(r[2]).strip(),
-                purchase_date=_as_date(r[3]) or reference_date,
-                quantity=_to_float(r[4]),
-                unit_price=round(_to_float(r[5]), 2),
+        truncated = len(rows) >= CUSTOMER_RECENT_PURCHASES_LIMIT
+        order: List[str] = []
+        by_invoice: Dict[str, Dict[str, object]] = {}
+        for r in rows:
+            key = str(r[0]).strip()
+            if key not in by_invoice:
+                order.append(key)
+                by_invoice[key] = {"date": _as_date(r[1]) or reference_date, "items": []}
+            by_invoice[key]["items"].append(  # type: ignore[union-attr]
+                OrderItemRecord(
+                    sku=str(r[2]).strip(),
+                    name=str(r[3]).strip(),
+                    supplier=str(r[4]).strip(),
+                    quantity=_to_float(r[5]),
+                    total=round(_to_float(r[6]), 2),
+                )
             )
-            for r in rows
-            if _to_float(r[4]) > 0
+        if truncated and len(order) > 1:
+            order = order[:-1]  # a última nota do limite pode estar incompleta
+        return [
+            CustomerOrderRecord(invoice_no=k, order_date=by_invoice[k]["date"], items=tuple(by_invoice[k]["items"]))  # type: ignore[arg-type]
+            for k in order[:max_orders]
         ]
 
     def get_churn_histories(self, seller_code: str, reference_date: date) -> List[SellerCustomerHistory]:
+        code = seller_code.strip().upper()
+        return self._cached(("churn", code, reference_date), lambda: self._load_churn_histories(seller_code, reference_date))
+
+    def _load_churn_histories(self, seller_code: str, reference_date: date) -> List[SellerCustomerHistory]:
         customers = self.list_customers(seller_code, reference_date)
         since_18m = reference_date - timedelta(days=540)
         end_excl = reference_date + timedelta(days=1)
@@ -452,6 +602,8 @@ class SellerRepository:
             d = _as_date(r[1])
             if d is not None:
                 dates_by_customer[str(r[0]).strip().upper()].append(d)
+        for customer_dates in dates_by_customer.values():
+            customer_dates[:] = sorted(set(customer_dates))
 
         return [
             SellerCustomerHistory(
@@ -466,6 +618,9 @@ class SellerRepository:
         ]
 
     def get_active_catalog(self) -> Dict[str, CatalogProduct]:
+        return self._cached(("catalog",), self._load_active_catalog)
+
+    def _load_active_catalog(self) -> Dict[str, CatalogProduct]:
         rows = self._query("active_catalog", (COMPANY_ID,))
         return {
             str(r[0]).strip(): CatalogProduct(
@@ -479,6 +634,9 @@ class SellerRepository:
         }
 
     def get_cooccurrence_rules(self, reference_date: date) -> List[CoOccurrenceRule]:
+        return self._cached(("rules", reference_date), lambda: self._load_cooccurrence_rules(reference_date))
+
+    def _load_cooccurrence_rules(self, reference_date: date) -> List[CoOccurrenceRule]:
         since_180d = reference_date - timedelta(days=180)
         end_excl = reference_date + timedelta(days=1)
         rows = self._query("cooccurrence_baskets", (since_180d, end_excl))

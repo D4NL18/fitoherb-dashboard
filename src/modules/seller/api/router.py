@@ -94,9 +94,27 @@ def get_seller_dashboard(
 def list_seller_customers(
     q: Optional[str] = Query(default=None, max_length=80),
     limit: int = Query(default=30, ge=1, le=200),
+    page: Optional[int] = Query(default=None, ge=1, description="Habilita a paginação (1 = primeira página)"),
+    page_size: int = Query(default=25, ge=1, le=100),
+    city: Optional[str] = Query(default=None, max_length=80),
+    sort: Optional[Literal["name", "city", "last_purchase", "days", "revenue"]] = Query(default=None),
+    direction: Literal["asc", "desc"] = Query(default="asc"),
     resolved_seller_code: str = Depends(resolve_seller_code),
     service: SellerService = Depends(get_seller_service),
 ):
+    if page is not None:
+        return _wrap(
+            service.list_customers_page(
+                resolved_seller_code,
+                q=q,
+                city=city,
+                sort=sort,
+                direction=direction,
+                page=page,
+                page_size=page_size,
+            ),
+            s.SellerCustomersData,
+        )
     return _wrap(
         service.list_customers(resolved_seller_code, q=q, limit=limit),
         s.SellerCustomersData,
@@ -125,6 +143,29 @@ def get_customer_suggested_sale(
 
 
 @seller_router.get(
+    "/customers/{customer_code}/purchases",
+    response_model=s.SellerEnvelope[s.CustomerPurchasesData],
+    summary="Últimas compras do cliente (notas e itens)",
+)
+def get_customer_purchases(
+    customer_code: str,
+    request: Request,
+    limit: int = Query(default=10, ge=1, le=30),
+    resolved_seller_code: str = Depends(resolve_seller_code),
+    service: SellerService = Depends(get_seller_service),
+):
+    return _wrap(
+        service.get_customer_purchases(
+            seller_code=resolved_seller_code,
+            customer_code=customer_code,
+            is_seller_role=is_seller_principal(request),
+            max_orders=limit,
+        ),
+        s.CustomerPurchasesData,
+    )
+
+
+@seller_router.get(
     "/churn",
     response_model=s.SellerEnvelope[s.SellerChurnData],
     summary="Clientes em risco de churn ou inativos na carteira",
@@ -132,11 +173,25 @@ def get_customer_suggested_sale(
 def get_seller_churn(
     status: Literal["ALL", "AT_RISK", "INACTIVE"] = Query(default="ALL"),
     q: Optional[str] = Query(default=None, max_length=80),
+    page: Optional[int] = Query(default=None, ge=1, description="Habilita a paginação (1 = primeira página)"),
+    page_size: int = Query(default=10, ge=1, le=100),
+    city: Optional[str] = Query(default=None, max_length=80),
+    sort: Optional[Literal["customer", "city", "status", "days", "revenue"]] = Query(default=None),
+    direction: Literal["asc", "desc"] = Query(default="asc"),
     resolved_seller_code: str = Depends(resolve_seller_code),
     service: SellerService = Depends(get_seller_service),
 ):
     return _wrap(
-        service.get_churn(resolved_seller_code, status=status, q=q),
+        service.get_churn(
+            resolved_seller_code,
+            status=status,
+            q=q,
+            page=page,
+            page_size=page_size,
+            city=city,
+            sort=sort,
+            direction=direction,
+        ),
         s.SellerChurnData,
     )
 
@@ -149,10 +204,24 @@ def get_seller_churn(
 def get_seller_cross_sell(
     q: Optional[str] = Query(default=None, max_length=80),
     limit: int = Query(default=40, ge=1, le=200),
+    page: Optional[int] = Query(default=None, ge=1, description="Habilita a paginação (1 = primeira página)"),
+    page_size: int = Query(default=10, ge=1, le=100),
+    supplier: Optional[str] = Query(default=None, max_length=80),
+    sort: Optional[Literal["customer", "product", "supplier", "price", "reason"]] = Query(default=None),
+    direction: Literal["asc", "desc"] = Query(default="asc"),
     resolved_seller_code: str = Depends(resolve_seller_code),
     service: SellerService = Depends(get_seller_service),
 ):
     return _wrap(
-        service.get_cross_sell(resolved_seller_code, q=q, limit=limit),
+        service.get_cross_sell(
+            resolved_seller_code,
+            q=q,
+            limit=limit,
+            page=page,
+            page_size=page_size,
+            supplier=supplier,
+            sort=sort,
+            direction=direction,
+        ),
         s.SellerCrossSellData,
     )

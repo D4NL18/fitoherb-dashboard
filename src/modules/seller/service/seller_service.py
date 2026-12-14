@@ -7,6 +7,7 @@ Orquestra o repositório ERP somente leitura (com fallback determinístico em de
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import os
@@ -53,6 +54,21 @@ def _is_production() -> bool:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _sort_and_paginate(items, keys, sort, direction, page, page_size):
+    """Ordena por `sort` (vazios no fim) e devolve (janela da página, metadados de paginação)."""
+    if sort in keys:
+        key = keys[sort]
+        present = [i for i in items if key(i) is not None]
+        missing = [i for i in items if key(i) is None]
+        present.sort(key=key, reverse=(direction == "desc"))
+        items = present + missing
+    total = len(items)
+    total_pages = max(1, -(-total // page_size))
+    page = min(max(1, page), total_pages)
+    window = items[(page - 1) * page_size : page * page_size]
+    return window, {"page": page, "page_size": page_size, "total": total, "total_pages": total_pages}
 
 
 def _matches_query(query: Optional[str], *fields: str) -> bool:
@@ -107,13 +123,25 @@ class SellerService:
         code = seller_code.strip().upper()
 
         def _load(repo: object):
-            snapshot = repo.get_monthly_snapshot(code, period.month_start, period.month_end, ref)
-            if snapshot is None:
-                raise SellerNotFoundError(f"Vendedor '{code}' não encontrado.")
-            churn_histories = repo.get_churn_histories(code, ref)
-            customers = repo.list_customers(code, ref)
-            catalog = repo.get_active_catalog()
-            rules = repo.get_cooccurrence_rules(ref)
+            # As consultas ao ERP são independentes e lentas (uma conexão cada): rodam em paralelo para o dashboard
+            # levar o tempo da mais lenta, e não a soma de todas. O repositório guarda o resultado em cache curto.
+            warm = getattr(repo, "warm_sku_purchases", None)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_snapshot = pool.submit(repo.get_monthly_snapshot, code, period.month_start, period.month_end, ref)
+                f_churn = pool.submit(repo.get_churn_histories, code, ref)
+                f_customers = pool.submit(repo.list_customers, code, ref)
+                f_catalog = pool.submit(repo.get_active_catalog)
+                f_rules = pool.submit(repo.get_cooccurrence_rules, ref)
+                f_warm = pool.submit(warm, code, ref) if warm else None
+                snapshot = f_snapshot.result()
+                if snapshot is None:
+                    raise SellerNotFoundError(f"Vendedor '{code}' não encontrado.")
+                churn_histories = f_churn.result()
+                customers = f_customers.result()
+                catalog = f_catalog.result()
+                rules = f_rules.result()
+                if f_warm:
+                    f_warm.result()
             # Calcula oportunidades de cross-sell para os principais clientes da carteira (até 25)
             cross_sell_count = 0
             for cust in customers[:25]:
@@ -196,6 +224,75 @@ class SellerService:
             },
         }
         return SellerServiceResult(data=data, seller_code=code, data_source=source, generated_at=_now_iso())
+
+    def list_customers_page(
+        self,
+        seller_code: str,
+        q: Optional[str] = None,
+        city: Optional[str] = None,
+        sort: Optional[str] = None,
+        direction: str = "asc",
+        page: int = 1,
+        page_size: int = 25,
+    ) -> SellerServiceResult:
+        """Carteira paginada no servidor: filtra (busca e cidade), ordena e devolve só a página pedida."""
+        ref = self._today_fn()
+        code = seller_code.strip().upper()
+        customers, source = self._run_with_fallback(lambda repo: repo.list_customers(code, ref))
+
+        # Todas as cidades da carteira (não só as da página) para alimentar o filtro.
+        cities = sorted({c.city.strip() for c in customers if c.city and c.city.strip()}, key=str.casefold)
+
+        filtered = [
+            c
+            for c in customers
+            if (not city or c.city == city) and _matches_query(q, c.code, c.name, c.city, c.uf)
+        ]
+
+        def days(c) -> Optional[int]:
+            return max(0, (ref - c.last_purchase_date).days) if c.last_purchase_date else None
+
+        keys = {
+            "name": lambda c: c.name.casefold(),
+            "city": lambda c: (c.city or "").casefold(),
+            "last_purchase": lambda c: c.last_purchase_date,
+            "days": days,
+            "revenue": lambda c: c.revenue_90d,
+        }
+        if sort in keys:
+            key = keys[sort]
+            present = [c for c in filtered if key(c) is not None]
+            missing = [c for c in filtered if key(c) is None]
+            present.sort(key=key, reverse=(direction == "desc"))
+            filtered = present + missing  # sem valor, sempre no fim
+
+        total = len(filtered)
+        total_pages = max(1, -(-total // page_size))
+        page = min(max(1, page), total_pages)
+        window = filtered[(page - 1) * page_size : page * page_size]
+
+        payload = [
+            {
+                "code": c.code,
+                "name": c.name,
+                "city": c.city,
+                "uf": c.uf,
+                "last_purchase_date": c.last_purchase_date.isoformat() if c.last_purchase_date else None,
+                "days_since_last_purchase": days(c),
+                "revenue_90d": round(c.revenue_90d, 2),
+            }
+            for c in window
+        ]
+        return SellerServiceResult(
+            data={
+                "customers": payload,
+                "pagination": {"page": page, "page_size": page_size, "total": total, "total_pages": total_pages},
+                "cities": cities,
+            },
+            seller_code=code,
+            data_source=source,
+            generated_at=_now_iso(),
+        )
 
     def list_customers(
         self,
@@ -324,11 +421,74 @@ class SellerService:
         }
         return SellerServiceResult(data=data, seller_code=s_code, data_source=source, generated_at=_now_iso())
 
+    def get_customer_purchases(
+        self,
+        seller_code: str,
+        customer_code: str,
+        is_seller_role: bool = False,
+        max_orders: int = 10,
+    ) -> SellerServiceResult:
+        """Últimas compras do cliente (notas com itens), para consulta rápida do vendedor."""
+        ref = self._today_fn()
+        s_code = seller_code.strip().upper()
+        c_code = customer_code.strip().upper()
+
+        def _load(repo: object):
+            customers = repo.list_customers(s_code, ref)
+            customer = next((c for c in customers if c.code == c_code), None)
+            if customer is None:
+                owner = repo.get_customer_owner(c_code, ref)
+                if owner is not None and owner != s_code and is_seller_role:
+                    raise SellerForbiddenError("Acesso negado: cliente pertence à carteira de outro vendedor.")
+                raise CustomerNotFoundError(f"Cliente '{c_code}' não encontrado na carteira do vendedor '{s_code}'.")
+            orders = repo.get_customer_recent_orders(s_code, c_code, ref, max_orders)
+            return customer, orders
+
+        (customer, orders), source = self._run_with_fallback(_load)
+
+        days_since = max(0, (ref - customer.last_purchase_date).days) if customer.last_purchase_date else 0
+        data = {
+            "customer": {
+                "code": customer.code,
+                "name": customer.name,
+                "city": customer.city,
+                "uf": customer.uf,
+                "last_purchase_date": customer.last_purchase_date.isoformat() if customer.last_purchase_date else None,
+                "days_since_last_purchase": days_since,
+            },
+            "orders": [
+                {
+                    "invoice_no": o.invoice_no,
+                    "order_date": o.order_date.isoformat(),
+                    "items_count": len(o.items),
+                    "total": round(sum(i.total for i in o.items), 2),
+                    "items": [
+                        {
+                            "sku": i.sku,
+                            "name": i.name,
+                            "supplier": i.supplier,
+                            "quantity": i.quantity,
+                            "unit_price": round(i.total / i.quantity, 2) if i.quantity > 0 else 0.0,
+                            "total": i.total,
+                        }
+                        for i in o.items
+                    ],
+                }
+                for o in orders
+            ],
+        }
+        return SellerServiceResult(data=data, seller_code=s_code, data_source=source, generated_at=_now_iso())
+
     def get_churn(
         self,
         seller_code: str,
         status: str = "ALL",
         q: Optional[str] = None,
+        page: Optional[int] = None,
+        page_size: int = 10,
+        city: Optional[str] = None,
+        sort: Optional[str] = None,
+        direction: str = "asc",
     ) -> SellerServiceResult:
         ref = self._today_fn()
         code = seller_code.strip().upper()
@@ -346,7 +506,30 @@ class SellerService:
             and _matches_query(q, c.code, c.name, c.city, c.uf)
         ]
 
+        pagination = None
+        cities = None
+        if page is not None:
+            cities = sorted({c.city.strip() for c in all_items if c.city and c.city.strip()}, key=str.casefold)
+            if city:
+                filtered = [c for c in filtered if c.city == city]
+            filtered, pagination = _sort_and_paginate(
+                filtered,
+                {
+                    "customer": lambda c: c.name.casefold(),
+                    "city": lambda c: (c.city or "").casefold(),
+                    "status": lambda c: c.status,
+                    "days": lambda c: c.days_since_last_purchase,
+                    "revenue": lambda c: c.revenue_12m,
+                },
+                sort,
+                direction,
+                page,
+                page_size,
+            )
+
         data = {
+            "pagination": pagination,
+            "cities": cities,
             "summary": {
                 "at_risk": at_risk_total,
                 "inactive": inactive_total,
@@ -375,6 +558,11 @@ class SellerService:
         seller_code: str,
         q: Optional[str] = None,
         limit: int = 40,
+        page: Optional[int] = None,
+        page_size: int = 10,
+        supplier: Optional[str] = None,
+        sort: Optional[str] = None,
+        direction: str = "asc",
     ) -> SellerServiceResult:
         ref = self._today_fn()
         code = seller_code.strip().upper()
@@ -420,6 +608,30 @@ class SellerService:
             )
         ]
         filtered.sort(key=lambda o: (-o["score"], o["customer_name"], o["sku"]))
+        if page is not None:
+            suppliers = sorted({o["supplier"].strip() for o in opportunities if o["supplier"].strip()}, key=str.casefold)
+            if supplier:
+                filtered = [o for o in filtered if o["supplier"] == supplier]
+            window, pagination = _sort_and_paginate(
+                filtered,
+                {
+                    "customer": lambda o: o["customer_name"].casefold(),
+                    "product": lambda o: o["product_name"].casefold(),
+                    "supplier": lambda o: o["supplier"].casefold(),
+                    "price": lambda o: o["unit_price"],
+                    "reason": lambda o: o["reason"].casefold(),
+                },
+                sort,
+                direction,
+                page,
+                page_size,
+            )
+            return SellerServiceResult(
+                data={"opportunities": window, "pagination": pagination, "suppliers": suppliers},
+                seller_code=code,
+                data_source=source,
+                generated_at=_now_iso(),
+            )
         return SellerServiceResult(
             data={"opportunities": filtered[:limit]},
             seller_code=code,

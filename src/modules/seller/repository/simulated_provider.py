@@ -260,6 +260,15 @@ class SimulatedSellerProvider:
                     return seller.code
         return None
 
+    def get_customer_recent_orders(
+        self,
+        seller_code: str,
+        customer_code: str,
+        reference_date: date,
+        max_orders: int = 10,
+    ) -> list:
+        return []
+
     def get_customer_sku_purchases(
         self,
         seller_code: str,
