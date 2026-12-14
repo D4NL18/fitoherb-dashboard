@@ -3,16 +3,14 @@
  * Mesmo padrão de nav-link com routerLinkActive, ícone SVG decorativo e title; aparece também no menu mobile.
  */
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { catalogResponse } from '../../../features/analytics/testing/cross-sell-test-data';
 import { NavbarComponent } from './navbar.component';
 
 describe('NavbarComponent', () => {
   let fixture: ComponentFixture<NavbarComponent>;
   let element: HTMLElement;
-  let httpMock: HttpTestingController;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -21,16 +19,7 @@ describe('NavbarComponent', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(NavbarComponent);
     element = fixture.nativeElement as HTMLElement;
-    httpMock = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    httpMock.match('/api/v1/analytics/products').forEach((req) =>
-      req.flush(catalogResponse()),
-    );
-    fixture.detectChanges();
-  });
-
-  afterEach(() => {
-    httpMock.verify();
   });
 
   function analyticsLink(): HTMLAnchorElement | null {
@@ -69,9 +58,7 @@ describe('NavbarComponent', () => {
     expect(element.querySelector('nav.mobile-open a[href="/analytics"]')).not.toBeNull();
   });
 
-  it('exibe dinamicamente a quantidade real de produtos ativos retornada pelo catálogo', () => {
-    const pill = element.querySelector('.catalog-status-pill') as HTMLElement;
-    expect(pill).not.toBeNull();
-    expect(pill.textContent?.replace(/\s+/g, ' ').trim()).toBe('Catálogo Ativo: 4 produtos');
+  it('não exibe mais a tag de catálogo ativo', () => {
+    expect(element.querySelector('.catalog-status-pill')).toBeNull();
   });
 });
