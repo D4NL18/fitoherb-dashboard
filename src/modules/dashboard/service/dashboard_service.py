@@ -36,6 +36,7 @@ from src.modules.dashboard.service.overview_builder import (
     goal_curve_for,
     validate_metric,
 )
+from src.modules.dashboard.service.orders_builder import build_open_orders, build_people_metrics
 from src.modules.dashboard.service.pseudonym import pseudonymize, pseudonymize_seller
 from src.modules.dashboard.service.series_builder import build_series, hourly_points
 from src.modules.dashboard.service.service_models import (
@@ -101,6 +102,25 @@ class DashboardService:
         if day.day != 1:
             revenue = {s.day: s.revenue for s in self._data.sales_between(day.replace(day=1), day - timedelta(days=1))}
         return daily_goal_for(day, GoalInputs(self._data.goal_sources(day.year).effective(), revenue, self._cal))
+
+    # ------------------------------------------------------------------ pedidos do dia
+    def get_open_orders(self) -> ServiceResult:
+        """Pedidos de hoje ainda em fluxo, com cliente, vendedor e responsáveis por etapa (cache de 60 s)."""
+        day = self._data.today()
+        data, age = self._data.responses.get_or_load(
+            ("open_orders", day), TTL_TODAY_SECONDS, lambda: build_open_orders(self._repo.open_orders(day), day),
+        )
+        return ServiceResult(data, age)
+
+    def get_orders_by_person(self, req: ReportRequest) -> ServiceResult:
+        """Pedidos do período por pessoa e papel (digitou, vendeu, separou, conferiu, embalou)."""
+        r = self._resolve(req)
+        current = r.spans.current
+        data, age = self._data.responses.get_or_load(
+            ("orders_by_person", r.period, r.ref), r.ttl,
+            lambda: build_people_metrics(self._repo.orders_by_person(current.start, current.end)),
+        )
+        return ServiceResult(data, age, r.reference)
 
     # ------------------------------------------------------------------ /overview
     def get_overview(self, req: ReportRequest) -> ServiceResult:

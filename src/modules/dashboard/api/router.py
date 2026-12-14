@@ -68,6 +68,22 @@ def get_today(service: DashboardService = Depends(get_dashboard_service)):
     return s.Envelope(data=s.TodayData.model_validate(result.data), meta=meta)
 
 
+@dashboard_router.get("/orders/open", response_model=s.Envelope[s.OpenOrdersData, s.BaseMeta], summary="Pedidos em aberto de hoje por etapa")
+def get_open_orders(service: DashboardService = Depends(get_dashboard_service)):
+    result = service.get_open_orders()
+    return s.Envelope(data=s.OpenOrdersData.model_validate(result.data), meta=s.BaseMeta(**_base_meta(result)))
+
+
+@dashboard_router.get("/orders/people", response_model=s.Envelope[s.PeopleData, s.BaseMeta], summary="Pedidos do período por pessoa e papel")
+def get_orders_by_person(
+    period: PeriodParam = Query(default=PeriodParam.MES),
+    date: Optional[Date] = Query(default=None),
+    service: DashboardService = Depends(get_dashboard_service),
+):
+    result = service.get_orders_by_person(ReportRequest(period.value, date))
+    return s.Envelope(data=s.PeopleData.model_validate(result.data), meta=s.BaseMeta(**_base_meta(result)))
+
+
 @dashboard_router.get("/overview", response_model=s.Envelope[s.OverviewData, s.BaseMeta], summary="KPIs do período")
 def get_overview(
     period: PeriodParam = Query(default=PeriodParam.MES),

@@ -15,7 +15,7 @@ import pyodbc
 
 from src.core.database import DatabaseSecurityError, get_db_connection_string, is_readonly_query
 from src.modules.dashboard.domain.exceptions import DatabaseUnavailableError, QueryTimeoutError
-from src.modules.dashboard.domain.order_stages import COUNTED_STATUSES
+from src.modules.dashboard.domain.order_stages import COUNTED_STATUSES, IN_FLOW_STATUSES
 from src.modules.dashboard.repository.records import (
     AbcRow,
     BucketCount,
@@ -28,6 +28,8 @@ from src.modules.dashboard.repository.records import (
     GrainRow,
     HourRow,
     MovementTotals,
+    OpenOrderRow,
+    PersonOrdersRow,
     ProductInfo,
     RankRow,
     SalesDictionaries,
@@ -321,6 +323,57 @@ FROM dbo.Vendedores s
 WHERE s.Empresa_Vnd = ?
 """.strip()
 
+
+_PERSON_NAME = "COALESCE(NULLIF(LTRIM(RTRIM({col})), ''), '" + UNKNOWN_LABEL + "')"
+_DAY_ORDERS = f"c.Empresa_CabPed = ? AND c.Data_CabPed >= ? AND c.Data_CabPed < ? AND {STATUS_FILTER} AND {SALE_OPERATION_FILTER}"
+_EMPLOYEE_JOIN = "INNER JOIN dbo.Funcionarios f ON f.Empresa_Func = c.Empresa_CabPed AND f.ID_Func = c.{col}"
+
+
+def _employee_block(role: str, column: str) -> str:
+    name = _PERSON_NAME.format(col="f.Nome_Func")
+    return (
+        f"SELECT '{role}' AS role, {name} AS person, COUNT(*) AS orders, SUM(CAST(c.Total_CabPed AS DECIMAL(18,2))) AS total "
+        f"FROM dbo.CabPedidos c {_EMPLOYEE_JOIN.format(col=column)} WHERE {_DAY_ORDERS} AND c.{column} > 0 GROUP BY {name}"
+    )
+
+
+_OPERATOR_NAME = _PERSON_NAME.format(col="c.Operador_CabPed")
+_SELLER_NAME = f"COALESCE(NULLIF(RTRIM(s.nomemapa_vnd), ''), RTRIM(s.nome_Vnd), '{UNKNOWN_LABEL}')"
+# Pedidos do período por pessoa e papel (digitou, vendeu, separou, conferiu, embalou). Só leitura; 5 blocos unidos.
+ORDERS_BY_PERSON_SQL = " UNION ALL ".join([
+    f"SELECT 'OPERATOR' AS role, UPPER({_OPERATOR_NAME}) AS person, COUNT(*) AS orders, SUM(CAST(c.Total_CabPed AS DECIMAL(18,2))) AS total "
+    f"FROM dbo.CabPedidos c WHERE {_DAY_ORDERS} AND LTRIM(RTRIM(ISNULL(c.Operador_CabPed, ''))) <> '' GROUP BY UPPER({_OPERATOR_NAME})",
+    f"SELECT 'SELLER' AS role, {_SELLER_NAME} AS person, COUNT(*) AS orders, SUM(CAST(c.Total_CabPed AS DECIMAL(18,2))) AS total "
+    f"FROM dbo.CabPedidos c INNER JOIN dbo.Vendedores s ON s.Empresa_Vnd = c.Empresa_CabPed AND s.Id_Vnd = c.Vendedor_CabPed "
+    f"WHERE {_DAY_ORDERS} GROUP BY {_SELLER_NAME}",
+    _employee_block("SEPARATOR", "Seperador_CabPed"),
+    _employee_block("CHECKER", "Conferente_CabPed"),
+    _employee_block("PACKER", "Embalador_CabPed"),
+])
+
+OPEN_ORDERS_SQL = f"""
+SELECT c.ID_CabPed AS number, c.Status_CabPed AS status,
+       ISNULL(cl.Nome_cli, '{UNKNOWN_LABEL}') AS customer,
+       COALESCE(NULLIF(RTRIM(s.nomemapa_vnd), ''), RTRIM(s.nome_Vnd), '{UNKNOWN_LABEL}') AS seller,
+       ISNULL(RTRIM(c.Operador_CabPed), '') AS operator,
+       ISNULL(RTRIM(fs.Nome_Func), '') AS separator,
+       ISNULL(RTRIM(fc.Nome_Func), '') AS checker,
+       ISNULL(RTRIM(fe.Nome_Func), '') AS packer,
+       CAST(c.Total_CabPed AS DECIMAL(18,2)) AS total,
+       ISNULL(c.Inicio_CabPed, c.Data_CabPed) AS started_at
+FROM dbo.CabPedidos c
+LEFT JOIN dbo.Clientes cl ON cl.Empresa_Cli = c.Empresa_CabPed AND cl.id_cli = c.Cliente_CabPed
+LEFT JOIN dbo.Vendedores s ON s.Empresa_Vnd = c.Empresa_CabPed AND s.Id_Vnd = c.Vendedor_CabPed
+LEFT JOIN dbo.Funcionarios fs ON fs.Empresa_Func = c.Empresa_CabPed AND fs.ID_Func = c.Seperador_CabPed
+LEFT JOIN dbo.Funcionarios fc ON fc.Empresa_Func = c.Empresa_CabPed AND fc.ID_Func = c.Conferente_CabPed
+LEFT JOIN dbo.Funcionarios fe ON fe.Empresa_Func = c.Empresa_CabPed AND fe.ID_Func = c.Embalador_CabPed
+WHERE c.Empresa_CabPed = ?
+  AND c.Data_CabPed >= ? AND c.Data_CabPed < ?
+  AND c.Status_CabPed IN ({", ".join(f"'{st}'" for st in IN_FLOW_STATUSES)})
+  AND {SALE_OPERATION_FILTER}
+ORDER BY ISNULL(c.Inicio_CabPed, c.Data_CabPed)
+""".strip()
+
 ALL_QUERIES: Dict[str, str] = {
     "daily_sales": DAILY_SALES_SQL,
     "daily_cost": DAILY_COST_SQL,
@@ -343,6 +396,8 @@ ALL_QUERIES: Dict[str, str] = {
     "dict_customers": DICT_CUSTOMERS_SQL,
     "dict_products": DICT_PRODUCTS_SQL,
     "dict_sellers": DICT_SELLERS_SQL,
+    "open_orders": OPEN_ORDERS_SQL,
+    "orders_by_person": ORDERS_BY_PERSON_SQL,
 }
 GRAIN_BATCH_SIZE = 20_000
 CENTS_PER_UNIT = 100
@@ -491,6 +546,20 @@ class DashboardRepository:
     def seller_discounts(self, day: date) -> List[SellerDiscountRow]:
         rows = self._query("seller_discount", (COMPANY_ID, *_day_bounds(day, day)))
         return [SellerDiscountRow(int(r[0] or 0), str(r[1]).strip(), to_float(r[2]), to_float(r[3]), to_float(r[4])) for r in rows]
+
+    def open_orders(self, day: date) -> List[OpenOrderRow]:
+        """Pedidos do dia ainda em fluxo (não faturados), com cliente, vendedor e responsáveis de cada etapa."""
+        rows = self._query("open_orders", (COMPANY_ID, *_day_bounds(day, day)))
+        return [
+            OpenOrderRow(int(r[0]), str(r[1]).strip(), str(r[2]).strip(), str(r[3]).strip(), str(r[4]).strip(),
+                         str(r[5]).strip(), str(r[6]).strip(), str(r[7]).strip(), to_float(r[8]), r[9])
+            for r in rows
+        ]
+
+    def orders_by_person(self, start: date, end: date) -> List[PersonOrdersRow]:
+        """Pedidos do intervalo (todas as etapas contadas) por pessoa e papel."""
+        params = (COMPANY_ID, *_day_bounds(start, end)) * 5
+        return [PersonOrdersRow(str(r[0]), str(r[1]).strip(), int(r[2]), to_float(r[3])) for r in self._query("orders_by_person", params)]
 
     def invoiced_movements(self, day: date) -> MovementTotals:
         rows = self._query("invoiced_movements", (COMPANY_ID, *_day_bounds(day, day)))

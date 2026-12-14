@@ -13,6 +13,7 @@ from src.modules.dashboard.repository.dashboard_repository import ALL_QUERIES, D
 
 
 DIMENSION_LOOKUPS = {"dict_sellers", "dict_customers", "dict_products"}  # cadastros (nomes), filtrados por empresa
+ORDER_LISTS = {"open_orders"}  # drill-down operacional: lista os pedidos em fluxo do dia (sem agregação), sempre com empresa e dia
 
 
 @pytest.mark.parametrize("name", sorted(ALL_QUERIES))
@@ -22,6 +23,8 @@ def test_toda_sql_e_somente_leitura_agregada_e_parametrizada(name):
     assert "SELECT *" not in sql.upper() and ".*" not in sql
     if name in DIMENSION_LOOKUPS:
         assert sql.count("?") == 1 and re.search(r"Empresa_(Vnd|Cli|Pro) = \?", sql)
+    elif name in ORDER_LISTS:
+        assert sql.count("?") == 3 and "Empresa_CabPed = ?" in sql and "Data_CabPed >= ?" in sql
     else:
         assert sql.count("?") >= 2, "datas e empresa devem ir como parâmetros vinculados"
         assert re.search(r"GROUP BY|SUM\(|COUNT\(", sql), "consulta deve ser agregada (sem linhas brutas)"
