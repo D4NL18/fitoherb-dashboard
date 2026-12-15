@@ -2,7 +2,7 @@
  * Geometria pura dos gráficos SVG próprios do dashboard (sem biblioteca de gráficos):
  * barras mensais, evolução acumulada/por hora e sparkline. Os componentes apenas desenham o resultado.
  */
-import { DashboardPeriod, MonthlyRevenuePoint, OverviewSeriesPoint } from '../models/dashboard.models';
+import { ChartPoint, DashboardPeriod, MonthlyRevenuePoint, OverviewSeriesPoint } from '../models/dashboard.models';
 import { monthShort } from './dashboard-dates';
 import { formatCompactMoney, formatPercent } from './dashboard-format';
 
@@ -303,7 +303,7 @@ const SERIES_ALL_LABELS_UP_TO = 16;
 
 /** Barras agrupadas por ponto: atual (escura) ao lado do período anterior (clara) no mesmo eixo (modal, P-193). */
 export function buildSeriesChart(
-  points: { label: string; value: number | null; previous: number | null }[],
+  points: { label: string; value: number | null; previous: number | null; sub?: string }[],
   formatTick: (value: number) => string,
   l: ChartLayout = CHART_LAYOUT,
 ): SeriesChartView {
@@ -335,8 +335,23 @@ export function buildSeriesChart(
     }),
     ticks: buildAxisTicks(max, l, formatTick),
     xLabels: points.flatMap((p, i) =>
-      i % step === 0 ? [{ x: l.left + slot * (i + 0.5), label: seriesLabel(p.label), sub: step === 1 ? weekdayShort(p.label) : undefined }] : [],
+      i % step === 0 ? [{ x: l.left + slot * (i + 0.5), label: seriesLabel(p.label), sub: p.sub ?? (step === 1 ? weekdayShort(p.label) : undefined) }] : [],
     ),
     max,
   };
+}
+
+/** Pontos semanais do gráfico do `MES`: rótulo "01–06/12" e sub-rótulo "semana 1". */
+export function weekChartPoints(points: ChartPoint[]): { label: string; value: number | null; previous: number | null; sub: string }[] {
+  return points.map((p, i) => {
+    const start = p.label.slice(8, 10);
+    const end = (p.end ?? p.label).slice(8, 10);
+    const month = (p.end ?? p.label).slice(5, 7);
+    return {
+      label: start === end ? `${start}/${month}` : `${start}–${end}/${month}`,
+      value: p.value,
+      previous: p.previous,
+      sub: `semana ${i + 1}`,
+    };
+  });
 }

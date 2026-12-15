@@ -140,6 +140,21 @@ def test_goals_apos_gravar_invalida_cache_do_overview(repo, make_client):
     assert (before, after) == ("ERP_SELLERS", "DASHBOARD")
 
 
+def test_month_weeks_segunda_a_domingo_cortadas_no_intervalo():
+    from datetime import date as _d
+    from src.modules.dashboard.domain.periods import DateRange as _R
+    from src.modules.dashboard.service.series_builder import _same_days, month_weeks
+
+    weeks = month_weeks(_R(_d(2026, 12, 1), _d(2026, 12, 31)))
+    assert [(w.start.day, w.end.day) for w in weeks] == [(1, 6), (7, 13), (14, 20), (21, 27), (28, 31)]
+    previous = _R(_d(2026, 11, 1), _d(2026, 11, 30))
+    assert _same_days(previous, weeks[-1]) == _R(_d(2026, 11, 28), _d(2026, 11, 30))
+    february = _R(_d(2027, 2, 1), _d(2027, 2, 28))
+    assert _same_days(february, _R(_d(2027, 3, 29), _d(2027, 3, 31))) is None
+    assert _same_days(_R(_d(2026, 11, 1), _d(2026, 11, 9)), weeks[1]) == _R(_d(2026, 11, 7), _d(2026, 11, 9))
+    assert _same_days(None, weeks[0]) is None
+
+
 def test_ranking_de_vendedores_traz_meta_e_percentual_atingido():
     current = [RankRow("A1", "ANA", 150.0, 5), RankRow("B2", "BIA", 40.0, 3), RankRow("C3", "CLO", 10.0, 1)]
     goals = {"A1": 200.0, "B2": 40.0}

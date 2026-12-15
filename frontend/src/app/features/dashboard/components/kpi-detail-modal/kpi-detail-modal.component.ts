@@ -4,7 +4,7 @@
  */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { BlockState, Comparison, DashboardPeriod, SeriesData, SeriesMetric } from '../../models/dashboard.models';
-import { CHART_LAYOUT, buildSeriesChart, seriesLabel } from '../../utils/chart-geometry';
+import { CHART_LAYOUT, buildSeriesChart, seriesLabel, weekChartPoints } from '../../utils/chart-geometry';
 import { buildDelta, lastYearLabel, previousLabel } from '../../utils/delta';
 import { METRIC_LABEL, buildDetailRows, formatMetricTick, formatMetricValue } from '../../utils/metric-format';
 import { BlockErrorComponent } from '../block-error/block-error.component';
@@ -41,7 +41,7 @@ import { ModalShellComponent } from '../modal-shell/modal-shell.component';
           <ul class="legend">
             <li><span class="swatch is-current" aria-hidden="true"></span>{{ currentLegend() }}</li>
             <li><span class="swatch is-previous" aria-hidden="true"></span>{{ previousLegend() }}</li>
-            <li><span class="swatch is-empty" aria-hidden="true"></span>sem faturamento (fim de semana, feriado ou dia sem nota)</li>
+            <li><span class="swatch is-empty" aria-hidden="true"></span>{{ emptyLegend() }}</li>
             <li class="legend__hint">passe o mouse sobre as barras para ver os valores</li>
           </ul>
           <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="img" aria-labelledby="dsh-detail-title dsh-detail-desc">
@@ -128,7 +128,8 @@ export class KpiDetailModalComponent {
   });
   protected readonly chart = computed(() => {
     const data = this.block().data;
-    return buildSeriesChart(data?.points ?? [], (v) => formatMetricTick(this.metric(), v));
+    const points = data?.chartPoints?.length ? weekChartPoints(data.chartPoints) : data?.points ?? [];
+    return buildSeriesChart(points, (v) => formatMetricTick(this.metric(), v));
   });
   protected readonly currentLegend = computed(() => (this.period() === 'ANO' ? 'Ano atual' : 'Período atual'));
   protected readonly previousLegend = computed(() => {
@@ -138,9 +139,14 @@ export class KpiDetailModalComponent {
       case 'ANO':
         return 'Ano anterior';
       default:
-        return 'Mês anterior (mesmo dia)';
+        return this.isWeekly() ? 'Mês anterior (mesmos dias)' : 'Mês anterior (mesmo dia)';
     }
   });
+  /** No `MES` o gráfico vem por semana; a tabela continua por dia. */
+  protected readonly isWeekly = computed(() => !!this.block().data?.chartPoints?.length);
+  protected readonly emptyLegend = computed(() =>
+    this.isWeekly() ? 'semana sem faturamento' : 'sem faturamento (fim de semana, feriado ou dia sem nota)',
+  );
   protected tooltip(label: string, value: number | null, previous: number | null): string {
     if (value === null && previous === null) return `${label}: sem dados`;
     const name = /^\d{4}-\d{2}-\d{2}$/.test(label) ? `${label.slice(8, 10)}/${label.slice(5, 7)}` : seriesLabel(label);
