@@ -85,7 +85,7 @@ class FakeRepository:
 
     def abc_products(self, start, end):
         self._hit("abc_products")
-        return [AbcRow(str(i), f"Produto {i}", 1000.0 - i * 10) for i in range(1, 61)]
+        return [AbcRow(str(i), f"Produto {i}", 1000.0 - i * 10, supplier=f"Fornecedor {(i % 3) + 1}") for i in range(1, 61)]
 
     def abc_customers(self, start, end):
         self._hit("abc_customers")

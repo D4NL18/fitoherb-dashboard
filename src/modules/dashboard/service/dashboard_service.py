@@ -166,7 +166,7 @@ class DashboardService:
         return ServiceResult(data, age, r.reference)
 
     # ------------------------------------------------------------------ rankings, cidades, ABC
-    def get_rankings(self, req: ReportRequest, dimension: str, limit: int) -> ServiceResult:
+    def get_rankings(self, req: ReportRequest, dimension: str, limit: Optional[int] = None) -> ServiceResult:
         r = self._resolve(req)
         dim = dimension.upper()
         if dim not in (DIMENSION_SELLER, DIMENSION_SUPPLIER):

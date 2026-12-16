@@ -14,16 +14,21 @@ from src.modules.dashboard.repository.records import DailyCost, DailySales
 
 @dataclass(frozen=True)
 class Totals:
-    """Soma de um intervalo: faturamento líquido, notas, SKUs por nota e CMV."""
+    """Soma de um intervalo: faturamento líquido, notas, SKUs por nota, CMV e bonificações recebidas."""
 
     revenue: float = 0.0
     invoices: int = 0
     sku_lines: int = 0
     cmv: float = 0.0
+    supplier_bonuses: float = 0.0
 
     @property
     def margin(self) -> float:
         return gross_margin(self.revenue, self.cmv)
+
+    @property
+    def margin_with_bonuses(self) -> float:
+        return self.margin + self.supplier_bonuses
 
     @property
     def ticket(self) -> float:
@@ -36,32 +41,40 @@ class Totals:
 
 @dataclass
 class DailyHistory:
-    """Faturamento e CMV por dia; `merge_*` sobrescreve o dia (ex.: linha de hoje fresca sobre o histórico fechado)."""
+    """Faturamento, CMV e bonificações recebidas por dia; `merge_*` sobrescreve o dia."""
 
     sales: Dict[date, DailySales] = field(default_factory=dict)
     costs: Dict[date, float] = field(default_factory=dict)
+    bonuses: Dict[date, float] = field(default_factory=dict)
 
     @classmethod
     def build(cls, sales: Iterable[DailySales], costs: Iterable[DailyCost]) -> "DailyHistory":
-        return cls({s.day: s for s in sales}, {c.day: c.cmv for c in costs})
+        cost_list = list(costs)
+        return cls(
+            {s.day: s for s in sales},
+            {c.day: c.cmv for c in cost_list},
+            {c.day: c.supplier_bonuses for c in cost_list if c.supplier_bonuses},
+        )
 
     def day_totals(self, day: date) -> Totals:
         sale = self.sales.get(day)
         cmv = self.costs.get(day, 0.0)
+        bonuses = self.bonuses.get(day, 0.0)
         if sale is None:
-            return Totals(cmv=cmv)
-        return Totals(sale.revenue, sale.invoices, sale.sku_lines, cmv)
+            return Totals(cmv=cmv, supplier_bonuses=bonuses)
+        return Totals(sale.revenue, sale.invoices, sale.sku_lines, cmv, bonuses)
 
     def totals(self, span: DateRange) -> Totals:
         revenue = invoices = sku_lines = 0
-        cmv = 0.0
+        cmv = bonuses = 0.0
         for day in iter_days(span.start, span.end):
             t = self.day_totals(day)
             revenue += t.revenue
             invoices += t.invoices
             sku_lines += t.sku_lines
             cmv += t.cmv
-        return Totals(revenue, invoices, sku_lines, cmv)
+            bonuses += t.supplier_bonuses
+        return Totals(revenue, invoices, sku_lines, cmv, bonuses)
 
     def revenue_by_day(self) -> Mapping[date, float]:
         return {day: s.revenue for day, s in self.sales.items()}

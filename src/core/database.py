@@ -3,11 +3,13 @@ Módulo de Acesso ao Banco de Dados SQL Server da Fitoherb (P-022).
 Core Database Client com minimização de dados LGPD e travas estritas de segurança.
 """
 import os
+import queue
 import re
+import threading
 import time
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -22,6 +24,171 @@ else:
     load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_POOL_MAX_SIZE = 10
+DEFAULT_POOL_MAX_AGE_SECONDS = 900.0  # 15 min
+DEFAULT_POOL_HEALTH_IDLE_SECONDS = 60.0  # checa SELECT 1 se ociosa > 60s
+
+
+class _PoolSlot:
+    __slots__ = ("raw", "created_at", "last_used_at")
+
+    def __init__(self, raw: Any, now: float) -> None:
+        self.raw = raw
+        self.created_at = now
+        self.last_used_at = now
+
+
+class PooledConnection:
+    """
+    Wrapper leve sobre `pyodbc.Connection` cuja chamada `.close()` devolve a conexão ao pool
+    em vez de encerrar o socket TCP/ODBC. Mantém compatibilidade transparente com `pyodbc`.
+    """
+
+    def __init__(self, slot: _PoolSlot, pool: "_PyodbcConnectionPool") -> None:
+        self._slot = slot
+        self._pool = pool
+        self._closed = False
+        self._broken = False
+
+    def mark_broken(self) -> None:
+        self._broken = True
+
+    def cursor(self, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return self._slot.raw.cursor(*args, **kwargs)
+        except Exception:
+            self._broken = True
+            raise
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._pool.release(self._slot, broken=self._broken)
+
+    def __enter__(self) -> "PooledConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        if exc_type is not None:
+            self._broken = True
+        self.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._slot.raw, name)
+
+
+class _PyodbcConnectionPool:
+    """Pool thread-safe de conexões `pyodbc` baseado em `queue.Queue` com reciclagem por idade."""
+
+    def __init__(
+        self,
+        conn_str: str,
+        connect_fn: Any,
+        *,
+        max_size: int = DEFAULT_POOL_MAX_SIZE,
+        max_age_seconds: float = DEFAULT_POOL_MAX_AGE_SECONDS,
+        health_idle_seconds: float = DEFAULT_POOL_HEALTH_IDLE_SECONDS,
+    ) -> None:
+        self._conn_str = conn_str
+        self._connect_fn = connect_fn
+        self._max_size = max(1, int(max_size))
+        self._max_age_seconds = float(max_age_seconds)
+        self._health_idle_seconds = float(health_idle_seconds)
+        self._idle: "queue.LifoQueue[_PoolSlot]" = queue.LifoQueue(maxsize=self._max_size)
+
+    @staticmethod
+    def _safe_close_raw(raw: Any) -> None:
+        try:
+            raw.close()
+        except Exception:
+            pass
+
+    def _is_healthy(self, slot: _PoolSlot, now: float) -> bool:
+        if (now - slot.created_at) >= self._max_age_seconds:
+            return False
+        if (now - slot.last_used_at) < self._health_idle_seconds:
+            return True
+        try:
+            cur = slot.raw.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            return True
+        except Exception:
+            return False
+
+    def acquire(self, timeout: int = 30) -> PooledConnection:
+        now = time.monotonic()
+        while True:
+            try:
+                slot = self._idle.get_nowait()
+            except queue.Empty:
+                break
+            if self._is_healthy(slot, now):
+                slot.last_used_at = now
+                return PooledConnection(slot, self)
+            self._safe_close_raw(slot.raw)
+
+        raw = self._connect_fn(self._conn_str, timeout=timeout)
+        return PooledConnection(_PoolSlot(raw, time.monotonic()), self)
+
+    def release(self, slot: _PoolSlot, *, broken: bool = False) -> None:
+        now = time.monotonic()
+        if broken or (now - slot.created_at) >= self._max_age_seconds:
+            self._safe_close_raw(slot.raw)
+            return
+        slot.last_used_at = now
+        try:
+            self._idle.put_nowait(slot)
+        except queue.Full:
+            self._safe_close_raw(slot.raw)
+
+    def close_all(self) -> None:
+        while True:
+            try:
+                slot = self._idle.get_nowait()
+            except queue.Empty:
+                break
+            self._safe_close_raw(slot.raw)
+
+
+_POOLS_LOCK = threading.Lock()
+_POOLS: Dict[Tuple[str, int], _PyodbcConnectionPool] = {}
+
+
+def get_db_connection(timeout: int = 30, conn_str: Optional[str] = None) -> PooledConnection:
+    """
+    Obtém uma conexão do pool thread-safe `pyodbc` (reciclagem 15 min, max_size=10).
+    A chave do pool inclui `id(pyodbc.connect)` para manter 100% de compatibilidade com mocks de testes.
+    """
+    resolved_conn_str = conn_str or get_db_connection_string()
+    connect_fn = pyodbc.connect
+    pool_key = (resolved_conn_str, id(connect_fn))
+
+    with _POOLS_LOCK:
+        pool = _POOLS.get(pool_key)
+        if pool is None:
+            max_size = int(os.getenv("DB_POOL_MAX_SIZE", str(DEFAULT_POOL_MAX_SIZE)))
+            max_age = float(os.getenv("DB_POOL_MAX_AGE_SECONDS", str(DEFAULT_POOL_MAX_AGE_SECONDS)))
+            pool = _PyodbcConnectionPool(
+                resolved_conn_str,
+                connect_fn,
+                max_size=max_size,
+                max_age_seconds=max_age,
+            )
+            _POOLS[pool_key] = pool
+
+    return pool.acquire(timeout=timeout)
+
+
+def close_db_pool() -> None:
+    """Encerra e limpa todas as conexões ociosas dos pools (shutdown ou testes)."""
+    with _POOLS_LOCK:
+        pools = list(_POOLS.values())
+        _POOLS.clear()
+    for pool in pools:
+        pool.close_all()
 
 
 class DatabaseSecurityError(PermissionError):
@@ -149,7 +316,7 @@ def fetch_sales_from_database(
     logger.info("Executando SELECT no banco de dados SQL Server...")
     t0 = time.time()
 
-    conn = pyodbc.connect(conn_str, timeout=30)
+    conn = get_db_connection(timeout=30, conn_str=conn_str)
     try:
         cursor = conn.cursor()
         cursor.execute(sql)
@@ -161,6 +328,9 @@ def fetch_sales_from_database(
         elapsed = time.time() - t0
         logger.info(f"Extração concluída: {len(df)} vendas recuperadas do SQL Server em {elapsed:.2f}s.")
         return df
+    except Exception:
+        conn.mark_broken()
+        raise
     finally:
         conn.close()
 
@@ -218,7 +388,7 @@ def fetch_products_from_database(
     logger.info("Executando SELECT de produtos no banco de dados SQL Server...")
     t0 = time.time()
 
-    conn = pyodbc.connect(conn_str, timeout=30)
+    conn = get_db_connection(timeout=30, conn_str=conn_str)
     try:
         cursor = conn.cursor()
         cursor.execute(sql)
@@ -229,6 +399,9 @@ def fetch_products_from_database(
         elapsed = time.time() - t0
         logger.info(f"Extração concluída: {len(df)} produtos recuperados do SQL Server em {elapsed:.2f}s.")
         return df
+    except Exception:
+        conn.mark_broken()
+        raise
     finally:
         conn.close()
 
@@ -266,7 +439,7 @@ def fetch_sales_velocity_from_database(window_days: int = 60) -> pd.DataFrame:
     conn_str = get_db_connection_string()
     logger.info(f"Executando agregação de velocidade de vendas no SQL Server ({days} dias)...")
     t0 = time.time()
-    conn = pyodbc.connect(conn_str, timeout=30)
+    conn = get_db_connection(timeout=30, conn_str=conn_str)
     try:
         cursor = conn.cursor()
         cursor.execute(sql)
@@ -300,5 +473,8 @@ def fetch_sales_velocity_from_database(window_days: int = 60) -> pd.DataFrame:
         elapsed = time.time() - t0
         logger.info(f"Velocidade calculada no SQL Server: {len(result_df)} SKUs ativos em {elapsed:.2f}s.")
         return result_df
+    except Exception:
+        conn.mark_broken()
+        raise
     finally:
         conn.close()

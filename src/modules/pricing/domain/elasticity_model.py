@@ -7,7 +7,6 @@ from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +78,8 @@ def estimate_log_log_elasticity(
         weights = df_product.loc[valid_mask, "sample_weight"].values
     else:
         weights = np.ones(len(log_q))
+
+    from sklearn.linear_model import LinearRegression
 
     # Regressão linear ponderada
     reg = LinearRegression(fit_intercept=True)

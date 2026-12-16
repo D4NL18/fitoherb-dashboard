@@ -52,6 +52,8 @@ SALES_FILTER = f"({OPERATION} = 'VENDA' OR {OPERATION} LIKE 'DEVOLU%')"
 NET_VALUE = "CAST(v.[Valor Venda] AS DECIMAL(18,2))"
 SALE_CFOPS: Tuple[str, ...] = ("5102", "6102", "5403", "6403", "5405", "5101", "6101", "5401", "6401", "5106", "6106")
 CFOP_FILTER = "CAST(m.CFOP_Mov AS varchar(10)) IN (" + ", ".join(f"'{c}'" for c in SALE_CFOPS) + ")"
+BONUS_IN_CFOPS: Tuple[str, ...] = ("1910", "2910")
+BONUS_IN_CFOP_FILTER = "CAST(m.CFOP_Mov AS varchar(10)) IN (" + ", ".join(f"'{c}'" for c in BONUS_IN_CFOPS) + ")"
 STATUS_FILTER = "c.Status_CabPed IN (" + ", ".join(f"'{s}'" for s in COUNTED_STATUSES) + ")"
 # Só pedidos de operações de VENDA (dbo.operacoes.vendas_opr = 1): fora ficam orçamento (op. 2), bonificação
 # (op. 3/42, CFOP 5910/6910), simples remessa, perda etc., que nunca viram faturamento (conciliação 10/12/2026).
@@ -85,11 +87,12 @@ ORDER BY n.sale_day
 
 DAILY_COST_SQL = f"""
 SELECT CAST(m.Data_Mov AS date) AS mov_day,
-       SUM(CAST(m.Quantidade_Mov AS FLOAT) * CAST(m.CustoPro_Mov AS FLOAT)) AS cmv
+       SUM(CASE WHEN {CFOP_FILTER} THEN CAST(m.Quantidade_Mov AS FLOAT) * CAST(m.CustoPro_Mov AS FLOAT) ELSE 0 END) AS cmv,
+       SUM(CASE WHEN {BONUS_IN_CFOP_FILTER} THEN CAST(m.Valor_Mov AS FLOAT) ELSE 0 END) AS supplier_bonuses
 FROM dbo.Movimentacao m
 WHERE m.Empresa_Mov = ?
   AND m.Data_Mov >= ? AND m.Data_Mov < ?
-  AND {CFOP_FILTER}
+  AND ({CFOP_FILTER} OR {BONUS_IN_CFOP_FILTER})
 GROUP BY CAST(m.Data_Mov AS date)
 ORDER BY mov_day
 """.strip()
@@ -160,11 +163,12 @@ ORDER BY SUM({NET_VALUE}) DESC
 """.strip()
 
 
-def _abc_sql(code_expr: str, name_expr: str) -> str:
+def _abc_sql(code_expr: str, name_expr: str, extra_expr: Optional[str] = None) -> str:
+    extra = f",\n       MAX({extra_expr}) AS item_supplier" if extra_expr else ""
     return f"""
 SELECT {code_expr} AS item_code,
        MAX({name_expr}) AS item_name,
-       SUM({NET_VALUE}) AS revenue
+       SUM({NET_VALUE}) AS revenue{extra}
 FROM Externo01.Vendas v
 WHERE {SALES_FILTER}
   AND v.[Data] >= ? AND v.[Data] < ?
@@ -174,7 +178,11 @@ ORDER BY SUM({NET_VALUE}) DESC
 """.strip()
 
 
-ABC_PRODUCTS_SQL = _abc_sql("v.[Cod Produto]", "ISNULL(v.[Produto], '" + UNKNOWN_LABEL + "')")
+ABC_PRODUCTS_SQL = _abc_sql(
+    "v.[Cod Produto]",
+    "ISNULL(v.[Produto], '" + UNKNOWN_LABEL + "')",
+    "ISNULL(v.[Fornecedor], '" + UNKNOWN_LABEL + "')",
+)
 ABC_CUSTOMERS_SQL = _abc_sql("v.[Cod Cliente]", "ISNULL(v.[Cliente], '" + UNKNOWN_LABEL + "')")
 
 ERP_GOALS_SQL = """
@@ -484,7 +492,10 @@ class DashboardRepository:
 
     def _abc_rows(self, name: str, start: date, end: date) -> List[AbcRow]:
         rows = self._query(name, _day_bounds(start, end))
-        return [AbcRow(str(r[0]).strip(), str(r[1]).strip(), to_float(r[2])) for r in rows]
+        return [
+            AbcRow(str(r[0]).strip(), str(r[1]).strip(), to_float(r[2]), str(r[3]).strip() if len(r) > 3 and r[3] is not None else None)
+            for r in rows
+        ]
 
     # ------------------------------------------------------------------ snapshot diário (carga única em memória)
     def sales_grain(self, start: date, end: date, sink: Callable[[List[GrainRow]], None]) -> int:
@@ -514,9 +525,9 @@ class DashboardRepository:
 
     # ------------------------------------------------------------------ custos e metas do ERP
     def daily_cost(self, start: date, end: date) -> List[DailyCost]:
-        """CMV diário = Σ Quantidade × CustoPro nos CFOPs de venda (conciliação T1 §3.1)."""
+        """CMV diário (CFOPs de venda) + bonificações recebidas de fornecedores (CFOP 1910/2910, Valor_Mov)."""
         rows = self._query("daily_cost", (COMPANY_ID, *_day_bounds(start, end)))
-        return [DailyCost(_as_date(r[0]), to_float(r[1])) for r in rows]
+        return [DailyCost(_as_date(r[0]), to_float(r[1]), to_float(r[2]) if len(r) > 2 else 0.0) for r in rows]
 
     def erp_goals(self, first_month: date, last_month: date) -> List[ErpGoal]:
         """Soma de `MetaMes` (metas dos vendedores) por mês, referência "meta ERP" (somente leitura)."""

@@ -88,7 +88,11 @@ def test_overview_todos_os_periodos(client, period):
     ref = body["meta"]["reference"]
     assert ref["period"] == period and ref["date"] == "2026-12-09" and ref["end"] == "2026-12-09"
     kpis = body["data"]["kpis"]
-    assert set(kpis) == {"revenue", "grossMargin", "grossMarginPct", "avgTicket", "customers", "ordersPerCustomer", "skusPerOrder", "orders"}
+    assert set(kpis) == {
+        "revenue", "grossMargin", "grossMarginPct",
+        "supplierBonuses", "grossMarginWithBonuses", "grossMarginWithBonusesPct",
+        "avgTicket", "customers", "ordersPerCustomer", "skusPerOrder", "orders",
+    }
     assert len(body["data"]["monthly"]) == 12
     _assert_camel_case(body)
     _assert_no_pii(body)
@@ -210,6 +214,7 @@ def test_abc_produtos_paginacao_e_contagens(client):
     body = client.get(f"{BASE}/abc/products?period=MES&date=2026-12-09&limit=10&offset=10").json()
     _assert_envelope(body)
     assert len(body["data"]["items"]) == 10 and body["data"]["items"][0]["rank"] == 11
+    assert body["data"]["items"][0]["supplier"] == "Fornecedor 3"
     assert set(body["data"]["counts"]) == {"A", "B", "C"}  # chaves em maiúsculo, como o frontend lê (counts()[cls])
     assert sum(body["data"]["counts"].values()) == 60 == body["data"]["total"]
     assert body["meta"]["page"] == 2 and body["meta"]["limit"] == 10 and body["meta"]["totalItems"] == 60
@@ -220,6 +225,8 @@ def test_abc_busca_e_filtro_de_classe(client):
     body = client.get(f"{BASE}/abc/products?q=produto 5&cls=A").json()
     assert all(i["cls"] == "A" and "5" in i["name"] for i in body["data"]["items"])
     assert body["data"]["items"] and body["meta"]["totalItems"] == len(body["data"]["items"])
+    by_supplier = client.get(f"{BASE}/abc/products?q=fornecedor 2").json()
+    assert by_supplier["data"]["items"] and all(i["supplier"] == "Fornecedor 2" for i in by_supplier["data"]["items"])
 
 
 @pytest.mark.parametrize("query", ["limit=201", "limit=0", "offset=-1", "q=a", "q=" + "x" * 61, "cls=D"])

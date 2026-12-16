@@ -45,10 +45,12 @@ AUTH_DELAY_AFTER_FAILURES = 3
 AUTH_DELAY_STEP_SECONDS = 0.25
 AUTH_MAX_PROGRESSIVE_DELAY_SECONDS = 2.0
 
-# Unica rota dispensada do Basic: o Cloud Scheduler envia token OIDC, validado pela propria rota (ADR-009 DA-06).
-# Metodo e caminho exatos; qualquer outro /internal/* continua exigindo Basic.
+# Rotas de máquina dispensadas do Basic/Hub: o Cloud Scheduler envia token OIDC, validado pela própria rota (ADR-009 DA-06).
+# Método e caminhos exatos; qualquer outro /internal/* continua exigindo autenticação de usuário.
 OIDC_EXEMPT_METHOD = "POST"
 OIDC_EXEMPT_PATH = "/internal/v1/affinity-index/sync"
+WARM_SNAPSHOTS_EXEMPT_PATH = "/internal/v1/cache/warm-snapshots"
+OIDC_EXEMPT_PATHS = frozenset({OIDC_EXEMPT_PATH, WARM_SNAPSHOTS_EXEMPT_PATH})
 HEALTH_METHOD = "GET"
 HEALTH_PATH = "/api/v1/pricing/health"
 SELLER_API_PREFIX = "/api/v1/seller/"
@@ -83,12 +85,12 @@ def _auth_required() -> bool:
 
 
 def _is_exempt(scope: dict) -> bool:
-    """OPTIONS de CORS, health de keep-alive e a rota OIDC do Scheduler (método e caminho exatos)."""
+    """OPTIONS de CORS, health de keep-alive e as rotas OIDC do Scheduler (método e caminhos exatos)."""
     method, path = scope.get("method"), scope.get("path")
     return (
         method == "OPTIONS"
         or (method == HEALTH_METHOD and path == HEALTH_PATH)
-        or (method == OIDC_EXEMPT_METHOD and path == OIDC_EXEMPT_PATH)
+        or (method == OIDC_EXEMPT_METHOD and path in OIDC_EXEMPT_PATHS)
     )
 
 

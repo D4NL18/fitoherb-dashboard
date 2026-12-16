@@ -5,6 +5,7 @@ Todas as queries são agregadas no SQL com CAST(... AS DECIMAL(18,2)) e validada
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
 import logging
@@ -12,7 +13,7 @@ from typing import Dict, List, Tuple
 
 import pyodbc
 
-from src.core.database import DatabaseSecurityError, get_db_connection_string, is_readonly_query
+from src.core.database import DatabaseSecurityError, get_db_connection, get_db_connection_string, is_readonly_query
 from src.modules.finance.domain.account_mapping import MappingCatalog
 from src.modules.finance.domain.balance_sheet import AgingBucketInput
 from src.modules.finance.domain.cash_flow import (
@@ -50,11 +51,14 @@ class FinanceRepository:
         if not is_readonly_query(sql):
             raise DatabaseSecurityError("Acesso negado: apenas SELECT estrito é permitido.")
         try:
-            conn = pyodbc.connect(get_db_connection_string(), timeout=30)
+            conn = get_db_connection(timeout=30, conn_str=get_db_connection_string())
             try:
                 cur = conn.cursor()
                 cur.execute(sql, params)
                 return cur.fetchall()
+            except Exception:
+                conn.mark_broken()
+                raise
             finally:
                 conn.close()
         except DatabaseSecurityError:
@@ -374,13 +378,21 @@ class FinanceRepository:
         GROUP BY YEAR(Emissao_tpg), MONTH(Emissao_tpg), ISNULL(Historico_tpg, 0), ISNULL(Custo_tpg, 0)
         """
 
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="finance-dre") as pool:
+            f_sales = pool.submit(self._query, sql_sales, (start_dt, end_excl))
+            f_cmv_tax = pool.submit(self._query, sql_cmv_tax, (int(company), start_dt, end_excl))
+            f_cp = pool.submit(self._query, sql_cp, (int(company), start_dt, end_excl))
+            sales_rows = f_sales.result()
+            cmv_tax_rows = f_cmv_tax.result()
+            cp_rows = f_cp.result()
+
         sales_map: Dict[str, Tuple[Decimal, Decimal]] = {}
-        for r in self._query(sql_sales, (start_dt, end_excl)):
+        for r in sales_rows:
             mes = f"{int(r[0]):04d}-{int(r[1]):02d}"
             sales_map[mes] = (_to_decimal(r[2]), _to_decimal(r[3]))
 
         cmv_tax_map: Dict[str, Tuple[Decimal, Decimal, Decimal]] = {}
-        for r in self._query(sql_cmv_tax, (int(company), start_dt, end_excl)):
+        for r in cmv_tax_rows:
             mes = f"{int(r[0]):04d}-{int(r[1]):02d}"
             imp = -abs(_to_decimal(r[2]))
             cmv_bruto = abs(_to_decimal(r[3]))
@@ -389,7 +401,7 @@ class FinanceRepository:
             cmv_tax_map[mes] = (imp, cmv_liquido, -cmv_bruto)
 
         exp_buckets: Dict[str, Dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: Decimal("0.00")))
-        for r in self._query(sql_cp, (int(company), start_dt, end_excl)):
+        for r in cp_rows:
             mes = f"{int(r[0]):04d}-{int(r[1]):02d}"
             hist_id, ccusto_id, val = int(r[2]), int(r[3]), abs(_to_decimal(r[4]))
             rule = catalog.resolve("HISTORICO", hist_id) or catalog.resolve("CCUSTO", ccusto_id)
@@ -423,9 +435,6 @@ class FinanceRepository:
         return results
 
     def fetch_balance_sheet_raw(self, reference_date: date, company: int = 1) -> dict:
-        accounts = self.fetch_bank_accounts(company=company)
-        caixa = sum((a.saldo for a in accounts), Decimal("0.00"))
-
         sql_aging = """
         SELECT faixa, SUM(valor) AS total
         FROM (
@@ -450,16 +459,6 @@ class FinanceRepository:
             "3_91_180D": "91 a 180 dias",
             "4_MAIS_180D": "Acima de 180 dias",
         }
-        aging_rows = self._query(
-            sql_aging,
-            (reference_date, reference_date, reference_date, reference_date, int(company)),
-        )
-        aging_map = {str(r[0]): _to_decimal(r[1]) for r in aging_rows}
-        aging = [
-            AgingBucketInput(codigo=code, faixa=lbl, valor_bruto=aging_map.get(code, Decimal("0.00")))
-            for code, lbl in labels.items()
-        ]
-
         sql_stock = """
         SELECT SUM(CASE WHEN ISNULL(estoque_pro, 0) > 0
                         THEN CAST(estoque_pro AS DECIMAL(18,2)) * CAST(ISNULL(CustoMedio_Pro, 0) AS DECIMAL(18,4))
@@ -467,15 +466,32 @@ class FinanceRepository:
         FROM dbo.Produtos
         WHERE Empresa_Pro = ? AND inativo_pro = 0
         """
-        stock_rows = self._query(sql_stock, (int(company),))
-        estoques = _to_decimal(stock_rows[0][0]) if stock_rows else Decimal("0.00")
-
         sql_cp = """
         SELECT SUM(CAST(ISNULL(Saldo_tpg, 0) AS DECIMAL(18,2)))
         FROM dbo.ContasPagar
         WHERE Empresa_tpg = ? AND Saldo_tpg > 0
         """
-        cp_rows = self._query(sql_cp, (int(company),))
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="finance-bp") as pool:
+            f_accounts = pool.submit(self.fetch_bank_accounts, company)
+            f_aging = pool.submit(
+                self._query,
+                sql_aging,
+                (reference_date, reference_date, reference_date, reference_date, int(company)),
+            )
+            f_stock = pool.submit(self._query, sql_stock, (int(company),))
+            f_cp = pool.submit(self._query, sql_cp, (int(company),))
+            accounts = f_accounts.result()
+            aging_rows = f_aging.result()
+            stock_rows = f_stock.result()
+            cp_rows = f_cp.result()
+
+        caixa = sum((a.saldo for a in accounts), Decimal("0.00"))
+        aging_map = {str(r[0]): _to_decimal(r[1]) for r in aging_rows}
+        aging = [
+            AgingBucketInput(codigo=code, faixa=lbl, valor_bruto=aging_map.get(code, Decimal("0.00")))
+            for code, lbl in labels.items()
+        ]
+        estoques = _to_decimal(stock_rows[0][0]) if stock_rows else Decimal("0.00")
         fornecedores = _to_decimal(cp_rows[0][0]) if cp_rows else Decimal("0.00")
 
         return {
@@ -494,13 +510,16 @@ class FinanceRepository:
         FROM Externo01.Vendas
         WHERE [Data] >= ? AND [Data] <= ?
         """
-        rec_rows = self._query(sql_rec, (start_dt, reference_date))
         sql_cmv = """
         SELECT SUM(CAST(ISNULL(Quantidade_Mov, 0) AS DECIMAL(18,4)) * CAST(ISNULL(CustoPro_Mov, 0) AS DECIMAL(18,4)))
         FROM dbo.Movimentacao
         WHERE Empresa_Mov = ? AND Operacao_Mov = 1 AND Status_Mov = '0' AND Data_Mov >= ? AND Data_Mov <= ?
         """
-        cmv_rows = self._query(sql_cmv, (int(company), start_dt, reference_date))
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="finance-wc") as pool:
+            f_rec = pool.submit(self._query, sql_rec, (start_dt, reference_date))
+            f_cmv = pool.submit(self._query, sql_cmv, (int(company), start_dt, reference_date))
+            rec_rows = f_rec.result()
+            cmv_rows = f_cmv.result()
         return {
             "receita_90d": _to_decimal(rec_rows[0][0]) if rec_rows else Decimal("0.00"),
             "cmv_90d": _to_decimal(cmv_rows[0][0]) if cmv_rows else Decimal("0.00"),

@@ -286,7 +286,7 @@ class SnapshotView:
         rows = []
         for code, cents, _ in self._positive("products", start, end):
             info = self._lookup("products", int(code))
-            rows.append(AbcRow(str(code), info.name if info else UNKNOWN_LABEL, _money(cents)))
+            rows.append(AbcRow(str(code), info.name if info else UNKNOWN_LABEL, _money(cents), info.supplier if info else UNKNOWN_LABEL))
         return rows
 
     def abc_customers(self, start: date, end: date) -> List[AbcRow]:

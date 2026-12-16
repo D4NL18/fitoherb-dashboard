@@ -21,7 +21,6 @@ from src.modules.dashboard.service.today_builder import business_hours_meta
 MAX_LIMIT = 200
 MAX_YEAR = 2100
 DEFAULT_ABC_LIMIT = 50
-DEFAULT_RANKING_LIMIT = 15
 
 dashboard_router = APIRouter(
     prefix="/dashboard",
@@ -110,7 +109,7 @@ def get_rankings(
     period: PeriodParam = Query(default=PeriodParam.MES),
     date: Optional[Date] = Query(default=None),
     dimension: DimensionParam = Query(default=DimensionParam.SELLER),
-    limit: int = Query(default=DEFAULT_RANKING_LIMIT, ge=1, le=MAX_LIMIT),
+    limit: Optional[int] = Query(default=None, ge=1, le=MAX_LIMIT),
     service: DashboardService = Depends(get_dashboard_service),
 ):
     result = service.get_rankings(ReportRequest(period.value, date), dimension.value, limit)

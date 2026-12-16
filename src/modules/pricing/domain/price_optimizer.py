@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 import numpy as np
-from scipy.optimize import linprog
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +121,8 @@ def optimize_basket_pricing(
     rhs_basket = multiplier * base_rev_comp - base_rev_ancora
     A_ub.append(basket_row)
     b_ub.append(rhs_basket)
+
+    from scipy.optimize import linprog
 
     # Executar solver HiGHS
     res = linprog(

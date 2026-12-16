@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
+from src.core.shared_data import get_gcs_access_token
 from src.modules.dashboard.domain.exceptions import GoalStoreUnavailableError, GoalVersionConflictError
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,8 @@ class GoalsStore:
         self._local_path = local_path or DEFAULT_LOCAL_PATH
         self._transport = transport
         self._local_lock = threading.Lock()
+        self._client_lock = threading.Lock()
+        self._http_client: Optional[httpx.Client] = None
 
     @staticmethod
     def _bucket() -> str:
@@ -141,31 +144,30 @@ class GoalsStore:
 
     # ---------------- GCS ----------------
     def _client(self, timeout: float) -> httpx.Client:
-        kwargs: dict = {"timeout": httpx.Timeout(timeout)}
-        if self._transport is not None:
-            kwargs["transport"] = self._transport
-        return httpx.Client(**kwargs)
+        with self._client_lock:
+            if self._http_client is None or self._http_client.is_closed:
+                kwargs: dict = {"timeout": httpx.Timeout(timeout)}
+                if self._transport is not None:
+                    kwargs["transport"] = self._transport
+                self._http_client = httpx.Client(**kwargs)
+            return self._http_client
 
     def _access_token(self) -> str:
-        env_token = os.getenv("GCS_ACCESS_TOKEN", "").strip()
-        if env_token:
-            return env_token
-        try:
-            with self._client(TOKEN_TIMEOUT_SECONDS) as client:
-                resp = client.get(GCS_METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
-                token = str(resp.json().get("access_token", "")).strip() if resp.status_code == 200 else ""
-        except Exception as exc:
-            logger.error("Falha ao obter token do GCS: %s", type(exc).__name__)
-            raise GoalStoreUnavailableError() from None
+        token = get_gcs_access_token(timeout=TOKEN_TIMEOUT_SECONDS, transport=self._transport)
         if not token:
+            logger.error("Falha ao obter token do GCS.")
             raise GoalStoreUnavailableError()
         return token
 
     def _read_gcs(self) -> Tuple[GoalsDocument, int]:
         url = f"https://storage.googleapis.com/storage/v1/b/{quote(self._bucket(), safe='')}/o/{quote(self._object_name(), safe='')}?alt=media"
         try:
-            with self._client(READ_TIMEOUT_SECONDS) as client:
-                resp = client.get(url, headers={"Authorization": f"Bearer {self._access_token()}"})
+            client = self._client(READ_TIMEOUT_SECONDS)
+            resp = client.get(
+                url,
+                headers={"Authorization": f"Bearer {self._access_token()}"},
+                timeout=READ_TIMEOUT_SECONDS,
+            )
         except GoalStoreUnavailableError:
             raise
         except Exception as exc:
@@ -192,8 +194,8 @@ class GoalsStore:
         headers = {"Authorization": f"Bearer {self._access_token()}", "Content-Type": "application/json"}
         body = json.dumps(_document_to_payload(updated), ensure_ascii=False).encode("utf-8")
         try:
-            with self._client(WRITE_TIMEOUT_SECONDS) as client:
-                resp = client.post(url, headers=headers, content=body)
+            client = self._client(WRITE_TIMEOUT_SECONDS)
+            resp = client.post(url, headers=headers, content=body, timeout=WRITE_TIMEOUT_SECONDS)
         except GoalStoreUnavailableError:
             raise
         except Exception as exc:
