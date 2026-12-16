@@ -1,6 +1,6 @@
 /**
  * Card genérico de ranking (vendedor/fornecedor, P-184): top 10 com barra proporcional ao líder, valor compacto,
- * participação e variação anual; "Ver todos" abre modal com a lista completa (top 15 + demais) e busca.
+ * participação e variação anual; "Ver todos" abre modal com a lista completa e busca.
  */
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
@@ -116,7 +116,9 @@ const SKELETON_ROWS = Array.from({ length: RANKING_VISIBLE_ITEMS }, (_, i) => i)
           <p class="dsh-muted">Nenhum resultado para a busca.</p>
         }
         @if (block().data?.others; as others) {
-          <p class="dsh-caption others">Demais {{ others.count | dshInt }}: {{ others.revenue | dshCompactMoney }} ({{ others.share | dshPercent }})</p>
+          @if (others.count > 0) {
+            <p class="dsh-caption others">Demais {{ others.count | dshInt }}: {{ others.revenue | dshCompactMoney }} ({{ others.share | dshPercent }})</p>
+          }
         }
       </app-dsh-modal>
     }

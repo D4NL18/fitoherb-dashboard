@@ -71,18 +71,19 @@ export class WhereSectionComponent implements OnInit {
         <span class="dsh-section__hint">A até 80% · B até 95% · C restante</span>
       </div>
       <div class="dsh-grid">
-        <div class="dsh-span-6">
+        <div class="dsh-span-12">
           <app-dsh-abc-table
             title="Produtos"
             titleId="dsh-abc-products"
             [help]="help.abc"
             [state]="store.abcProducts()"
+            [showSupplier]="true"
             (queryChange)="store.setAbcQuery('products', $event)"
             (pageChange)="store.loadAbc('products', $event)"
             (retry)="store.loadAbc('products')"
           />
         </div>
-        <div class="dsh-span-6">
+        <div class="dsh-span-12">
           <app-dsh-abc-table
             title="Clientes"
             titleId="dsh-abc-customers"

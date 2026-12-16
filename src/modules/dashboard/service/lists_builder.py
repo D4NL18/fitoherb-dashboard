@@ -26,25 +26,26 @@ def _goal_fields(revenue: float, goal: Optional[float]) -> dict:
 def build_rankings(
     current: Sequence[RankRow],
     last_year: Sequence[RankRow],
-    limit: int,
+    limit: Optional[int] = None,
     key_of: Callable[[str], str] = str,
     goal_of: Optional[Callable[[str], Optional[float]]] = None,
 ) -> dict:
-    """Ranking por faturamento: top `limit` + 'demais', com participação e variação YoY por chave (P-184).
+    """Ranking por faturamento: todos os itens (ou top `limit` + 'demais'), com participação e variação YoY por chave (P-184).
     `key_of` transforma a chave exposta (pseudônimo do vendedor, OBS-2); o pareamento com o ano anterior usa a chave crua.
     `goal_of` (só vendedores) devolve a meta do período pela chave crua; preenche `goal` e `goal_pct` (fração faturado / meta)."""
     total = sum(r.revenue for r in current)
     base = {r.key: r.revenue for r in last_year}
     ordered = sorted(current, key=lambda r: r.revenue, reverse=True)
+    selected = ordered if limit is None else ordered[:limit]
+    rest = [] if limit is None else ordered[limit:]
     items = [
         {
             "rank": index, "key": key_of(r.key), "name": r.name, "revenue": round(r.revenue, MONEY_DECIMALS),
             "share": _share(r.revenue, total), "orders": r.orders, "last_year_delta_pct": delta_pct(r.revenue, base.get(r.key)),
             **_goal_fields(r.revenue, goal_of(r.key) if goal_of else None),
         }
-        for index, r in enumerate(ordered[:limit], start=1)
+        for index, r in enumerate(selected, start=1)
     ]
-    rest = ordered[limit:]
     others_revenue = sum(r.revenue for r in rest)
     return {
         "items": items,
@@ -140,11 +141,12 @@ class AbcSnapshot:
 
 
 def build_abc_page(snapshot: AbcSnapshot, query: AbcQuery, code_of: Callable[[str], str]) -> Tuple[dict, int]:
-    """Página da Curva ABC (busca por nome e classe); devolve `(data, totalFiltrado)`. `code_of` pseudonimiza quando preciso."""
+    """Página da Curva ABC (busca por nome/fornecedor e classe); devolve `(data, totalFiltrado)`. `code_of` pseudonimiza quando preciso."""
     needle = normalize_city(query.q) if query.q else ""
     filtered = [
         i for i in snapshot.items
-        if (not query.cls or i.cls == query.cls) and (not needle or needle in normalize_city(i.name))
+        if (not query.cls or i.cls == query.cls)
+        and (not needle or needle in normalize_city(i.name) or (i.supplier is not None and needle in normalize_city(i.supplier)))
     ]
     page = filtered[query.offset: query.offset + query.limit]
     payload = []
@@ -156,4 +158,4 @@ def build_abc_page(snapshot: AbcSnapshot, query: AbcQuery, code_of: Callable[[st
 
 
 def to_abc_inputs(rows) -> List[AbcInput]:
-    return [AbcInput(code=r.code, name=r.name, revenue=r.revenue) for r in rows]
+    return [AbcInput(code=r.code, name=r.name, revenue=r.revenue, supplier=r.supplier) for r in rows]

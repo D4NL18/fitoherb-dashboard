@@ -4,6 +4,7 @@ Gerencia cache em memória, execução de pipeline analítico e otimização HiG
 """
 from datetime import datetime, timezone
 import threading
+import time
 import json
 import logging
 from pathlib import Path
@@ -13,7 +14,8 @@ import pandas as pd
 
 from src.core.config import DEFAULT_CONFIG
 from src.core.database import fetch_products_from_database, fetch_sales_from_database, test_db_connection
-from src.etl import load_catalog, load_catalog_from_database, run_etl_pipeline
+from src.core.shared_data import get_shared_active_catalog, invalidate_shared_data
+from src.etl import load_catalog, load_catalog_from_database, normalize_products_dataframe, run_etl_pipeline
 from src.modules.pricing.api.schemas import PricingRequest
 from src.modules.pricing.domain.backtest_simulation import (
     generate_consolidated_recommendation,
@@ -36,12 +38,22 @@ from src.modules.pricing.domain.price_optimizer import OptimizationConfig, optim
 logger = logging.getLogger(__name__)
 
 # Cache em memória para evitar re-leitura do banco e re-mineração FP-Growth a cada requisição
+CACHE_TTL_SECONDS = 3600.0  # 1 hora
 _DATA_CACHE: Dict[str, Any] = {}
 
 # Lock de voo único: no cold start do Cloud Run o pré-aquecimento (lifespan) e a primeira
 # requisição chegavam juntos com o cache vazio e cada um carregava a base inteira em paralelo,
 # dobrando o pico de memória e estourando o limite de 2Gi (OOM -> HTTP 503 em toda a instância).
 _DATA_CACHE_LOCK = threading.Lock()
+
+
+def _is_cache_valid() -> bool:
+    if "rules_df" not in _DATA_CACHE:
+        return False
+    expires_at = _DATA_CACHE.get("_expires_at")
+    if expires_at is not None and time.monotonic() >= float(expires_at):
+        return False
+    return True
 
 
 def get_cached_base_data(force_reload: bool = False) -> Dict[str, Any]:
@@ -51,12 +63,14 @@ def get_cached_base_data(force_reload: bool = False) -> Dict[str, Any]:
     Garante respostas instantâneas (< 300ms) para simulações.
     Thread-safe: chamadas concorrentes aguardam a carga em andamento em vez de repeti-la.
     """
-    if not force_reload and "rules_df" in _DATA_CACHE:
+    if not force_reload and _is_cache_valid():
         return _DATA_CACHE
 
     with _DATA_CACHE_LOCK:
-        if not force_reload and "rules_df" in _DATA_CACHE:
+        if not force_reload and _is_cache_valid():
             return _DATA_CACHE
+        if force_reload:
+            invalidate_shared_data()
         _load_base_data_into_cache()
 
     return _DATA_CACHE
@@ -70,7 +84,12 @@ def _load_raw_sources() -> Tuple[pd.DataFrame, pd.DataFrame, str]:
     logger.info("Conectando ao SQL Server da Fitoherb para carregar catálogo e vendas atualizadas...")
     db_check = test_db_connection()
     if db_check.get("connected"):
-        catalog_df = load_catalog_from_database()
+        raw_catalog = get_shared_active_catalog(fetcher=fetch_products_from_database)
+        catalog_df = (
+            normalize_products_dataframe(raw_catalog)
+            if isinstance(raw_catalog, pd.DataFrame) and "Código" not in raw_catalog.columns
+            else raw_catalog
+        )
         raw_sales = fetch_sales_from_database()
         logger.info(
             f"Dados carregados com sucesso diretamente do SQL Server: "
@@ -140,6 +159,7 @@ def _load_base_data_into_cache() -> None:
     _DATA_CACHE["raw_sales_count"] = raw_sales_count
     _DATA_CACHE["raw_products_count"] = len(catalog_df)
     _DATA_CACHE["loaded_at"] = datetime.now(timezone.utc).isoformat()
+    _DATA_CACHE["_expires_at"] = time.monotonic() + CACHE_TTL_SECONDS
 
 
 def get_cached_etl_data():

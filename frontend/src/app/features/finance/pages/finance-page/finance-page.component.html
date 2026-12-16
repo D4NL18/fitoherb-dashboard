@@ -28,7 +28,7 @@
         </select>
       </label>
 
-      <button type="button" class="btn-secondary" (click)="loadAll()" [disabled]="loading()">
+      <button type="button" class="btn-secondary" (click)="loadAll()" [disabled]="isAnyTabLoading()">
         Atualizar dados
       </button>
     </div>
@@ -544,6 +544,13 @@
     <!-- =================================================================== -->
     <!-- ABA 2: DRE GERENCIAL EM CASCATA VERTICAL                            -->
     <!-- =================================================================== -->
+    @if (activeTab() === 'dre' && dreLoading() && !dre()) {
+      <div class="card skeleton-body" aria-busy="true" aria-label="Carregando DRE Gerencial">
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+      </div>
+    }
     @if (activeTab() === 'dre' && dre(); as d) {
       <section class="card">
         <div class="card-header">
@@ -781,6 +788,13 @@
     <!-- =================================================================== -->
     <!-- ABA 3: BALANÇO PATRIMONIAL E CAPITAL DE GIRO                        -->
     <!-- =================================================================== -->
+    @if (activeTab() === 'balance-sheet' && (balanceSheetLoading() || workingCapitalLoading()) && !balanceSheet()) {
+      <div class="card skeleton-body" aria-busy="true" aria-label="Carregando Balanço Patrimonial e Capital de Giro">
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+      </div>
+    }
     @if (activeTab() === 'balance-sheet' && balanceSheet(); as bp) {
       <div class="bp-columns">
         <!-- ATIVO -->
@@ -988,6 +1002,13 @@
     <!-- =================================================================== -->
     <!-- ABA 4: CLASSIFICAÇÃO IA (gemini-4-hydrogen) & RECONCILIAÇÃO         -->
     <!-- =================================================================== -->
+    @if (activeTab() === 'reconciliation' && reconciliationLoading() && !reconciliation()) {
+      <div class="card skeleton-body" aria-busy="true" aria-label="Carregando Classificação IA e Reconciliação">
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+        <div class="skel skel-full"></div>
+      </div>
+    }
     @if (activeTab() === 'reconciliation' && reconciliation(); as rec) {
       <section class="card">
         <div class="card-header">

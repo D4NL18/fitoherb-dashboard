@@ -23,6 +23,13 @@ def test_ranking_delta_yoy_none_quando_sem_base_e_total_inclui_demais():
     assert [i["last_year_delta_pct"] for i in both["items"]] == [0.25, None, None]
 
 
+def test_ranking_sem_limite_retorna_todos_sem_demais():
+    current = [RankRow(str(i), f"F{i}", float(100 - i), 1) for i in range(20)]
+    data = build_rankings(current, [], limit=None)
+    assert len(data["items"]) == 20
+    assert data["others"] == {"revenue": 0.0, "share": 0.0, "count": 0}
+
+
 def test_ranking_vazio():
     data = build_rankings([], [], limit=15)
     assert data["items"] == [] and data["total"] == 0.0 and data["others"]["count"] == 0
@@ -168,3 +175,20 @@ def test_ranking_de_vendedores_traz_meta_e_percentual_atingido():
 def test_ranking_sem_goal_of_mantem_campos_de_meta_nulos():
     data = build_rankings([RankRow("1", "A", 10.0, 1)], [], limit=1)
     assert data["items"][0]["goal"] is None and data["items"][0]["goal_pct"] is None
+
+
+def test_margem_com_bonificacoes_de_fornecedor():
+    from src.modules.dashboard.service.overview_builder import CustomerCounts, build_kpis
+
+    day = date(2026, 12, 10)
+    history = DailyHistory.build(
+        [DailySales(day, revenue=1000.0, invoices=5, sku_lines=10)],
+        [DailyCost(day, cmv=600.0, supplier_bonuses=50.0)],
+    )
+    span = DateRange(day, day)
+    kpis = build_kpis(history, PeriodSpans(span, None, DateRange(date(2025, 12, 10), date(2025, 12, 10))), CustomerCounts(3, None, 0))
+    assert kpis["gross_margin"]["value"] == 400.0
+    assert kpis["gross_margin_pct"]["value"] == 0.4
+    assert kpis["supplier_bonuses"] == 50.0
+    assert kpis["gross_margin_with_bonuses"] == 450.0
+    assert kpis["gross_margin_with_bonuses_pct"] == 0.45

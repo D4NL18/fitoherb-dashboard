@@ -7,8 +7,6 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import pandas as pd
-from mlxtend.frequent_patterns import association_rules, fpgrowth
-from scipy.sparse import csr_matrix
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +44,8 @@ def build_basket_matrix(sales_df: pd.DataFrame) -> pd.DataFrame:
     row_positions = order_ids.get_indexer(sold_pairs.get_level_values("Pedido"))
     col_positions = sku_ids.get_indexer(sold_pairs.get_level_values("Cod Produto"))
 
+    from scipy.sparse import csr_matrix
+
     sparse_matrix = csr_matrix(
         (np.ones(len(sold_pairs), dtype=bool), (row_positions, col_positions)),
         shape=(len(order_ids), len(sku_ids)),
@@ -62,6 +62,8 @@ def mine_association_rules(
     """
     Executa FP-Growth e extrai regras de associação com suporte, confiança e lift (US-02).
     """
+    from mlxtend.frequent_patterns import association_rules, fpgrowth
+
     logger.info(f"Executando FP-Growth com min_support={min_support} sobre {basket_matrix.shape[0]} pedidos...")
     
     # O mlxtend recusa DataFrames esparsos com colunas inteiras que não começam em 0 (códigos de SKU).

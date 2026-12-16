@@ -59,6 +59,8 @@ def test_ano_com_comparativos_nao_executa_nenhuma_consulta_sql_de_periodo(tmp_pa
 
 def test_historico_fechado_vem_do_snapshot_e_so_o_dia_de_hoje_vai_ao_sql(tmp_path):
     service, repo = make_service(tmp_path)
+    service._data.warm_up()
+    service._data._snapshots.wait_for_worker(10)
     service.get_overview(ReportRequest("MES"))
     assert repo.calls["daily_sales"] == 1  # apenas a linha de hoje (60 s); o histórico fechado é do snapshot
 

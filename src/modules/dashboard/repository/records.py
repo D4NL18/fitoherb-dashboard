@@ -18,6 +18,7 @@ class DailySales:
 class DailyCost:
     day: date
     cmv: float
+    supplier_bonuses: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class AbcRow:
     code: str
     name: str
     revenue: float
+    supplier: Optional[str] = None
 
 
 @dataclass(frozen=True)

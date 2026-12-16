@@ -6,7 +6,8 @@
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import {
   AbcClass,
   AbcData,
@@ -54,13 +55,21 @@ export interface AbcRequest extends PeriodQuery {
   offset: number;
 }
 
+const TODAY_CACHE_TTL_MS = 2 * 60 * 1000;
+const PERIOD_CACHE_TTL_MS = 5 * 60 * 1000;
+
 @Injectable({ providedIn: 'root' })
 export class DashboardApiService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(HttpCacheService);
   private readonly baseUrl = '/api/v1/dashboard';
 
-  getToday(): Observable<DashboardEnvelope<TodayData, TodayMeta>> {
-    return this.http.get<DashboardEnvelope<TodayData, TodayMeta>>(`${this.baseUrl}/today`);
+  getToday(forceRefresh = false): Observable<DashboardEnvelope<TodayData, TodayMeta>> {
+    return this.cache.get(
+      'dashboard:today',
+      () => this.http.get<DashboardEnvelope<TodayData, TodayMeta>>(`${this.baseUrl}/today`),
+      { ttlMs: TODAY_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   getOpenOrders(): Observable<DashboardEnvelope<OpenOrdersData>> {
@@ -71,8 +80,14 @@ export class DashboardApiService {
     return this.http.get<DashboardEnvelope<PeopleData>>(`${this.baseUrl}/orders/people`, { params: this.periodParams(query) });
   }
 
-  getOverview(query: PeriodQuery): Observable<DashboardEnvelope<OverviewData>> {
-    return this.http.get<DashboardEnvelope<OverviewData>>(`${this.baseUrl}/overview`, { params: this.periodParams(query) });
+  getOverview(query: PeriodQuery, forceRefresh = false): Observable<DashboardEnvelope<OverviewData>> {
+    const key = `dashboard:overview:${query.period}:${query.date}`;
+    // Apenas agregados numéricos de período (sem PII): elegível para SWR persistente.
+    return this.cache.get(
+      key,
+      () => this.http.get<DashboardEnvelope<OverviewData>>(`${this.baseUrl}/overview`, { params: this.periodParams(query) }),
+      { ttlMs: PERIOD_CACHE_TTL_MS, persistNonPii: true, forceRefresh },
+    );
   }
 
   getSeries(metric: SeriesMetric, query: PeriodQuery): Observable<DashboardEnvelope<SeriesData>> {
@@ -81,22 +96,44 @@ export class DashboardApiService {
     });
   }
 
-  getRankings(query: PeriodQuery, dimension: RankingDimension, limit: number): Observable<DashboardEnvelope<RankingData>> {
-    const params = this.periodParams(query).set('dimension', dimension).set('limit', String(limit));
-    return this.http.get<DashboardEnvelope<RankingData>>(`${this.baseUrl}/rankings`, { params });
+  getRankings(
+    query: PeriodQuery,
+    dimension: RankingDimension,
+    limit?: number,
+    forceRefresh = false,
+  ): Observable<DashboardEnvelope<RankingData>> {
+    let params = this.periodParams(query).set('dimension', dimension);
+    if (limit !== undefined) params = params.set('limit', String(limit));
+    const key = `dashboard:rankings:${query.period}:${query.date}:${dimension}:${limit ?? 'default'}`;
+    return this.cache.get(
+      key,
+      () => this.http.get<DashboardEnvelope<RankingData>>(`${this.baseUrl}/rankings`, { params }),
+      { ttlMs: PERIOD_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
-  getCities(query: PeriodQuery): Observable<DashboardEnvelope<CitiesData>> {
-    return this.http.get<DashboardEnvelope<CitiesData>>(`${this.baseUrl}/cities`, { params: this.periodParams(query) });
+  getCities(query: PeriodQuery, forceRefresh = false): Observable<DashboardEnvelope<CitiesData>> {
+    const key = `dashboard:cities:${query.period}:${query.date}`;
+    return this.cache.get(
+      key,
+      () => this.http.get<DashboardEnvelope<CitiesData>>(`${this.baseUrl}/cities`, { params: this.periodParams(query) }),
+      { ttlMs: PERIOD_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
-  getAbc(request: AbcRequest): Observable<DashboardEnvelope<AbcData, AbcMeta>> {
+  getAbc(request: AbcRequest, forceRefresh = false): Observable<DashboardEnvelope<AbcData, AbcMeta>> {
     if (request.kind === 'customers' && request.q) return this.searchAbcCustomers(request);
     let params = this.periodParams(request).set('limit', String(request.limit)).set('offset', String(request.offset));
     // Clientes: nunca envia `q` na query string (CD-1); só produtos aceitam `?q=`.
     if (request.q && request.kind === 'products') params = params.set('q', request.q);
     if (request.cls) params = params.set('cls', request.cls);
-    return this.http.get<DashboardEnvelope<AbcData, AbcMeta>>(`${this.baseUrl}/abc/${request.kind}`, { params });
+    const key = `dashboard:abc:${request.kind}:${request.period}:${request.date}:${request.q}:${request.cls ?? ''}:${request.limit}:${request.offset}`;
+    // LGPD: NUNCA persistir em localStorage (abc/customers contém clientes).
+    return this.cache.get(
+      key,
+      () => this.http.get<DashboardEnvelope<AbcData, AbcMeta>>(`${this.baseUrl}/abc/${request.kind}`, { params }),
+      { ttlMs: PERIOD_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   getGoals(year: number): Observable<DashboardEnvelope<GoalsData, GoalsMeta>> {
@@ -109,7 +146,14 @@ export class DashboardApiService {
   }
 
   saveGoal(month: string, body: GoalSaveRequest): Observable<DashboardEnvelope<GoalSaveData, GoalSaveMeta>> {
-    return this.http.put<DashboardEnvelope<GoalSaveData, GoalSaveMeta>>(`${this.baseUrl}/goals/${month}`, body);
+    return this.http
+      .put<DashboardEnvelope<GoalSaveData, GoalSaveMeta>>(`${this.baseUrl}/goals/${month}`, body)
+      .pipe(
+        tap(() => {
+          this.cache.invalidate('dashboard:overview:');
+          this.cache.invalidate('dashboard:today');
+        }),
+      );
   }
 
   private searchAbcCustomers(request: AbcRequest): Observable<DashboardEnvelope<AbcData, AbcMeta>> {

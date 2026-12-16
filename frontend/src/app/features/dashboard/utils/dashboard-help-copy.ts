@@ -68,7 +68,7 @@ export const DASHBOARD_HELP = {
   },
   marginKpi: {
     title: 'Margem bruta do período',
-    whatIs: 'Venda líquida menos CMV, em R$ e em % da venda líquida.',
+    whatIs: 'Venda líquida menos CMV, em R$ e em % da venda líquida. A linha "Com bonificações" soma o valor fiscal das notas de bonificação recebidas de fornecedores (CFOP 1910/2910) no mesmo período.',
     howToAnalyze: 'Os comparativos da porcentagem são em pontos percentuais (p.p.).',
     insight: 'Margem em queda com faturamento em alta sugere desconto ou mix menos rentável.',
   },

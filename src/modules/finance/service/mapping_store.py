@@ -7,12 +7,15 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
+import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 import httpx
 
+from src.core.shared_data import get_gcs_access_token
 from src.modules.finance.domain.account_mapping import (
     ClassificationRule,
     MappingCatalog,
@@ -24,6 +27,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_BASE_PATH = Path(__file__).resolve().parent.parent / "config" / "finance_mapping.json"
 DEFAULT_LOCAL_OVERLAY_PATH = Path(__file__).resolve().parent.parent.parent.parent.parent / "outputs" / "finance_mapping_overlay.json"
 GCS_METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+CATALOG_CACHE_TTL_SECONDS = 600.0  # 10 minutos
 
 
 class FinanceMappingStore:
@@ -34,15 +38,41 @@ class FinanceMappingStore:
         base_path: Optional[Path] = None,
         local_overlay_path: Optional[Path] = None,
         transport: Optional[httpx.BaseTransport] = None,
+        cache_ttl_seconds: float = CATALOG_CACHE_TTL_SECONDS,
     ) -> None:
         self._base_path = base_path or DEFAULT_BASE_PATH
         self._local_overlay_path = local_overlay_path or DEFAULT_LOCAL_OVERLAY_PATH
         self._transport = transport
+        self._cache_ttl_seconds = float(cache_ttl_seconds)
+        self._cache_lock = threading.Lock()
+        self._cached_catalog: Optional[Tuple[MappingCatalog, float]] = None
+        self._client_lock = threading.Lock()
+        self._http_client: Optional[httpx.Client] = None
+
+    def invalidate_cache(self) -> None:
+        """Invalida o cache em memória do catálogo de mapeamento."""
+        with self._cache_lock:
+            self._cached_catalog = None
 
     def load_catalog(self) -> MappingCatalog:
-        base_rules = self._read_rules_file(self._base_path, default_origin="YAML")
-        overlay_rules = self._load_overlay()
-        return MappingCatalog.from_layers(base_rules, overlay_rules)
+        now = time.monotonic()
+        with self._cache_lock:
+            if self._cached_catalog is not None:
+                catalog, expires_at = self._cached_catalog
+                if now < expires_at:
+                    return catalog
+
+        with self._cache_lock:
+            now = time.monotonic()
+            if self._cached_catalog is not None:
+                catalog, expires_at = self._cached_catalog
+                if now < expires_at:
+                    return catalog
+            base_rules = self._read_rules_file(self._base_path, default_origin="YAML")
+            overlay_rules = self._load_overlay()
+            catalog = MappingCatalog.from_layers(base_rules, overlay_rules)
+            self._cached_catalog = (catalog, time.monotonic() + self._cache_ttl_seconds)
+            return catalog
 
     def save_approvals(self, new_rules: List[ClassificationRule]) -> str:
         overlay = self._load_overlay()
@@ -75,10 +105,12 @@ class FinanceMappingStore:
         if bucket:
             obj_name = os.getenv("FINANCE_GCS_MAPPING_OBJECT", "finance/finance_mapping_overlay.json").strip()
             if self._write_gcs_json(bucket, obj_name, payload):
+                self.invalidate_cache()
                 return "gcs"
 
         self._local_overlay_path.parent.mkdir(parents=True, exist_ok=True)
         self._local_overlay_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.invalidate_cache()
         return "local"
 
     def _load_overlay(self) -> Dict[str, ClassificationRule]:
@@ -120,35 +152,27 @@ class FinanceMappingStore:
             rules[build_mapping_key(fonte, codigo)] = rule
         return rules
 
+    def _get_client(self, timeout: float = 5.0) -> httpx.Client:
+        with self._client_lock:
+            if self._http_client is None or self._http_client.is_closed:
+                kwargs: dict = {"timeout": httpx.Timeout(timeout)}
+                if self._transport is not None:
+                    kwargs["transport"] = self._transport
+                self._http_client = httpx.Client(**kwargs)
+            return self._http_client
+
     def _get_gcp_access_token(self) -> Optional[str]:
-        env_token = os.getenv("GCS_ACCESS_TOKEN", "").strip()
-        if env_token:
-            return env_token
-        kwargs = {"timeout": httpx.Timeout(3.0)}
-        if self._transport is not None:
-            kwargs["transport"] = self._transport
-        try:
-            with httpx.Client(**kwargs) as client:
-                resp = client.get(GCS_METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
-                if resp.status_code == 200:
-                    return str(resp.json().get("access_token", "")).strip() or None
-        except Exception:
-            return None
-        return None
+        return get_gcs_access_token(timeout=3.0, transport=self._transport)
 
     def _read_gcs_json(self, bucket: str, obj_name: str) -> Optional[dict]:
         token = self._get_gcp_access_token()
         if not token:
             return None
         url = f"https://storage.googleapis.com/storage/v1/b/{quote(bucket, safe='')}/o/{quote(obj_name, safe='')}?alt=media"
-        kwargs = {"timeout": httpx.Timeout(5.0)}
-        if self._transport is not None:
-            kwargs["transport"] = self._transport
         try:
-            with httpx.Client(**kwargs) as client:
-                resp = client.get(url, headers={"Authorization": f"Bearer {token}"})
-                if resp.status_code == 200:
-                    return resp.json()
+            resp = self._get_client(5.0).get(url, headers={"Authorization": f"Bearer {token}"}, timeout=5.0)
+            if resp.status_code == 200:
+                return resp.json()
         except Exception as exc:
             logger.warning("Falha ao ler overlay financeiro no GCS: %s", type(exc).__name__)
         return None
@@ -158,17 +182,14 @@ class FinanceMappingStore:
         if not token:
             return False
         url = f"https://storage.googleapis.com/upload/storage/v1/b/{quote(bucket, safe='')}/o?uploadType=media&name={quote(obj_name, safe='')}"
-        kwargs = {"timeout": httpx.Timeout(8.0)}
-        if self._transport is not None:
-            kwargs["transport"] = self._transport
         try:
-            with httpx.Client(**kwargs) as client:
-                resp = client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                    content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                )
-                return resp.status_code in (200, 201)
+            resp = self._get_client(8.0).post(
+                url,
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                timeout=8.0,
+            )
+            return resp.status_code in (200, 201)
         except Exception as exc:
             logger.warning("Falha ao gravar overlay financeiro no GCS: %s", type(exc).__name__)
             return False

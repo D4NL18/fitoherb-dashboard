@@ -7,6 +7,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import {
   ApiValidationErrorItem,
   InventoryConfigResponse,
@@ -60,11 +61,14 @@ export function extractInventoryErrorMessage(error: HttpErrorResponse): string {
   return GENERIC_INVENTORY_ERROR_MESSAGE;
 }
 
+const SUPPLIERS_CACHE_TTL_MS = 30 * 60 * 1000;
+
 @Injectable({
   providedIn: 'root',
 })
 export class InventoryService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(HttpCacheService);
   private readonly baseUrl = '/api/v1/inventory';
 
   /** Consulta os padrões e as faixas dos controles deslizantes da política (seção 3 do contrato). */
@@ -73,8 +77,12 @@ export class InventoryService {
   }
 
   /** Lista os fornecedores/laboratórios e a contagem de SKUs por fabricante (P-047.1). */
-  getSuppliers(): Observable<SupplierListResponse> {
-    return this.http.get<SupplierListResponse>(`${this.baseUrl}/suppliers`);
+  getSuppliers(forceRefresh = false): Observable<SupplierListResponse> {
+    return this.cache.get(
+      'inventory:suppliers',
+      () => this.http.get<SupplierListResponse>(`${this.baseUrl}/suppliers`),
+      { ttlMs: SUPPLIERS_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /** Executa o cálculo da Política Mín/Máx por SKU e retorna os KPIs consolidados (P-053 a P-055). */

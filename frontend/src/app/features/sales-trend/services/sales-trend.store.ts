@@ -45,6 +45,7 @@ export interface SupplierDetailState {
 interface MainTrigger {
   query: TrendQueryParams;
   generation: number;
+  forceRefresh?: boolean;
 }
 
 type MainResult =
@@ -109,8 +110,8 @@ export class SalesTrendStore {
     this.mainRequestTrigger$
       .pipe(
         switchMap(
-          ({ query, generation }): Observable<MainResult> =>
-            this.service.getTrend(query).pipe(
+          ({ query, generation, forceRefresh }): Observable<MainResult> =>
+            (forceRefresh ? this.service.getTrend(query, true) : this.service.getTrend(query)).pipe(
               map((res): MainResult => ({ ok: true, res, generation })),
               catchError((err): Observable<MainResult> => of({ ok: false, error: toTrendApiError(err), generation }))
             )
@@ -179,7 +180,7 @@ export class SalesTrendStore {
   /**
    * Dispara a requisição principal da lista com cancelamento via switchMap e proteção por geração.
    */
-  loadTrend(): void {
+  loadTrend(forceRefresh = false): void {
     const generation = ++this.mainGeneration;
     this.clearExpandedSuppliers();
     this.status.set('loading');
@@ -188,7 +189,7 @@ export class SalesTrendStore {
 
     const q = this.query();
     this.syncUrl();
-    this.mainRequestTrigger$.next({ query: q, generation });
+    this.mainRequestTrigger$.next({ query: q, generation, forceRefresh });
   }
 
   setGroupBy(groupBy: TrendGroupBy): void {
@@ -478,7 +479,7 @@ export class SalesTrendStore {
   }
 
   retry(): void {
-    this.loadTrend();
+    this.loadTrend(true);
   }
 
   private getOrCreateDetailChannel(supplierKey: string): {
@@ -529,7 +530,7 @@ export class SalesTrendStore {
           this.noticeMessage.set(
             'Os dados foram atualizados em segundo plano e a listagem foi recarregada.'
           );
-          this.loadTrend();
+          this.loadTrend(true);
           return;
         }
 

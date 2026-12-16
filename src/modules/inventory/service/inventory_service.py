@@ -16,10 +16,12 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import pandas as pd
 
 from src.core.database import (
+    fetch_products_from_database,
     fetch_sales_from_database,
     fetch_sales_velocity_from_database,
 )
-from src.etl import load_catalog_from_database, run_etl_pipeline
+from src.core.shared_data import get_shared_active_catalog
+from src.etl import load_catalog_from_database, normalize_products_dataframe, run_etl_pipeline
 from src.modules.inventory.api.schemas import (
     InventoryConfigData,
     InventoryPredictRequest,
@@ -96,10 +98,27 @@ INVENTORY_CSV_COLUMNS: Mapping[str, str] = {
     "curvaAbc": "Curva ABC",
 }
 
-# Cache de velocidade de vendas e catálogo para alta performance
+# Cache de velocidade de vendas e catálogo para alta performance (TTL explícito de 1h)
+CACHE_TTL_SECONDS = 3600.0
 _INVENTORY_CACHE: Dict[str, Any] = {}
+_INVENTORY_CACHE_EXPIRES: Dict[str, float] = {}
 _VELOCITY_CACHE: Dict[int, pd.DataFrame] = {}
+_VELOCITY_CACHE_EXPIRES: Dict[int, float] = {}
 _INVENTORY_LOCK = threading.Lock()
+
+
+def _inventory_entry_valid(key: str) -> bool:
+    if key not in _INVENTORY_CACHE:
+        return False
+    exp = _INVENTORY_CACHE_EXPIRES.get(key)
+    return exp is None or time.monotonic() < exp
+
+
+def _velocity_entry_valid(window_days: int) -> bool:
+    if window_days not in _VELOCITY_CACHE:
+        return False
+    exp = _VELOCITY_CACHE_EXPIRES.get(window_days)
+    return exp is None or time.monotonic() < exp
 
 
 def to_replenishment_policy(request: InventoryPredictRequest) -> ReplenishmentPolicy:
@@ -175,12 +194,12 @@ def get_inventory_parameter_config() -> InventoryConfigData:
 
 
 def get_inventory_catalog() -> pd.DataFrame:
-    """Retorna o catálogo oficial de produtos da Fitoherb com cache thread-safe."""
-    if "catalog_df" in _INVENTORY_CACHE:
+    """Retorna o catálogo oficial de produtos da Fitoherb com cache thread-safe (TTL 1h) e catálogo compartilhado."""
+    if _inventory_entry_valid("catalog_df"):
         return _INVENTORY_CACHE["catalog_df"]
 
     with _INVENTORY_LOCK:
-        if "catalog_df" in _INVENTORY_CACHE:
+        if _inventory_entry_valid("catalog_df"):
             return _INVENTORY_CACHE["catalog_df"]
 
         try:
@@ -188,31 +207,41 @@ def get_inventory_catalog() -> pd.DataFrame:
 
             if "catalog_df" in _DATA_CACHE:
                 _INVENTORY_CACHE["catalog_df"] = _DATA_CACHE["catalog_df"]
+                _INVENTORY_CACHE_EXPIRES["catalog_df"] = time.monotonic() + CACHE_TTL_SECONDS
                 return _INVENTORY_CACHE["catalog_df"]
         except Exception:
             pass
 
-        logger.info("Carregando catálogo oficial de produtos do banco SQL Server...")
-        catalog_df = load_catalog_from_database()
+        logger.info("Carregando catálogo oficial de produtos via cache compartilhado...")
+        raw_catalog = get_shared_active_catalog(fetcher=fetch_products_from_database)
+        catalog_df = (
+            normalize_products_dataframe(raw_catalog)
+            if isinstance(raw_catalog, pd.DataFrame) and "Código" not in raw_catalog.columns
+            else raw_catalog
+        )
         _INVENTORY_CACHE["catalog_df"] = catalog_df
+        _INVENTORY_CACHE_EXPIRES["catalog_df"] = time.monotonic() + CACHE_TTL_SECONDS
         return catalog_df
 
 
 def get_base_inventory_data() -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Recupera o catálogo oficial de produtos e as vendas limpas para cálculo em memória."""
-    if "catalog_df" in _INVENTORY_CACHE and "clean_sales" in _INVENTORY_CACHE:
+    """Recupera o catálogo oficial de produtos e as vendas limpas para cálculo em memória (TTL 1h)."""
+    if _inventory_entry_valid("catalog_df") and _inventory_entry_valid("clean_sales"):
         return _INVENTORY_CACHE["catalog_df"], _INVENTORY_CACHE["clean_sales"]
 
     with _INVENTORY_LOCK:
-        if "catalog_df" in _INVENTORY_CACHE and "clean_sales" in _INVENTORY_CACHE:
+        if _inventory_entry_valid("catalog_df") and _inventory_entry_valid("clean_sales"):
             return _INVENTORY_CACHE["catalog_df"], _INVENTORY_CACHE["clean_sales"]
 
         try:
             from src.modules.pricing.service.pricing_service import _DATA_CACHE
 
             if "catalog_df" in _DATA_CACHE and "clean_sales" in _DATA_CACHE:
+                exp = time.monotonic() + CACHE_TTL_SECONDS
                 _INVENTORY_CACHE["catalog_df"] = _DATA_CACHE["catalog_df"]
                 _INVENTORY_CACHE["clean_sales"] = _DATA_CACHE["clean_sales"]
+                _INVENTORY_CACHE_EXPIRES["catalog_df"] = exp
+                _INVENTORY_CACHE_EXPIRES["clean_sales"] = exp
                 return _INVENTORY_CACHE["catalog_df"], _INVENTORY_CACHE["clean_sales"]
         except Exception:
             pass
@@ -222,8 +251,11 @@ def get_base_inventory_data() -> Tuple[pd.DataFrame, pd.DataFrame]:
         raw_sales = fetch_sales_from_database()
         clean_sales = run_etl_pipeline(raw_sales, catalog_df)
 
+        exp = time.monotonic() + CACHE_TTL_SECONDS
         _INVENTORY_CACHE["catalog_df"] = catalog_df
         _INVENTORY_CACHE["clean_sales"] = clean_sales
+        _INVENTORY_CACHE_EXPIRES["catalog_df"] = exp
+        _INVENTORY_CACHE_EXPIRES["clean_sales"] = exp
         return catalog_df, clean_sales
 
 
@@ -233,17 +265,18 @@ def get_inventory_velocity(window_days: int) -> pd.DataFrame:
     Regra: P-041 e P-053.6 (ADR-001, DA-02) — prioriza agregação direta no SQL Server e faz
     fallback analítico em memória quando necessário.
     """
-    if window_days in _VELOCITY_CACHE:
+    if _velocity_entry_valid(window_days):
         return _VELOCITY_CACHE[window_days]
 
     with _INVENTORY_LOCK:
-        if window_days in _VELOCITY_CACHE:
+        if _velocity_entry_valid(window_days):
             return _VELOCITY_CACHE[window_days]
 
-        if "clean_sales" in _INVENTORY_CACHE:
+        if _inventory_entry_valid("clean_sales"):
             clean_sales = _INVENTORY_CACHE["clean_sales"]
             vel_df = calculate_sales_velocity(clean_sales, window_days=window_days)
             _VELOCITY_CACHE[window_days] = vel_df
+            _VELOCITY_CACHE_EXPIRES[window_days] = time.monotonic() + CACHE_TTL_SECONDS
             return vel_df
 
         try:
@@ -254,6 +287,7 @@ def get_inventory_velocity(window_days: int) -> pd.DataFrame:
             vel_df = fetch_sales_velocity_from_database(window_days=window_days)
             if not vel_df.empty:
                 _VELOCITY_CACHE[window_days] = vel_df
+                _VELOCITY_CACHE_EXPIRES[window_days] = time.monotonic() + CACHE_TTL_SECONDS
                 return vel_df
         except Exception as exc:
             logger.warning(
@@ -265,6 +299,7 @@ def get_inventory_velocity(window_days: int) -> pd.DataFrame:
         logger.info("Calculando velocidade de vendas em memória para janela de %s dias...", window_days)
         vel_df = calculate_sales_velocity(clean_sales, window_days=window_days)
         _VELOCITY_CACHE[window_days] = vel_df
+        _VELOCITY_CACHE_EXPIRES[window_days] = time.monotonic() + CACHE_TTL_SECONDS
         return vel_df
 
 

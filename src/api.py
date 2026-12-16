@@ -10,6 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 # Carrega .env da raiz do repositório
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 from src.core.auth import AuthASGIMiddleware
 from src.core.cors import cors_origins_from_env
+from src.core.database import close_db_pool
+from src.core.warmup_router import warmup_router
 from src.modules.analytics.api.error_handlers import register_analytics_error_handlers
 from src.modules.analytics.api.router import analytics_router
 from src.modules.dashboard.api.router import dashboard_router
@@ -53,19 +56,9 @@ from src.modules.pricing.service.pricing_service import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Inicializa o servidor e pré-aquece o cache; o índice de afinidade é sincronizado pelo Cloud Scheduler."""
-    import threading
-
-    def _warmup():
-        try:
-            print("[CACHE] Pré-aquecendo cache de dados analíticos e FP-Growth...", flush=True)
-            get_cached_base_data()
-            print("[CACHE] Cache pré-aquecido com sucesso! Simulações responderão em < 300ms.", flush=True)
-        except Exception as e:
-            print(f"[CACHE] Aviso no pré-aquecimento: {e}", flush=True)
-
-    threading.Thread(target=_warmup, daemon=True).start()
+    """Ciclo de vida enxuto: sem pré-aquecimento pesado no boot (Pricing é sob demanda / Cloud Scheduler)."""
     yield
+    close_db_pool()
 
 
 app = FastAPI(
@@ -74,6 +67,9 @@ app = FastAPI(
     version="1.3.0",
     lifespan=lifespan
 )
+
+# Compressão GZip para payloads JSON pesados e assets estáticos (minimum_size=500 bytes)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # Autenticação (ativa só em produção ou com AUTH_REQUIRED): sessão do hub, só ADMIN (ADR-012); Basic só com AUTH_MODE=basic
 app.add_middleware(AuthASGIMiddleware)
@@ -108,6 +104,8 @@ app.include_router(seller_router, prefix="/api/v1")
 app.include_router(insights_router, prefix="/api/v1")
 # Rota de maquina do Cloud Scheduler (OIDC, isenta da autenticacao so neste metodo e caminho): ADR-009 DA-06.
 app.include_router(internal_router)
+# Rota de maquina do Cloud Scheduler para pré-aquecimento dos snapshots L2 no GCS (OIDC)
+app.include_router(warmup_router)
 
 
 # Montagem do Frontend Angular compilado para Produção (P-033)

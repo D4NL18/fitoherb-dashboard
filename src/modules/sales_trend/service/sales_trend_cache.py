@@ -2,11 +2,12 @@
 Gerenciamento de cache em memória por snapshot com voo único e TTL (P-083, ADR-003 DA-04).
 Garante que requisições concorrentes aguardem a carga em andamento sem duplicar o consumo de memória.
 """
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import logging
 import threading
-from typing import Dict, Mapping, Optional
+from typing import Dict, Mapping, Optional, Set
 
 from src.modules.sales_trend.domain.sales_trend import (
     CACHE_TTL_HOURS,
@@ -14,6 +15,7 @@ from src.modules.sales_trend.domain.sales_trend import (
     MonthlySales,
     TrendCatalogEntry,
 )
+from src.modules.sales_trend.domain.search_text import normalize_text
 from src.modules.sales_trend.domain.suppliers import SupplierGroup, build_supplier_index
 from src.modules.sales_trend.repository.errors import (
     TrendDataSourceError,
@@ -97,21 +99,77 @@ def get_cache_status() -> str:
     return "QUENTE"
 
 
-def _build_snapshot() -> SalesTrendSnapshot:
-    """Executa a carga do catálogo ativo e do agregado no SQL Server."""
+_ORIGINAL_FETCH_ACTIVE_CATALOG = fetch_active_catalog
+
+
+def _load_active_catalog(force_refresh: bool = False) -> Dict[int, TrendCatalogEntry]:
+    """
+    Carrega o catálogo ativo reutilizando `src.core.shared_data.get_shared_active_catalog`
+    quando disponível, com fallback seguro para `fetch_active_catalog` (preservando mocks em testes).
+    """
+    if fetch_active_catalog is _ORIGINAL_FETCH_ACTIVE_CATALOG:
+        try:
+            from src.core.shared_data import get_shared_active_catalog  # type: ignore[import-not-found]
+        except ImportError:
+            pass
+        else:
+            shared_df = get_shared_active_catalog(force_refresh=force_refresh)
+            if shared_df is not None and hasattr(shared_df, "columns") and "Codigo" in shared_df.columns:
+                catalog: Dict[int, TrendCatalogEntry] = {}
+                codes = shared_df["Codigo"].tolist()
+                descs = shared_df["Descricao"].tolist() if "Descricao" in shared_df.columns else [""] * len(codes)
+                supps = shared_df["Fornecedor"].tolist() if "Fornecedor" in shared_df.columns else [None] * len(codes)
+                for raw_code, raw_desc, raw_supp in zip(codes, descs, supps):
+                    codigo = int(raw_code)
+                    desc = str(raw_desc) if raw_desc is not None and str(raw_desc) != "nan" else ""
+                    fornec = str(raw_supp) if raw_supp is not None and str(raw_supp) != "nan" and str(raw_supp) != "" else None
+                    catalog[codigo] = TrendCatalogEntry(
+                        codigo=codigo,
+                        descricao=desc,
+                        fornecedor=fornec,
+                        descricao_normalizada=normalize_text(desc),
+                    )
+                return catalog
+    return fetch_active_catalog()
+
+
+def _filter_monthly_sales_by_active_skus(
+    monthly_sales: MonthlySales,
+    active_skus: Set[int],
+) -> MonthlySales:
+    """Garante que apenas SKUs presentes no catálogo ativo permaneçam em `monthly_sales.series`."""
+    if not monthly_sales.series:
+        return monthly_sales
+    if all(sku in active_skus for sku in monthly_sales.series):
+        return monthly_sales
+    filtered_series = {sku: series for sku, series in monthly_sales.series.items() if sku in active_skus}
+    return MonthlySales(
+        first_month=monthly_sales.first_month,
+        month_count=monthly_sales.month_count,
+        series=filtered_series,
+        first_sale_date=monthly_sales.first_sale_date,
+    )
+
+
+def _build_snapshot(force_reload: bool = False) -> SalesTrendSnapshot:
+    """Executa a carga do catálogo ativo e do agregado no SQL Server em paralelo."""
     start_time = _utc_now()
     ref_date = business_date(start_time)
     last_covered = ref_date - timedelta(days=1)
 
-    # 1. Carrega catálogo ativo
-    catalog = fetch_active_catalog()
-    active_skus = set(catalog.keys())
+    # 1 e 2. Carrega catálogo ativo e agregado mensal em paralelo
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        f_catalog = executor.submit(_load_active_catalog, force_reload)
+        f_sales = executor.submit(
+            fetch_monthly_net_sales,
+            cutoff_date=ref_date,
+            active_skus=None,
+        )
+        catalog = f_catalog.result()
+        raw_monthly_sales = f_sales.result()
 
-    # 2. Carrega agregado mensal filtrando pelos ativos
-    monthly_sales = fetch_monthly_net_sales(
-        cutoff_date=ref_date,
-        active_skus=active_skus,
-    )
+    active_skus = set(catalog.keys())
+    monthly_sales = _filter_monthly_sales_by_active_skus(raw_monthly_sales, active_skus)
 
     # 3. Monta índice de fornecedores
     supplier_index = build_supplier_index(catalog)
@@ -173,7 +231,7 @@ def get_snapshot(force_reload: bool = False) -> SalesTrendSnapshot:
 
         _IS_LOADING = True
         try:
-            new_snapshot = _build_snapshot()
+            new_snapshot = _build_snapshot(force_reload=force_reload)
             _SNAPSHOT = new_snapshot
             _LAST_LOADED_AT = now
             _LOAD_DURATION_MS = new_snapshot.counts["load_duration_ms"]

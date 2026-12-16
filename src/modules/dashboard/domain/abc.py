@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.modules.dashboard.domain.constants import ABC_CLASS_A_LIMIT, ABC_CLASS_B_LIMIT
 
@@ -17,6 +17,7 @@ class AbcInput:
     code: str
     name: str
     revenue: float
+    supplier: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class AbcItem:
     share: float
     cumulative_share: float
     cls: str
+    supplier: Optional[str] = None
 
 
 def _to_cents(value: float) -> int:
@@ -71,6 +73,7 @@ def classify_abc(items: Sequence[AbcInput]) -> Tuple[List[AbcItem], Dict[str, in
                 share=round(cents / total_cents, 6),
                 cumulative_share=round(running / total_cents, 6),
                 cls=cls,
+                supplier=item.supplier,
             )
         )
     return result, counts

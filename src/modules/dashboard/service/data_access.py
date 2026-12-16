@@ -26,7 +26,7 @@ from src.modules.dashboard.service.snapshot_store import SnapshotStore
 
 logger = logging.getLogger(__name__)
 
-MAX_PARALLEL_QUERIES = 4
+MAX_PARALLEL_QUERIES = 8
 GOALS_CACHE_SECONDS = 60
 HISTORY_START = date(MIN_DATE.year, 1, 1)
 ERP_GOALS_TTL_SECONDS = TTL_CLOSED_PERIOD_SECONDS
@@ -78,17 +78,22 @@ class DashboardData:
         if self._snapshots is not None:
             self._snapshots.warm_up()
 
-    def source(self, start: date, end: date) -> Any:
+    def source(self, start: date, end: date, *, allow_blocking: bool = True) -> Any:
         """Leitor do intervalo com a API do repositório: snapshot em memória quando cobre o intervalo, senão o SQL."""
-        view = self._snapshots.view(start, end) if self._snapshots is not None else None
+        view = self._snapshots.view(start, end, allow_blocking=allow_blocking) if self._snapshots is not None else None
         return view if view is not None else self.repository
 
     # ------------------------------------------------------------------ vendas e custo diários
     def sales_between(self, start: date, end: date, ttl: Optional[float] = None) -> List[DailySales]:
         today = self.today()
         ttl = ttl or ttl_for_range(end, today)
-        # Dia de hoje sempre direto do SQL (60 s); dias fechados saem do snapshot quando ele cobre o intervalo.
-        reader = (lambda: self.source(start, end).daily_sales(start, end)) if end < today else (lambda: self.repository.daily_sales(start, end))
+        # Dia de hoje sempre direto do SQL (60 s); dias fechados usam o snapshot se já estiver pronto,
+        # sem bloquear o cold start do /dashboard/overview esperando `_load_blocking()` completo.
+        reader = (
+            (lambda: self.source(start, end, allow_blocking=False).daily_sales(start, end))
+            if end < today
+            else (lambda: self.repository.daily_sales(start, end))
+        )
         return self.cached(("sales", start, end), ttl, reader)
 
     def cost_between(self, start: date, end: date, ttl: Optional[float] = None) -> List[DailyCost]:

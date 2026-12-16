@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Body, Path, Query
+from fastapi import APIRouter, Body, Path, Query, Response
 from pydantic import AfterValidator
 
 from src.modules.analytics.api.schemas import (
@@ -155,8 +155,9 @@ def get_product_cross_sell(sku: SkuPath, limit: LimitQuery = DEFAULT_PAGE_LIMIT,
 @analytics_router.get("/cross-sell/customer/{customerCode}", response_model=CustomerCrossSellResponse,
                       summary="Recomendação de cross-sell por cliente", responses=_CROSS_SELL_ERRORS,
                       description="O que oferecer ao cliente (P-062 a P-064). O código não é ecoado (LGPD-03).")
-def get_customer_cross_sell(customer_code: CustomerCodePath, limit: LimitQuery = DEFAULT_PAGE_LIMIT,
+def get_customer_cross_sell(response: Response, customer_code: CustomerCodePath, limit: LimitQuery = DEFAULT_PAGE_LIMIT,
                             offset: OffsetQuery = MIN_OFFSET) -> CustomerCrossSellResponse:
+    response.headers["Cache-Control"] = "no-store"
     return analytics_service.get_customer_cross_sell(customer_code, PageRequest(limit=limit, offset=offset))
 
 
@@ -232,7 +233,8 @@ def get_churn_filters() -> ChurnFilterOptionsResponse:
                       summary="Listagem priorizada de clientes por score de churn",
                       description="Clientes em risco ou alerta ordenados por scorePrioridade decrescente (P-123).",
                       responses=_CHURN_ERRORS)
-def get_churn_customers(status: Optional[str] = Query(default="EM_RISCO", description="Filtro de status (EM_RISCO, ALERTA, SAUDAVEL, TODOS, TODOS_GERAL)."),
+def get_churn_customers(response: Response,
+                        status: Optional[str] = Query(default="EM_RISCO", description="Filtro de status (EM_RISCO, ALERTA, SAUDAVEL, TODOS, TODOS_GERAL)."),
                         q: Optional[str] = Query(default=None, description="Busca por código, cliente, vendedor ou cidade."),
                         seller: Optional[str] = Query(default=None, description="Filtro exato por vendedor."),
                         city: Optional[str] = Query(default=None, description="Filtro exato por cidade/UF."),
@@ -240,6 +242,7 @@ def get_churn_customers(status: Optional[str] = Query(default="EM_RISCO", descri
                         sort_dir: Literal["asc", "desc"] = Query(default="desc", alias="sortDir", description="Direção da ordenação."),
                         limit: LimitQuery = DEFAULT_PAGE_LIMIT,
                         offset: OffsetQuery = MIN_OFFSET) -> ChurnCustomersResponse:
+    response.headers["Cache-Control"] = "no-store"
     if status is not None and status not in ("EM_RISCO", "ALERTA", "SAUDAVEL", "TODOS", "TODOS_GERAL"):
         from src.modules.analytics.domain.exceptions import ChurnInvalidParametersError
         raise ChurnInvalidParametersError(fields=["status"])
@@ -258,7 +261,8 @@ def get_churn_customers(status: Optional[str] = Query(default="EM_RISCO", descri
                       summary="Detalhamento explicativo do cliente em churn",
                       description="Decomposição do score, tendência trimestral e produtos perdidos (P-126).",
                       responses=_CHURN_ERRORS)
-def get_customer_churn_detail(customer_code: CustomerCodePath) -> CustomerChurnDetailResponse:
+def get_customer_churn_detail(response: Response, customer_code: CustomerCodePath) -> CustomerChurnDetailResponse:
+    response.headers["Cache-Control"] = "no-store"
     return analytics_service.get_customer_churn_detail(customer_code)
 
 
@@ -266,13 +270,15 @@ def get_customer_churn_detail(customer_code: CustomerCodePath) -> CustomerChurnD
                       summary="Fila especializada de clientes inativos antigos (> 180 dias)",
                       description="Inativos antigos ordenados por faturamento histórico para reativação (P-125).",
                       responses=_CHURN_ERRORS)
-def get_inactive_churn(q: Optional[str] = Query(default=None, description="Busca por código, cliente, vendedor ou cidade."),
+def get_inactive_churn(response: Response,
+                       q: Optional[str] = Query(default=None, description="Busca por código, cliente, vendedor ou cidade."),
                        seller: Optional[str] = Query(default=None, description="Filtro exato por vendedor."),
                        city: Optional[str] = Query(default=None, description="Filtro exato por cidade/UF."),
                        sort_by: Optional[str] = Query(default=None, alias="sortBy", description="Campo de ordenação."),
                        sort_dir: Literal["asc", "desc"] = Query(default="desc", alias="sortDir", description="Direção da ordenação."),
                        limit: LimitQuery = DEFAULT_PAGE_LIMIT,
                        offset: OffsetQuery = MIN_OFFSET) -> InactiveChurnResponse:
+    response.headers["Cache-Control"] = "no-store"
     return analytics_service.get_inactive_churn(
         PageRequest(limit=limit, offset=offset),
         q=q,

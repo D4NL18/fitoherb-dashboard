@@ -1,6 +1,4 @@
 import { Routes } from '@angular/router';
-import { PricingPageComponent } from './features/pricing/pages/pricing-page/pricing-page.component';
-import { InventoryPageComponent } from './features/inventory/pages/inventory-page/inventory-page.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
@@ -9,8 +7,20 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/dashboard/pages/dashboard-page.component').then((m) => m.DashboardPageComponent),
   },
-  { path: 'pricing', component: PricingPageComponent },
-  { path: 'inventory', component: InventoryPageComponent },
+  {
+    path: 'pricing',
+    loadComponent: () =>
+      import('./features/pricing/pages/pricing-page/pricing-page.component').then(
+        (m) => m.PricingPageComponent
+      ),
+  },
+  {
+    path: 'inventory',
+    loadComponent: () =>
+      import('./features/inventory/pages/inventory-page/inventory-page.component').then(
+        (m) => m.InventoryPageComponent
+      ),
+  },
   {
     path: 'analytics',
     loadChildren: () => import('./features/analytics/analytics.routes').then((m) => m.ANALYTICS_ROUTES),

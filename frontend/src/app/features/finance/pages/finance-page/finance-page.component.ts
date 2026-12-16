@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
 import {
   AccountMovementItem,
   AccountMovementsData,
@@ -40,7 +39,27 @@ export class FinancePageComponent implements OnInit {
   readonly scenario = signal<ProjectionScenario>('nominal');
   readonly regime = signal<TaxRegime>('presumido');
 
-  readonly loading = signal<boolean>(false);
+  readonly cashFlowLoading = signal<boolean>(false);
+  readonly projectionLoading = signal<boolean>(false);
+  readonly dreLoading = signal<boolean>(false);
+  readonly balanceSheetLoading = signal<boolean>(false);
+  readonly workingCapitalLoading = signal<boolean>(false);
+  readonly reconciliationLoading = signal<boolean>(false);
+
+  /** Loading inicial apenas da aba Fluxo de Caixa quando ainda não há dados em tela. */
+  readonly loading = computed<boolean>(
+    () => (this.cashFlowLoading() || this.projectionLoading()) && !this.cashFlow() && !this.projection(),
+  );
+  /** Indica se a aba ativa está em atualização (usado para desabilitar botão de refresh). */
+  readonly isAnyTabLoading = computed<boolean>(
+    () =>
+      this.cashFlowLoading() ||
+      this.projectionLoading() ||
+      this.dreLoading() ||
+      this.balanceSheetLoading() ||
+      this.workingCapitalLoading() ||
+      this.reconciliationLoading(),
+  );
   readonly errorMessage = signal<string | null>(null);
 
   readonly cashFlow = signal<DirectCashFlowData | null>(null);
@@ -144,14 +163,18 @@ export class FinancePageComponent implements OnInit {
 
     const dreText = refDre
       ? `Em ${this.formatMonthLabel(refDre.mes)}, a operação gerou ${this.formatCompactBrl(refDre.ebitda)} de EBITDA (${this.formatPct(refDre.margemEbitdaPct)}) e Margem Bruta de ${this.formatPct(refDre.margemBrutaPct)}.`
-      : 'Sem dados fechados de DRE para o período selecionado.';
+      : this.dreLoading()
+        ? 'Carregando resultado operacional (DRE)...'
+        : 'Abra a aba DRE Gerencial para consultar o resultado operacional.';
 
     const wcStatus: 'ok' | 'warn' | 'crit' =
       (wc?.cicloFinanceiroDias ?? 0) > 60 ? 'warn' : 'ok';
 
     const wcText = wc
       ? `Ciclo financeiro de ${wc.cicloFinanceiroDias} dias (PME ${wc.pmeDias}d + PMR ${wc.pmrDias}d − PMP ${wc.pmpDias}d), com NCG de ${this.formatCompactBrl(wc.ncg)}.`
-      : 'Indicadores de capital de giro indisponíveis.';
+      : this.workingCapitalLoading()
+        ? 'Carregando indicadores de capital de giro...'
+        : 'Abra a aba Balanço & Giro para consultar o ciclo financeiro.';
 
     return {
       caixa: { status: caixaStatus, text: caixaText },
@@ -161,11 +184,12 @@ export class FinancePageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadAll();
+    this.loadTab(this.activeTab(), false);
   }
 
   selectTab(tab: FinanceViewTab): void {
     this.activeTab.set(tab);
+    this.loadTab(tab, false);
   }
 
   toggleCashMonth(mes: string): void {
@@ -193,9 +217,9 @@ export class FinancePageComponent implements OnInit {
     }
   }
 
-  private loadWeekTitles(semana: string, inicio: string, fim: string): void {
+  private loadWeekTitles(semana: string, inicio: string, fim: string, forceRefresh = false): void {
     this.weekTitlesLoading.set(true);
-    this.financeService.getProjectionWeekTitles(inicio, fim, 250).subscribe({
+    this.financeService.getProjectionWeekTitles(inicio, fim, 250, forceRefresh).subscribe({
       next: (res) => {
         this.weekTitlesCache.update((prev) => ({ ...prev, [semana]: res.data }));
         this.weekTitlesLoading.set(false);
@@ -252,61 +276,177 @@ export class FinancePageComponent implements OnInit {
 
   onScenarioChange(next: ProjectionScenario): void {
     this.scenario.set(next);
-    this.financeService.getCashFlowProjection(13, next).subscribe({
-      next: (res) => this.projection.set(res.data),
-      error: () => this.errorMessage.set('Não foi possível atualizar a projeção de caixa.'),
-    });
+    this.loadProjection(false);
   }
 
   onRegimeChange(next: TaxRegime): void {
     this.regime.set(next);
-    this.financeService.getIncomeStatement(undefined, undefined, next).subscribe({
-      next: (res) => this.dre.set(res.data),
-      error: () => this.errorMessage.set('Não foi possível recalcular a DRE para o regime selecionado.'),
-    });
+    this.loadDre(false);
   }
 
+  /**
+   * Atualiza os dados financeiros invalidando o cache e recarregando imediatamente
+   * apenas a aba ativa (as demais abas serão recarregadas sob demanda ao serem abertas).
+   */
   loadAll(): void {
-    this.loading.set(true);
     this.errorMessage.set(null);
-    forkJoin({
-      cashFlow: this.financeService.getCashFlow(),
-      projection: this.financeService.getCashFlowProjection(13, this.scenario()),
-      dre: this.financeService.getIncomeStatement(undefined, undefined, this.regime()),
-      balanceSheet: this.financeService.getBalanceSheet(),
-      workingCapital: this.financeService.getWorkingCapital(),
-      reconciliation: this.financeService.getReconciliation(),
-    }).subscribe({
-      next: (res) => {
-        this.cashFlow.set(res.cashFlow.data);
-        this.projection.set(res.projection.data);
-        this.dre.set(res.dre.data);
-        this.balanceSheet.set(res.balanceSheet.data);
-        this.workingCapital.set(res.workingCapital.data);
-        this.reconciliation.set(res.reconciliation.data);
-        this.loading.set(false);
-        const firstWeek = res.projection.data.semanas[0];
-        if (firstWeek) {
-          this.expandedProjectionWeek.set(firstWeek.semana);
-          this.loadWeekTitles(firstWeek.semana, firstWeek.inicio, firstWeek.fim);
+    this.financeService.invalidateCache?.();
+    this.monthMovementsCache.set({});
+    this.weekTitlesCache.set({});
+
+    const current = this.activeTab();
+    if (current !== 'cash-flow') {
+      this.cashFlow.set(null);
+      this.projection.set(null);
+    }
+    if (current !== 'dre') {
+      this.dre.set(null);
+    }
+    if (current !== 'balance-sheet') {
+      this.balanceSheet.set(null);
+      this.workingCapital.set(null);
+    }
+    if (current !== 'reconciliation') {
+      this.reconciliation.set(null);
+    }
+
+    this.loadTab(current, true);
+  }
+
+  private loadTab(tab: FinanceViewTab, forceRefresh: boolean): void {
+    this.errorMessage.set(null);
+    switch (tab) {
+      case 'cash-flow':
+        if (forceRefresh || !this.cashFlow()) {
+          this.loadCashFlow(forceRefresh);
         }
-        const months = res.cashFlow.data.meses;
+        if (forceRefresh || !this.projection()) {
+          this.loadProjection(forceRefresh);
+        }
+        break;
+      case 'dre':
+        if (forceRefresh || !this.dre()) {
+          this.loadDre(forceRefresh);
+        }
+        break;
+      case 'balance-sheet':
+        if (forceRefresh || !this.balanceSheet()) {
+          this.loadBalanceSheet(forceRefresh);
+        }
+        if (forceRefresh || !this.workingCapital()) {
+          this.loadWorkingCapital(forceRefresh);
+        }
+        break;
+      case 'reconciliation':
+        if (forceRefresh || !this.reconciliation()) {
+          this.loadReconciliation(forceRefresh);
+        }
+        break;
+    }
+  }
+
+  private loadCashFlow(forceRefresh: boolean): void {
+    this.cashFlowLoading.set(true);
+    this.financeService.getCashFlow(undefined, undefined, forceRefresh).subscribe({
+      next: (res) => {
+        this.cashFlow.set(res.data);
+        this.cashFlowLoading.set(false);
+        const months = res.data.meses;
         if (months.length > 0) {
           const latestMonth = months[months.length - 1].mes;
           this.expandedCashMonth.set(latestMonth);
-          this.monthMovementsLoading.set(true);
-          this.financeService.getAccountMovements(latestMonth, undefined, 250).subscribe({
-            next: (mRes) => {
-              this.monthMovementsCache.update((prev) => ({ ...prev, [latestMonth]: mRes.data }));
-              this.monthMovementsLoading.set(false);
-            },
-            error: () => this.monthMovementsLoading.set(false),
-          });
+          if (forceRefresh || !this.monthMovementsCache()[latestMonth]) {
+            this.monthMovementsLoading.set(true);
+            this.financeService.getAccountMovements(latestMonth, undefined, 250, forceRefresh).subscribe({
+              next: (mRes) => {
+                this.monthMovementsCache.update((prev) => ({ ...prev, [latestMonth]: mRes.data }));
+                this.monthMovementsLoading.set(false);
+              },
+              error: () => this.monthMovementsLoading.set(false),
+            });
+          }
         }
       },
       error: () => {
-        this.errorMessage.set('Não foi possível carregar as demonstrações financeiras. Tente novamente.');
-        this.loading.set(false);
+        this.errorMessage.set('Não foi possível carregar o fluxo de caixa. Tente novamente.');
+        this.cashFlowLoading.set(false);
+      },
+    });
+  }
+
+  private loadProjection(forceRefresh: boolean): void {
+    this.projectionLoading.set(true);
+    this.financeService.getCashFlowProjection(13, this.scenario(), forceRefresh).subscribe({
+      next: (res) => {
+        this.projection.set(res.data);
+        this.projectionLoading.set(false);
+        const firstWeek = res.data.semanas[0];
+        if (firstWeek) {
+          this.expandedProjectionWeek.set(firstWeek.semana);
+          if (forceRefresh || !this.weekTitlesCache()[firstWeek.semana]) {
+            this.loadWeekTitles(firstWeek.semana, firstWeek.inicio, firstWeek.fim, forceRefresh);
+          }
+        }
+      },
+      error: () => {
+        this.errorMessage.set('Não foi possível atualizar a projeção de caixa.');
+        this.projectionLoading.set(false);
+      },
+    });
+  }
+
+  private loadDre(forceRefresh: boolean): void {
+    this.dreLoading.set(true);
+    this.financeService.getIncomeStatement(undefined, undefined, this.regime(), forceRefresh).subscribe({
+      next: (res) => {
+        this.dre.set(res.data);
+        this.dreLoading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Não foi possível carregar a DRE para o regime selecionado.');
+        this.dreLoading.set(false);
+      },
+    });
+  }
+
+  private loadBalanceSheet(forceRefresh: boolean): void {
+    this.balanceSheetLoading.set(true);
+    this.financeService.getBalanceSheet(forceRefresh).subscribe({
+      next: (res) => {
+        this.balanceSheet.set(res.data);
+        this.balanceSheetLoading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Não foi possível carregar o Balanço Patrimonial.');
+        this.balanceSheetLoading.set(false);
+      },
+    });
+  }
+
+  private loadWorkingCapital(forceRefresh: boolean): void {
+    this.workingCapitalLoading.set(true);
+    this.financeService.getWorkingCapital(forceRefresh).subscribe({
+      next: (res) => {
+        this.workingCapital.set(res.data);
+        this.workingCapitalLoading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Não foi possível carregar os indicadores de Capital de Giro.');
+        this.workingCapitalLoading.set(false);
+      },
+    });
+  }
+
+  private loadReconciliation(forceRefresh: boolean): void {
+    this.reconciliationLoading.set(true);
+    this.financeService.getReconciliation(undefined, undefined, forceRefresh).subscribe({
+      next: (res) => {
+        this.reconciliation.set(res.data);
+        this.reconciliationLoading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Não foi possível carregar a conciliação e pendências.');
+        this.reconciliationLoading.set(false);
       },
     });
   }

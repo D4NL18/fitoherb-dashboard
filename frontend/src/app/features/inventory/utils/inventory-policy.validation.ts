@@ -33,6 +33,8 @@ export interface InventoryCachePayload {
   kpis: InventoryKPIs;
   produtos: InventoryProductItem[];
   savedAt: string;
+  /** Timestamp epoch em ms para revalidação SWR em background (opcional para compatibilidade v3). */
+  savedAtMs?: number;
 }
 
 /**

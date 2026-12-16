@@ -38,7 +38,7 @@ const FULL = 100;
       <div class="tools">
         <label class="tools__search">
           <span class="dsh-sr-only">Buscar em {{ title() }}</span>
-          <input type="search" class="dsh-input" [attr.maxlength]="maxLength" placeholder="Buscar" [value]="searchText()" (input)="onSearch($event)" />
+          <input type="search" class="dsh-input" [attr.maxlength]="maxLength" [placeholder]="showSupplier() ? 'Buscar por produto ou fornecedor' : 'Buscar'" [value]="searchText()" (input)="onSearch($event)" />
         </label>
         <div class="tools__chips" role="group" aria-label="Filtrar por classe">
           @for (cls of classes; track cls) {
@@ -72,6 +72,9 @@ const FULL = 100;
                 <tr>
                   <th scope="col" class="c-rank">#</th>
                   <th scope="col" class="c-name">Nome</th>
+                  @if (showSupplier()) {
+                    <th scope="col" class="c-supplier">Fornecedor</th>
+                  }
                   <th scope="col" class="is-right c-value">Valor</th>
                   <th scope="col" class="is-right c-share">%</th>
                   <th scope="col" class="c-cum">Acumulado</th>
@@ -80,9 +83,12 @@ const FULL = 100;
               </thead>
               <tbody>
                 @for (item of data.items; track item.code) {
-                  <tr>
+                  <tr [class.has-supplier]="showSupplier()">
                     <td class="dsh-num c-rank">{{ item.rank }}</td>
                     <th scope="row" class="name c-name" [title]="item.name">{{ item.name }}</th>
+                    @if (showSupplier()) {
+                      <td class="supplier c-supplier" [title]="item.supplier ?? ''">{{ item.supplier || '—' }}</td>
+                    }
                     <td class="is-right c-value">{{ item.revenue | dshMoney }}</td>
                     <td class="is-right c-share">{{ item.share | dshPercent }}</td>
                     <td class="c-cum">
@@ -127,6 +133,8 @@ export class AbcTableComponent {
   readonly titleId = input.required<string>();
   readonly help = input.required<InfoHelpContent>();
   readonly state = input.required<AbcBlockState>();
+  /** Exibe a coluna Fornecedor (usada na Curva ABC de produtos). */
+  readonly showSupplier = input(false);
 
   readonly queryChange = output<Partial<AbcQuery>>();
   readonly pageChange = output<number>();

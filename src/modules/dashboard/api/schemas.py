@@ -186,6 +186,9 @@ class Kpis(CamelSchema):
     revenue: Comparison
     gross_margin: Comparison
     gross_margin_pct: Comparison
+    supplier_bonuses: float = 0.0
+    gross_margin_with_bonuses: Optional[float] = None
+    gross_margin_with_bonuses_pct: Optional[float] = None
     avg_ticket: Comparison
     customers: Comparison
     orders_per_customer: Comparison
@@ -313,6 +316,7 @@ class AbcItemModel(CamelSchema):
     rank: int
     code: str
     name: str
+    supplier: Optional[str] = None
     revenue: float
     share: float
     cumulative_share: float

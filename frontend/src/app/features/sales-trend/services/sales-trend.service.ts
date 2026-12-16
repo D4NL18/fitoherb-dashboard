@@ -4,7 +4,8 @@
  */
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import {
   ProductTrendResponse,
   SalesTrendCacheResponse,
@@ -14,34 +15,71 @@ import {
   TrendQueryParams,
 } from '../models/sales-trend.model';
 
+const SALES_TREND_CACHE_TTL_MS = 10 * 60 * 1000;
+const SALES_TREND_CACHE_PREFIX = 'sales-trend:';
+
 @Injectable({
   providedIn: 'root',
 })
 export class SalesTrendService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(HttpCacheService);
   private readonly baseUrl = '/api/v1/sales-trend';
+
+  invalidateCache(): void {
+    this.cache.invalidate(SALES_TREND_CACHE_PREFIX);
+  }
 
   /**
    * Consulta a lista da tendência de vendas com suporte a overloads tipados por groupBy.
+   * Cache estritamente em memória RAM (zero localStorage).
    */
-  getTrend(params: TrendQueryParams & { groupBy: 'supplier' }): Observable<SupplierTrendResponse>;
-  getTrend(params?: TrendQueryParams & { groupBy?: 'product' }): Observable<ProductTrendResponse>;
-  getTrend(params?: TrendQueryParams): Observable<ProductTrendResponse | SupplierTrendResponse>;
-  getTrend(params?: TrendQueryParams): Observable<ProductTrendResponse | SupplierTrendResponse> {
+  getTrend(
+    params: TrendQueryParams & { groupBy: 'supplier' },
+    forceRefresh?: boolean,
+  ): Observable<SupplierTrendResponse>;
+  getTrend(
+    params?: TrendQueryParams & { groupBy?: 'product' },
+    forceRefresh?: boolean,
+  ): Observable<ProductTrendResponse>;
+  getTrend(
+    params?: TrendQueryParams,
+    forceRefresh?: boolean,
+  ): Observable<ProductTrendResponse | SupplierTrendResponse>;
+  getTrend(
+    params?: TrendQueryParams,
+    forceRefresh = false,
+  ): Observable<ProductTrendResponse | SupplierTrendResponse> {
     const httpParams = this.buildTrendParams(params);
-    return this.http.get<ProductTrendResponse | SupplierTrendResponse>(this.baseUrl, {
-      params: httpParams,
-    });
+    const key = `${SALES_TREND_CACHE_PREFIX}list:${httpParams.toString()}`;
+    return this.cache.get(
+      key,
+      () =>
+        this.http.get<ProductTrendResponse | SupplierTrendResponse>(this.baseUrl, {
+          params: httpParams,
+        }),
+      { ttlMs: SALES_TREND_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /**
    * Consulta detalhada dos produtos de um fornecedor (drill-down).
+   * Cache estritamente em memória RAM (zero localStorage).
    */
-  getSupplierProducts(params: SupplierProductsQueryParams): Observable<SupplierDetailResponse> {
+  getSupplierProducts(
+    params: SupplierProductsQueryParams,
+    forceRefresh = false,
+  ): Observable<SupplierDetailResponse> {
     const httpParams = this.buildSupplierDetailParams(params);
-    return this.http.get<SupplierDetailResponse>(`${this.baseUrl}/supplier-products`, {
-      params: httpParams,
-    });
+    const key = `${SALES_TREND_CACHE_PREFIX}supplier:${httpParams.toString()}`;
+    return this.cache.get(
+      key,
+      () =>
+        this.http.get<SupplierDetailResponse>(`${this.baseUrl}/supplier-products`, {
+          params: httpParams,
+        }),
+      { ttlMs: SALES_TREND_CACHE_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /**
@@ -52,10 +90,12 @@ export class SalesTrendService {
   }
 
   /**
-   * Solicita recarga síncrona manual do snapshot de tendência.
+   * Solicita recarga síncrona manual do snapshot de tendência e invalida o cache em RAM.
    */
   reloadCache(): Observable<SalesTrendCacheResponse> {
-    return this.http.post<SalesTrendCacheResponse>(`${this.baseUrl}/reload`, {});
+    return this.http
+      .post<SalesTrendCacheResponse>(`${this.baseUrl}/reload`, {})
+      .pipe(tap(() => this.invalidateCache()));
   }
 
   private buildTrendParams(params?: TrendQueryParams): HttpParams {

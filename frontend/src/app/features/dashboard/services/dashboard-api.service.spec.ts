@@ -4,6 +4,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import { DashboardApiService } from './dashboard-api.service';
 
 describe('DashboardApiService', () => {
@@ -12,6 +13,7 @@ describe('DashboardApiService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.inject(HttpCacheService).clearAll();
     api = TestBed.inject(DashboardApiService);
     http = TestBed.inject(HttpTestingController);
   });
@@ -36,7 +38,13 @@ describe('DashboardApiService', () => {
     http.expectOne((r) => r.url === '/api/v1/dashboard/series/grossMargin').flush({});
   });
 
-  it('pede rankings por dimensão com limite e cidades por período', () => {
+  it('pede rankings por dimensão com ou sem limite e cidades por período', () => {
+    api.getRankings({ period: 'MES', date: '2026-12-09' }, 'SUPPLIER').subscribe();
+    const allReq = http.expectOne((r) => r.url === '/api/v1/dashboard/rankings');
+    expect(allReq.request.params.get('dimension')).toBe('SUPPLIER');
+    expect(allReq.request.params.has('limit')).toBeFalse();
+    allReq.flush({});
+
     api.getRankings({ period: 'MES', date: '2026-12-09' }, 'SUPPLIER', 15).subscribe();
     const req = http.expectOne((r) => r.url === '/api/v1/dashboard/rankings');
     expect(req.request.params.get('dimension')).toBe('SUPPLIER');
