@@ -29,11 +29,12 @@ describe('TodayForecastCardComponent', () => {
     fixture.detectChanges();
   }
 
-  it('mostra o total e os mini-cards, sem meta do dia', () => {
+  it('mostra o total sem meta do dia e sem mini-cards de ritmo/projeção', () => {
     render();
     expect(el().textContent).toContain('R$ 280.000,00');
-    expect(el().textContent).toContain('Ritmo atual');
-    expect(el().textContent).toContain('Projeção às 18h');
+    expect(el().textContent).not.toContain('Ritmo atual');
+    expect(el().textContent).not.toContain('Projeção às');
+    expect(el().textContent).not.toContain('Horas restantes');
     expect(el().textContent).not.toContain('meta');
     expect(el().querySelector('.bar__goal')).toBeNull();
     expect(el().querySelector('.tag')).toBeNull();
@@ -45,12 +46,6 @@ describe('TodayForecastCardComponent', () => {
     expect(values).toEqual(['R$ 180.000,00', 'R$ 100.000,00']);
     expect(el().querySelector('.total')?.textContent).toContain('Previsão do dia');
     expect(el().querySelector('.total__value')?.textContent).toContain('R$ 280.000,00');
-  });
-
-  it('antes do expediente exibe "Expediente não iniciado"', () => {
-    render({ pacePerHour: null, projection18h: null, projection18hGoalPct: null, hoursLeft: 10 });
-    expect(el().textContent).toContain('Expediente não iniciado');
-    expect(el().textContent).not.toContain('Ritmo atual');
   });
 });
 

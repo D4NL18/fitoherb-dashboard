@@ -26,6 +26,7 @@ describe('FinancePageComponent', () => {
       'getReconciliation',
       'suggestClassifications',
       'approveClassifications',
+      'invalidateCache',
     ]);
 
     serviceSpy.getProjectionWeekTitles.and.returnValue(
@@ -252,29 +253,42 @@ describe('FinancePageComponent', () => {
     }).compileComponents();
   });
 
-  it('deve renderizar leitura executiva e alternar entre as 4 abas', () => {
+  it('deve carregar apenas a aba inicial (Fluxo de Caixa) no init e demais abas sob demanda', () => {
     const fixture = TestBed.createComponent(FinancePageComponent);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('Financeiro Gerencial');
     expect(el.textContent).toContain('Projeção de Caixa — Próximas 13 Semanas');
+    expect(serviceSpy.getCashFlow).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.getCashFlowProjection).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.getIncomeStatement).not.toHaveBeenCalled();
+    expect(serviceSpy.getBalanceSheet).not.toHaveBeenCalled();
+    expect(serviceSpy.getWorkingCapital).not.toHaveBeenCalled();
+    expect(serviceSpy.getReconciliation).not.toHaveBeenCalled();
 
     fixture.componentInstance.selectTab('dre');
     fixture.detectChanges();
+    expect(serviceSpy.getIncomeStatement).toHaveBeenCalledTimes(1);
     expect(el.textContent).toContain('DRE Gerencial — Cascata Vertical');
 
     fixture.componentInstance.selectTab('balance-sheet');
     fixture.detectChanges();
+    expect(serviceSpy.getBalanceSheet).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.getWorkingCapital).toHaveBeenCalledTimes(1);
     expect(el.textContent).toContain('Equação do Ciclo Financeiro');
 
     fixture.componentInstance.selectTab('reconciliation');
     fixture.detectChanges();
+    expect(serviceSpy.getReconciliation).toHaveBeenCalledTimes(1);
     expect(el.textContent).toContain('Classificação Assistida por IA');
   });
 
   it('deve acionar gemini-4-hydrogen sob demanda e aprovar classificação', () => {
     const fixture = TestBed.createComponent(FinancePageComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.selectTab('reconciliation');
     fixture.detectChanges();
 
     fixture.componentInstance.triggerAiClassification();

@@ -5,7 +5,7 @@
  * separando a política efetivamente aplicada (`appliedPolicy`) do rascunho em edição no modal
  * e validando o cache local v3 (CA-12, ADR-001 DA-08/DA-09).
  */
-import { Component, ElementRef, HostListener, OnInit, inject, signal, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -61,6 +61,7 @@ const SKELETON_KPI_COUNT = 5;
 const SKELETON_ROW_COUNT = 10;
 const ISO_DATE_SLICE_END = 10;
 const UNKNOWN_STATUS_RANK = 4;
+const INVENTORY_SWR_TTL_MS = 15 * 60 * 1000;
 
 const STATUS_SORT_RANK: Readonly<Record<InventoryStatusCode, number>> = {
   CRITICAL_STOCKOUT: 0,
@@ -79,6 +80,7 @@ const DEFAULT_POLICY: InventoryPolicy = {
 @Component({
   selector: 'app-inventory-page',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule, InfoHelpComponent],
   templateUrl: './inventory-page.component.html',
   styleUrls: ['./inventory-page.component.scss'],
@@ -192,8 +194,11 @@ export class InventoryPageComponent implements OnInit {
   ngOnInit(): void {
     this.purgeLegacyCacheKeys();
     this.loadSuppliers();
-    if (!this.loadCachedPrediction()) {
+    const cacheState = this.loadCachedPredictionState();
+    if (cacheState === 'miss') {
       this.calculateInventory();
+    } else if (cacheState === 'stale') {
+      this.revalidateInventoryInBackground();
     }
   }
 
@@ -399,15 +404,52 @@ export class InventoryPageComponent implements OnInit {
       minCoverageDays: sentParams.minCoverageDays,
       maxCoverageDays: sentParams.maxCoverageDays,
     };
-    const savedAt = new Date().toLocaleString('pt-BR');
+    const now = new Date();
+    const savedAt = now.toLocaleString('pt-BR');
     this.appliedPolicy.set(effectivePolicy);
     this.syncDraftWithPolicy(effectivePolicy);
     this.kpis.set(data.kpis);
     this.products.set(data.produtos);
     this.currentPage.set(DEFAULT_PAGE_NUMBER);
     this.lastCalculatedAt.set(savedAt);
-    this.saveCache({ politica: effectivePolicy, kpis: data.kpis, produtos: data.produtos, savedAt });
+    this.saveCache({
+      politica: effectivePolicy,
+      kpis: data.kpis,
+      produtos: data.produtos,
+      savedAt,
+      savedAtMs: now.getTime(),
+    });
     this.successMessage.set('Plano de estoque e compras calculado com sucesso!');
+  }
+
+  /** Revalida silenciosamente em background quando o cache local v3 tem mais de 15 minutos (SWR). */
+  private revalidateInventoryInBackground(): void {
+    const requestParams = this.buildPredictParams(this.appliedPolicy());
+    this.inventoryService.predict(requestParams).subscribe({
+      next: (res) => {
+        const data = res?.data;
+        if (!data) {
+          return;
+        }
+        const effectivePolicy: InventoryPolicy = data.politica ?? this.appliedPolicy();
+        const now = new Date();
+        const savedAt = now.toLocaleString('pt-BR');
+        this.appliedPolicy.set(effectivePolicy);
+        this.kpis.set(data.kpis);
+        this.products.set(data.produtos);
+        this.lastCalculatedAt.set(savedAt);
+        this.saveCache({
+          politica: effectivePolicy,
+          kpis: data.kpis,
+          produtos: data.produtos,
+          savedAt,
+          savedAtMs: now.getTime(),
+        });
+      },
+      error: () => {
+        // Revalidação silenciosa: mantém dados cacheados visíveis sem exibir erro intrusivo.
+      },
+    });
   }
 
   private syncDraftWithPolicy(policy: InventoryPolicy): void {
@@ -440,25 +482,31 @@ export class InventoryPageComponent implements OnInit {
    * Remove entradas corrompidas ou legadas e retorna `false` para forçar novo cálculo.
    */
   loadCachedPrediction(): boolean {
+    return this.loadCachedPredictionState() !== 'miss';
+  }
+
+  private loadCachedPredictionState(): 'fresh' | 'stale' | 'miss' {
     try {
       const raw = localStorage.getItem(INVENTORY_CACHE_KEY);
       if (!raw) {
-        return false;
+        return 'miss';
       }
       const parsed: unknown = JSON.parse(raw);
       if (!isInventoryCachePayload(parsed)) {
         localStorage.removeItem(INVENTORY_CACHE_KEY);
-        return false;
+        return 'miss';
       }
       this.appliedPolicy.set(parsed.politica);
       this.syncDraftWithPolicy(parsed.politica);
       this.kpis.set(parsed.kpis);
       this.products.set(parsed.produtos);
       this.lastCalculatedAt.set(parsed.savedAt);
-      return true;
+      const isFresh =
+        typeof parsed.savedAtMs === 'number' && Date.now() - parsed.savedAtMs < INVENTORY_SWR_TTL_MS;
+      return isFresh ? 'fresh' : 'stale';
     } catch {
       localStorage.removeItem(INVENTORY_CACHE_KEY);
-      return false;
+      return 'miss';
     }
   }
 

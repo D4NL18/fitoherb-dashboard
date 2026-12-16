@@ -3,7 +3,12 @@
  * e as seções diferidas Quem vende, Onde vende e Curva ABC (`@defer (on viewport)` com skeleton de mesma geometria).
  * Componente de composição: toda a lógica de estado está em `DashboardStore`; formatação em utils/pipes.
  */
-import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, computed, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, Injector, OnInit, ViewEncapsulation, computed, effect, inject } from '@angular/core';
+import { DataPrefetcherService } from '../../../core/http/data-prefetcher.service';
+import { AnalyticsService } from '../../analytics/services/analytics.service';
+import { FinanceService } from '../../finance/services/finance.service';
+import { InventoryService } from '../../inventory/services/inventory.service';
 import { AbcSectionComponent, WhereSectionComponent, WhoSectionComponent } from '../components/sections/sections.component';
 import { BlockErrorComponent } from '../components/block-error/block-error.component';
 import { DashboardHeaderComponent } from '../components/dashboard-header/dashboard-header.component';
@@ -134,7 +139,7 @@ import { buildDetailTitle } from '../utils/metric-format';
               </div>
               @if (kpiCards()[0]; as margin) {
                 <div class="dsh-span-4">
-                  <app-dsh-kpi-card [title]="margin.title" [help]="margin.helpKey ? help[margin.helpKey] : null" [valueText]="margin.valueText" [secondaryText]="margin.secondaryText" [deltas]="margin.deltas" [sparkline]="margin.sparkline" (activate)="margin.metric ? store.openDetail(margin.metric) : store.openPeople()" />
+                  <app-dsh-kpi-card [title]="margin.title" [help]="margin.helpKey ? help[margin.helpKey] : null" [valueText]="margin.valueText" [secondaryText]="margin.secondaryText" [deltas]="margin.deltas" [sparkline]="margin.sparkline" [footnote]="margin.footnote ?? null" (activate)="margin.metric ? store.openDetail(margin.metric) : store.openPeople()" />
                 </div>
               }
               <div class="dsh-span-12 dsh-kpi-row">
@@ -212,8 +217,8 @@ import { buildDetailTitle } from '../utils/metric-format';
         <section class="dsh-section dsh-defer-placeholder" aria-label="Curva ABC">
           <h2 class="dsh-section__title">Curva ABC</h2>
           <div class="dsh-grid">
-            <div class="dsh-span-6"><app-dsh-skeleton label="Carregando curva ABC de produtos" [lines]="6" style="--dsh-skel-height: 600px" /></div>
-            <div class="dsh-span-6"><app-dsh-skeleton label="Carregando curva ABC de clientes" [lines]="6" style="--dsh-skel-height: 600px" /></div>
+            <div class="dsh-span-12"><app-dsh-skeleton label="Carregando curva ABC de produtos" [lines]="6" style="--dsh-skel-height: 600px" /></div>
+            <div class="dsh-span-12"><app-dsh-skeleton label="Carregando curva ABC de clientes" [lines]="6" style="--dsh-skel-height: 600px" /></div>
           </div>
         </section>
       }
@@ -238,8 +243,29 @@ import { buildDetailTitle } from '../utils/metric-format';
 })
 export class DashboardPageComponent implements OnInit {
   protected readonly store = inject(DashboardStore);
+  private readonly prefetcher = inject(DataPrefetcherService);
+  private readonly httpClient = inject(HttpClient, { optional: true });
+  private readonly injector = inject(Injector);
+  private prefetchScheduled = false;
   protected readonly help = DASHBOARD_HELP;
   protected readonly kpiSkeletons = [0, 1, 2, 3, 4];
+
+  constructor() {
+    effect(() => {
+      const hasAboveFoldData = Boolean(this.store.today().data || this.store.overview().data);
+      if (hasAboveFoldData && !this.prefetchScheduled && this.httpClient) {
+        this.prefetchScheduled = true;
+        const inventoryService = this.injector.get(InventoryService);
+        const analyticsService = this.injector.get(AnalyticsService);
+        const financeService = this.injector.get(FinanceService);
+        this.prefetcher.scheduleIdlePrefetch([
+          () => inventoryService.getSuppliers(),
+          () => analyticsService.getCatalogProducts(),
+          () => financeService.getCashFlow(),
+        ]);
+      }
+    });
+  }
 
   protected readonly updatedLabel = computed(() => {
     const at = this.store.today().updatedAt;

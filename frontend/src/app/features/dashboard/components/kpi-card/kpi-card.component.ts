@@ -5,6 +5,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { InfoHelpComponent, InfoHelpContent } from '../../../../shared/components/info-help/info-help.component';
 import { DeltaView } from '../../utils/delta';
+import { KpiFootnote } from '../../utils/kpi-view';
 import { DeltaComponent } from '../delta/delta.component';
 import { SparklineComponent } from '../sparkline/sparkline.component';
 
@@ -48,6 +49,18 @@ import { SparklineComponent } from '../sparkline/sparkline.component';
         <app-dsh-sparkline [values]="values" [label]="'Tendência de ' + title()" />
       }
 
+      @if (footnote(); as note) {
+        <p class="kpi__footnote">
+          <span class="kpi__footnote-label">{{ note.label }}</span>
+          <span class="kpi__footnote-val dsh-num">
+            <strong>{{ note.value }}</strong>
+            @if (note.detail) {
+              <span class="kpi__footnote-detail">· {{ note.detail }}</span>
+            }
+          </span>
+        </p>
+      }
+
       @if (isClickable()) {
         <button type="button" class="dsh-card__hit" [attr.aria-label]="'Ver detalhes de ' + title()" (click)="activate.emit()"></button>
       }
@@ -62,6 +75,7 @@ export class KpiCardComponent {
   readonly secondaryText = input<string | null>(null);
   readonly deltas = input<(DeltaView | null)[]>([]);
   readonly sparkline = input<(number | null)[] | null>(null);
+  readonly footnote = input<KpiFootnote | null>(null);
   readonly isClickable = input(true);
   readonly activate = output<void>();
 }

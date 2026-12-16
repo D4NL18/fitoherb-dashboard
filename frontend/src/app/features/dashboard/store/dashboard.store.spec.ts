@@ -11,7 +11,7 @@ import { PageVisibilityService } from '../services/page-visibility.service';
 import { META, envelope, makeAbc, makeAbcItems, makeCities, makeOverview, makeRanking, makeSeries, makeToday } from '../testing/dashboard-fixtures';
 import { TODAY_REFRESH_MS } from '../utils/dashboard-constants';
 import { todayIso } from '../utils/dashboard-dates';
-import { DashboardStore } from './dashboard.store';
+import { DashboardStore, VISIBILITY_REFRESH_COOLDOWN_MS } from './dashboard.store';
 
 class FakeVisibility {
   isVisibleNow = true;
@@ -201,13 +201,20 @@ describe('DashboardStore', () => {
       discardPeriodicTasks();
     }));
 
-    it('sempre atualiza ao voltar para a aba', fakeAsync(() => {
+    it('ignora alternância rápida de aba dentro do cooldown de 60s e atualiza após o cooldown', fakeAsync(() => {
       const store = createStore();
       store.init();
       api.getToday.calls.reset();
       api.getOverview.calls.reset();
 
       visibility.set(false);
+      tick(5_000);
+      visibility.set(true);
+      expect(api.getToday).not.toHaveBeenCalled();
+      expect(api.getOverview).not.toHaveBeenCalled();
+
+      visibility.set(false);
+      tick(VISIBILITY_REFRESH_COOLDOWN_MS);
       visibility.set(true);
       expect(api.getToday).toHaveBeenCalledTimes(1);
       expect(api.getOverview).toHaveBeenCalledTimes(1);

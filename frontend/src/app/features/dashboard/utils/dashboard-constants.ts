@@ -18,9 +18,6 @@ export const SEARCH_DEBOUNCE_MS = 300;
 /** Tamanho de página da Curva ABC (contrato: limit <= 200). */
 export const ABC_PAGE_SIZE = 10;
 
-/** Limite de itens pedidos ao ranking (vendedor/fornecedor: top 15 + demais, P-184). */
-export const RANKING_REQUEST_LIMIT = 15;
-
 /** Itens exibidos no card do ranking antes do "Ver todos". */
 export const RANKING_VISIBLE_ITEMS = 10;
 

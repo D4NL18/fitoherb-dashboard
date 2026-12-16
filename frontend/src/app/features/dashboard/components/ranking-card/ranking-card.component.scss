@@ -4,9 +4,9 @@
 
 .rank { display: flex; flex-direction: column; gap: var(--space-3); list-style: none; transition: opacity var(--transition-fast); &.is-refreshing { opacity: 0.6; } }
 .rank--modal { margin-top: var(--space-4); }
-.rank { --rank-cols: 22px minmax(0, 1fr) 6.5rem 9rem; }
-.rank__head { --rank-cols: 22px minmax(0, 1fr) 6.5rem 9rem; }
-.rank__row.has-goal, .rank__head.has-goal { --rank-cols: 22px minmax(0, 1fr) 6.5rem 6.5rem 9rem; }
+.rank { --rank-cols: 28px minmax(0, 1fr) 6.5rem 9rem; }
+.rank__head { --rank-cols: 28px minmax(0, 1fr) 6.5rem 9rem; }
+.rank__row.has-goal, .rank__head.has-goal { --rank-cols: 28px minmax(0, 1fr) 6.5rem 6.5rem 9rem; }
 .rank__row, .rank__head { display: grid; grid-template-columns: var(--rank-cols); column-gap: var(--space-3); align-items: center; }
 .rank__head { padding-bottom: var(--space-2); margin-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); font-size: 0.75rem; color: var(--text-muted); }
 .rank__sort.is-center { justify-self: center; }

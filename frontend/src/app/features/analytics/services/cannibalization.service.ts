@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import {
   CannibalizationDetailQueryOptions,
   CannibalizationDetailResponse,
@@ -11,13 +12,16 @@ import {
 
 const ANALYTICS_BASE_URL = '/api/v1/analytics';
 const DEFAULT_WINDOW_DAYS: CannibalizationWindowDays = 90;
+const CANNIBALIZATION_REPORT_TTL_MS = 15 * 60 * 1000;
 
 @Injectable({ providedIn: 'root' })
 export class CannibalizationService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(HttpCacheService);
 
   getReport(
     options: CannibalizationReportQueryOptions = {},
+    forceRefresh = false,
   ): Observable<CannibalizationReportResponse> {
     let params = new HttpParams().set(
       'windowDays',
@@ -50,9 +54,15 @@ export class CannibalizationService {
       params = params.set('search', cleanSearch);
     }
 
-    return this.http.get<CannibalizationReportResponse>(
-      `${ANALYTICS_BASE_URL}/cannibalization/report`,
-      { params },
+    const key = `analytics:cannibalization:report:${params.toString()}`;
+    return this.cache.get(
+      key,
+      () =>
+        this.http.get<CannibalizationReportResponse>(
+          `${ANALYTICS_BASE_URL}/cannibalization/report`,
+          { params },
+        ),
+      { ttlMs: CANNIBALIZATION_REPORT_TTL_MS, persistNonPii: false, forceRefresh },
     );
   }
 

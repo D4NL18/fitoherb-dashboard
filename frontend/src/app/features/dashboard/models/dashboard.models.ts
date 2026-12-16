@@ -192,6 +192,9 @@ export interface OverviewKpis {
   revenue: Comparison;
   grossMargin: Comparison;
   grossMarginPct: Comparison;
+  supplierBonuses?: number;
+  grossMarginWithBonuses?: number | null;
+  grossMarginWithBonusesPct?: number | null;
   avgTicket: Comparison;
   customers: Comparison;
   ordersPerCustomer: Comparison;
@@ -331,6 +334,7 @@ export interface AbcItem {
   rank: number;
   code: string;
   name: string;
+  supplier?: string | null;
   revenue: number;
   share: number;
   cumulativeShare: number;

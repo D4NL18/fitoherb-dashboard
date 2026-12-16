@@ -35,13 +35,16 @@ import {
 } from '../models/dashboard.models';
 import { DashboardApiService, PeriodQuery } from '../services/dashboard-api.service';
 import { PageVisibilityService } from '../services/page-visibility.service';
-import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, ORDER_DETAILS_TTL_MS, DAYS_PER_WEEK, RANKING_REQUEST_LIMIT, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
+import { ABC_PAGE_SIZE, DASHBOARD_MIN_DATE, ORDER_DETAILS_TTL_MS, DAYS_PER_WEEK, TODAY_REFRESH_MS } from '../utils/dashboard-constants';
 import { addDays, isValidDashboardDate, lastDayOfMonth, parseIsoMonth, toIsoDate, todayIso } from '../utils/dashboard-dates';
 import { toDashboardError } from '../utils/dashboard-error';
 import { buildComparisonPhrase } from '../utils/comparison-phrase';
 import { parseFilterParams, toFilterQueryParams } from '../utils/dashboard-url';
 
 export type DashboardSection = 'who' | 'where' | 'abc';
+
+/** Cooldown mínimo entre recargas automáticas ao retornar para a aba do navegador (60 s). */
+export const VISIBILITY_REFRESH_COOLDOWN_MS = 60_000;
 
 @Injectable()
 export class DashboardStore {
@@ -84,6 +87,7 @@ export class DashboardStore {
   private readonly activeSections = new Set<DashboardSection>();
   private readonly subscriptions = new Map<string, Subscription>();
   private hasInitialized = false;
+  private lastRefreshAt = 0;
 
   constructor() {
     this.destroyRef.onDestroy(() => this.subscriptions.forEach((s) => s.unsubscribe()));
@@ -100,6 +104,7 @@ export class DashboardStore {
       this.referenceDate.set(parsed.date);
       if (!this.hasInitialized) {
         this.hasInitialized = true;
+        this.lastRefreshAt = Date.now();
         this.loadToday();
         this.loadPeriodBlocks();
       } else if (isChanged) {
@@ -150,17 +155,20 @@ export class DashboardStore {
 
   // ------------------------------------------------------------------ carga
 
-  refreshAll(): void {
-    this.loadToday();
-    this.loadPeriodBlocks();
+  refreshAll(forceRefresh = true): void {
+    this.lastRefreshAt = Date.now();
+    this.loadToday(forceRefresh);
+    this.loadPeriodBlocks(forceRefresh);
   }
 
-  loadToday(): void {
-    this.run('today', this.today, this.api.getToday(), (env) => this.todayMeta.set(env.meta));
+  loadToday(forceRefresh = false): void {
+    const req$ = forceRefresh ? this.api.getToday(true) : this.api.getToday();
+    this.run('today', this.today, req$, (env) => this.todayMeta.set(env.meta));
   }
 
-  loadOverview(): void {
-    this.run('overview', this.overview, this.api.getOverview(this.query()), (env) =>
+  loadOverview(forceRefresh = false): void {
+    const req$ = forceRefresh ? this.api.getOverview(this.query(), true) : this.api.getOverview(this.query());
+    this.run('overview', this.overview, req$, (env) =>
       this.overviewReference.set(env.meta.reference ?? null),
     );
   }
@@ -173,15 +181,18 @@ export class DashboardStore {
   }
 
   retrySection(section: DashboardSection): void {
-    this.loadSection(section);
+    this.loadSection(section, true);
   }
 
-  loadRankings(dimension: RankingDimension): void {
+  loadRankings(dimension: RankingDimension, forceRefresh = false): void {
     const isSeller = dimension === 'SELLER';
+    const req$ = forceRefresh
+      ? this.api.getRankings(this.query(), dimension, undefined, true)
+      : this.api.getRankings(this.query(), dimension);
     this.run(
       isSeller ? 'sellers' : 'suppliers',
       isSeller ? this.sellers : this.suppliers,
-      this.api.getRankings(this.query(), dimension, RANKING_REQUEST_LIMIT),
+      req$,
     );
   }
 
@@ -197,8 +208,9 @@ export class DashboardStore {
     this.run(key, target, request());
   }
 
-  loadCities(): void {
-    this.run('cities', this.cities, this.api.getCities(this.query()));
+  loadCities(forceRefresh = false): void {
+    const req$ = forceRefresh ? this.api.getCities(this.query(), true) : this.api.getCities(this.query());
+    this.run('cities', this.cities, req$);
   }
 
   setAbcQuery(kind: AbcKind, patch: Partial<AbcQuery>): void {
@@ -208,15 +220,22 @@ export class DashboardStore {
   }
 
   /** Carrega uma página (1-based) da Curva ABC; a lista mostra só essa página (paginação no servidor). */
-  loadAbc(kind: AbcKind, page = 1): void {
+  loadAbc(kind: AbcKind, page = 1, forceRefresh = false): void {
     const target = this.abcSignal(kind);
     const current = target();
     target.update((s) => ({ ...s, isLoading: true, error: null }));
+    const req = {
+      ...this.query(),
+      kind,
+      q: current.query.q,
+      cls: current.query.cls,
+      limit: ABC_PAGE_SIZE,
+      offset: (page - 1) * ABC_PAGE_SIZE,
+    };
+    const req$ = forceRefresh ? this.api.getAbc(req, true) : this.api.getAbc(req);
     this.replaceSubscription(
       `abc-${kind}`,
-      this.api
-        .getAbc({ ...this.query(), kind, q: current.query.q, cls: current.query.cls, limit: ABC_PAGE_SIZE, offset: (page - 1) * ABC_PAGE_SIZE })
-        .subscribe({
+      req$.subscribe({
           next: (env) =>
             target.update((s) => ({
               ...s,
@@ -270,8 +289,8 @@ export class DashboardStore {
 
   /** Recarrega faturamento/meta e o relatório do dia após salvar uma meta. */
   reloadAfterGoalChange(): void {
-    this.loadToday();
-    this.loadOverview();
+    this.loadToday(true);
+    this.loadOverview(true);
   }
 
   // ------------------------------------------------------------------ internos
@@ -280,23 +299,23 @@ export class DashboardStore {
     return { period: this.period(), date: this.referenceDate() };
   }
 
-  private loadPeriodBlocks(): void {
-    this.loadOverview();
-    this.activeSections.forEach((section) => this.loadSection(section));
+  private loadPeriodBlocks(forceRefresh = false): void {
+    this.loadOverview(forceRefresh);
+    this.activeSections.forEach((section) => this.loadSection(section, forceRefresh));
   }
 
-  private loadSection(section: DashboardSection): void {
+  private loadSection(section: DashboardSection, forceRefresh = false): void {
     switch (section) {
       case 'who':
-        this.loadRankings('SELLER');
-        this.loadRankings('SUPPLIER');
+        this.loadRankings('SELLER', forceRefresh);
+        this.loadRankings('SUPPLIER', forceRefresh);
         break;
       case 'where':
-        this.loadCities();
+        this.loadCities(forceRefresh);
         break;
       default:
-        this.loadAbc('products');
-        this.loadAbc('customers');
+        this.loadAbc('products', 1, forceRefresh);
+        this.loadAbc('customers', 1, forceRefresh);
     }
   }
 
@@ -338,16 +357,18 @@ export class DashboardStore {
 
   /**
    * Atualização automática da tela inteira (relatório do dia + blocos do período já abertos): a cada 5 minutos com a
-   * aba visível e sempre que a aba volta a ficar visível. Com a aba oculta não há requisições.
+   * aba visível e ao voltar a ficar visível após o cooldown de 60 s. Com a aba oculta não há requisições.
    */
   private startAutoRefresh(): void {
     interval(TODAY_REFRESH_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.visibility.isVisible()) this.refreshAll();
+        if (this.visibility.isVisible()) this.refreshAll(true);
       });
     this.visibility.changes$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((isVisible) => {
-      if (isVisible) this.refreshAll();
+      if (isVisible && Date.now() - this.lastRefreshAt >= VISIBILITY_REFRESH_COOLDOWN_MS) {
+        this.refreshAll(true);
+      }
     });
   }
 }

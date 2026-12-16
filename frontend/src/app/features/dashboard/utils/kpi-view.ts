@@ -4,8 +4,14 @@
  */
 import { Comparison, DashboardPeriod, MonthlyRevenuePoint, OverviewKpis, SeriesMetric } from '../models/dashboard.models';
 import { DeltaView, buildDelta, lastYearLabel, previousLabel } from './delta';
-import { formatInteger, formatMoney, formatOneDecimal, formatPercent } from './dashboard-format';
+import { formatCompactMoney, formatInteger, formatMoney, formatOneDecimal, formatPercent } from './dashboard-format';
 import { DashboardHelpKey } from './dashboard-help-copy';
+
+export interface KpiFootnote {
+  label: string;
+  value: string;
+  detail?: string;
+}
 
 export interface KpiCardView {
   key: 'margin' | 'orders' | 'avgTicket' | 'customers' | 'ordersPerCustomer' | 'skusPerOrder';
@@ -18,6 +24,7 @@ export interface KpiCardView {
   secondaryText: string | null;
   deltas: (DeltaView | null)[];
   sparkline: (number | null)[] | null;
+  footnote?: KpiFootnote | null;
 }
 
 function deltasFor(comparison: Comparison, period: DashboardPeriod, kind: 'pct' | 'pp'): (DeltaView | null)[] {
@@ -34,6 +41,18 @@ export function marginSparkline(monthly: MonthlyRevenuePoint[]): number[] | null
   return values.length >= 2 ? values : null;
 }
 
+function bonusFootnote(kpis: OverviewKpis): KpiFootnote | null {
+  const bonuses = kpis.supplierBonuses ?? 0;
+  if (bonuses > 0 && kpis.grossMarginWithBonusesPct != null) {
+    return {
+      label: 'Com bonificações',
+      value: formatPercent(kpis.grossMarginWithBonusesPct),
+      detail: `+${formatCompactMoney(bonuses)}`,
+    };
+  }
+  return { label: 'Com bonificações', value: '—', detail: 'sem entradas no período' };
+}
+
 export function buildKpiCards(kpis: OverviewKpis, period: DashboardPeriod, monthly: MonthlyRevenuePoint[]): KpiCardView[] {
   return [
     {
@@ -45,6 +64,7 @@ export function buildKpiCards(kpis: OverviewKpis, period: DashboardPeriod, month
       secondaryText: formatPercent(kpis.grossMarginPct.value),
       deltas: deltasFor(kpis.grossMarginPct, period, 'pp'),
       sparkline: marginSparkline(monthly),
+      footnote: bonusFootnote(kpis),
     },
     {
       key: 'avgTicket',

@@ -5,7 +5,8 @@
  */
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, catchError, shareReplay, throwError } from 'rxjs';
+import { Observable } from 'rxjs';
+import { HttpCacheService } from '../../../core/http/http-cache.service';
 import { AnalyticsHealthResponse, PageRequest } from '../models/analytics.model';
 import {
   ChurnCustomersResponse,
@@ -35,48 +36,32 @@ export interface CatalogProductsOptions {
   includeSeasonality?: boolean;
 }
 
+const ANALYTICS_METADATA_TTL_MS = 30 * 60 * 1000;
+const ANALYTICS_LIST_TTL_MS = 10 * 60 * 1000;
+
 @Injectable({ providedIn: 'root' })
 export class AnalyticsService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(HttpCacheService);
   private readonly baseUrl = '/api/v1/analytics';
-  private basicCatalogCache$: Observable<CatalogListResponse> | null = null;
-  private seasonalCatalogCache$: Observable<CatalogListResponse> | null = null;
 
   /**
-   * Catálogo completo em memória com `shareReplay(1)`; mantém caches separados para o catálogo
-   * básico vs. enriquecido com sazonalidade, invalidando automaticamente em caso de erro.
+   * Catálogo completo estritamente em memória RAM (LGPD: zero localStorage) com deduplicação in-flight.
+   * Mantém chaves separadas para catálogo básico vs. enriquecido com sazonalidade.
    */
   getCatalogProducts(options?: CatalogProductsOptions): Observable<CatalogListResponse> {
     const includeSeasonality = options?.includeSeasonality === true;
-    const cached$ = includeSeasonality ? this.seasonalCatalogCache$ : this.basicCatalogCache$;
-    if (cached$) {
-      return cached$;
-    }
-
-    const request$ = (
-      includeSeasonality
-        ? this.http.get<CatalogListResponse>(`${this.baseUrl}/products`, {
-            params: new HttpParams().set('includeSeasonality', 'true'),
-          })
-        : this.http.get<CatalogListResponse>(`${this.baseUrl}/products`)
-    ).pipe(
-      catchError((err: unknown) => {
-        if (includeSeasonality) {
-          this.seasonalCatalogCache$ = null;
-        } else {
-          this.basicCatalogCache$ = null;
-        }
-        return throwError(() => err);
-      }),
-      shareReplay(1),
+    const key = includeSeasonality ? 'analytics:catalog:seasonal' : 'analytics:catalog:basic';
+    return this.cache.get(
+      key,
+      () =>
+        includeSeasonality
+          ? this.http.get<CatalogListResponse>(`${this.baseUrl}/products`, {
+              params: new HttpParams().set('includeSeasonality', 'true'),
+            })
+          : this.http.get<CatalogListResponse>(`${this.baseUrl}/products`),
+      { ttlMs: ANALYTICS_METADATA_TTL_MS, persistNonPii: false },
     );
-
-    if (includeSeasonality) {
-      this.seasonalCatalogCache$ = request$;
-    } else {
-      this.basicCatalogCache$ = request$;
-    }
-    return request$;
   }
 
   /** Estado do cache sem disparar carga (P-069, Q-7). */
@@ -105,22 +90,32 @@ export class AnalyticsService {
     });
   }
 
-  /** Listagem priorizada de clientes por score de churn (P-123). */
+  /** Listagem priorizada de clientes por score de churn (P-123). Cache estritamente em RAM (LGPD). */
   getChurnCustomers(
     status: string | null,
     page: PageRequest,
     options?: ChurnQueryOptions,
+    forceRefresh = false,
   ): Observable<ChurnCustomersResponse> {
     let params = toChurnParams(page, options);
     if (status) {
       params = params.set('status', status);
     }
-    return this.http.get<ChurnCustomersResponse>(`${this.baseUrl}/churn/customers`, { params });
+    const key = `analytics:churn:customers:${params.toString()}`;
+    return this.cache.get(
+      key,
+      () => this.http.get<ChurnCustomersResponse>(`${this.baseUrl}/churn/customers`, { params }),
+      { ttlMs: ANALYTICS_LIST_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
-  /** Opções de vendedores e cidades para filtros da tela de churn. */
-  getChurnFilters(): Observable<ChurnFilterOptionsResponse> {
-    return this.http.get<ChurnFilterOptionsResponse>(`${this.baseUrl}/churn/filters`);
+  /** Opções de vendedores e cidades para filtros da tela de churn. Cache estritamente em RAM (LGPD). */
+  getChurnFilters(forceRefresh = false): Observable<ChurnFilterOptionsResponse> {
+    return this.cache.get(
+      'analytics:churn:filters',
+      () => this.http.get<ChurnFilterOptionsResponse>(`${this.baseUrl}/churn/filters`),
+      { ttlMs: ANALYTICS_METADATA_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /** Detalhe explicativo e diagnóstico do cliente em churn (P-126). */
@@ -128,11 +123,19 @@ export class AnalyticsService {
     return this.http.get<CustomerChurnDetailResponse>(`${this.baseUrl}/churn/customers/${customerCode}`);
   }
 
-  /** Fila especializada de clientes inativos antigos (P-125). */
-  getInactiveChurn(page: PageRequest, options?: ChurnQueryOptions): Observable<InactiveChurnResponse> {
-    return this.http.get<InactiveChurnResponse>(`${this.baseUrl}/churn/inactive`, {
-      params: toChurnParams(page, options),
-    });
+  /** Fila especializada de clientes inativos antigos (P-125). Cache estritamente em RAM (LGPD). */
+  getInactiveChurn(
+    page: PageRequest,
+    options?: ChurnQueryOptions,
+    forceRefresh = false,
+  ): Observable<InactiveChurnResponse> {
+    const params = toChurnParams(page, options);
+    const key = `analytics:churn:inactive:${params.toString()}`;
+    return this.cache.get(
+      key,
+      () => this.http.get<InactiveChurnResponse>(`${this.baseUrl}/churn/inactive`, { params }),
+      { ttlMs: ANALYTICS_LIST_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /** Elasticidade do produto (P-096, P-103). */
@@ -164,9 +167,13 @@ export class AnalyticsService {
     return this.http.post<ElasticitySimulationResponse>(`${this.baseUrl}/elasticity/simulate`, payload);
   }
 
-  /** Opções ativas de tipos e fornecedores para simulação de produto novo (P-141). */
-  getNewProductOptions(): Observable<NewProductOptionsResponse> {
-    return this.http.get<NewProductOptionsResponse>(`${this.baseUrl}/new-product/options`);
+  /** Opções ativas de tipos e fornecedores para simulação de produto novo (P-141). Cache em RAM. */
+  getNewProductOptions(forceRefresh = false): Observable<NewProductOptionsResponse> {
+    return this.cache.get(
+      'analytics:new-product:options',
+      () => this.http.get<NewProductOptionsResponse>(`${this.baseUrl}/new-product/options`),
+      { ttlMs: ANALYTICS_METADATA_TTL_MS, persistNonPii: false, forceRefresh },
+    );
   }
 
   /** Simulação conservadora de viabilidade de produto novo sem SKU (P-140 a P-149). */

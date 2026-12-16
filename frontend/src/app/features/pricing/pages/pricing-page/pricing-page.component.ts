@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PricingService } from '../../services/pricing.service';
@@ -9,6 +9,7 @@ import { PRICING_HELP_COPY } from '../../utils/pricing-help-copy';
 @Component({
   selector: 'app-pricing-page',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, FormsModule, InfoHelpComponent],
   templateUrl: './pricing-page.component.html',
   styleUrls: ['./pricing-page.component.scss']
@@ -238,12 +239,7 @@ export class PricingPageComponent implements OnInit, OnDestroy {
       }
     });
 
-    // 3. Pré-carrega a configuração da API e status da conexão com banco SQL Server
-    this.pricingService.getConfig().subscribe({
-      next: () => {},
-      error: () => {}
-    });
-
+    // 3. Consulta status da conexão com banco SQL Server
     this.pricingService.getDbStatus().subscribe({
       next: (res) => {
         this.dbStatus.set(res.data);

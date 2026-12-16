@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, HttpStatusCode } from '@angular/c
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { AccessDeniedService } from './access-denied.service';
+import { HttpCacheService } from '../http/http-cache.service';
 import {
   DEFAULT_LOGIN_URL,
   WINDOW_NAVIGATOR,
@@ -30,12 +31,14 @@ export function resetAuthRedirectForTesting(): void {
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const navigator = inject(WINDOW_NAVIGATOR);
   const accessDenied = inject(AccessDeniedService);
+  const httpCache = inject(HttpCacheService);
 
   return next(request.clone({ withCredentials: true, setHeaders: { [CSRF_HEADER]: CSRF_HEADER_VALUE } })).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {
         if (error.status === HttpStatusCode.Unauthorized && !redirectStarted) {
           redirectStarted = true;
+          httpCache.clearAll();
           const body = isAuthErrorBody(error.error) ? error.error : null;
           const loginUrl = safeExternalUrl(body?.loginUrl, DEFAULT_LOGIN_URL);
           navigator.assign(buildLoginRedirect(loginUrl, navigator.currentHref()));
