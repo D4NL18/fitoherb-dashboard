@@ -19,6 +19,8 @@
 
 - **Sessão do Hub Fitoherb (login único, só ADMIN):** Etapa 3 concluída na branch `feat/hub-por-cargo` em 2026-12-10 (`P-200..P-209`, `ADR-012` substitui o Basic P-033, `business_rules/hub.md` · pytest 1674 passed + 12 falhas pré-existentes de DB sem `.env` · Karma 583/589 com as mesmas 6 falhas do baseline · `ng build` OK) · Pendente: deploy depende das Fases 0/1 do hub (`api.fitoherb.com.br` + JWKS); até lá `AUTH_MODE=basic` como variável do repositório
 
+- **Performance de Carregamento Inicial (Full-Stack — Todas as Telas):** ✅ Etapas 2, 3 e 4 concluídas em 2026-12-16 · Plano mestre em `.agents/docs/tasks/performance-carregamento-inicial.md` (4 Ondas implementadas: Quick Wins, Cache Compartilhado + SWR LGPD-safe, Snapshots L2 GCS + Scheduler matinal/meio-dia, Infra Cloud Run `--cpu=2` + `--cpu-boost` em `southamerica-east1`) · Validação: **1.079/1.079 pytest** integrados + **129/129 Karma** nos módulos alterados/criados + **`ng build` limpo** (bundle inicial **595,13 kB → 344,17 kB, -42,2%**, zero warning de budget) + YAML/Bash validados · Pendente de execução humana em produção: rodar scripts em `infra/cache-warmup/` e fazer commit/push quando desejar.
+
 **Último ID de regra alocado:** `P-209` (`P-200..P-209` sessão do hub, ADR-012; `P-174..P-199` reservados para o Dashboard de Vendas)
 **Anterior:** `P-173` (`P-166..P-173` para F1 Sazonalidade v2; `P-150..P-165` reservados para Financeiro)
 - `P-150..P-165`: Financeiro (`business_rules/financeiro.md`, ADR-009)
