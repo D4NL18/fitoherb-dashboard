@@ -82,11 +82,11 @@ def fetch_active_catalog() -> Dict[int, TrendCatalogEntry]:
 
 def fetch_monthly_net_sales(
     cutoff_date: date,
-    active_skus: Set[int],
+    active_skus: Optional[Set[int]] = None,
 ) -> MonthlySales:
     """
     Carrega o agregado mensal de vendas líquidas de devolução em blocos (fetchmany),
-    descartando SKUs fora de active_skus durante a leitura e mantendo o first_sale_date global.
+    descartando SKUs fora de active_skus (quando informado) durante a leitura e mantendo o first_sale_date global.
     """
     if not is_readonly_query(MONTHLY_NET_SALES_SQL):
         raise DatabaseSecurityError("Consulta agregada rejeitada por validação de segurança.")
@@ -123,8 +123,8 @@ def fetch_monthly_net_sales(
                                 if global_min_sale_date is None or f_date < global_min_sale_date:
                                     global_min_sale_date = f_date
 
-                        # Descarta durante o streaming se SKU não for ativo
-                        if sku in active_skus:
+                        # Descarta durante o streaming se active_skus foi fornecido e SKU não for ativo
+                        if active_skus is None or sku in active_skus:
                             retained_rows.append((sku, ym, qty, rev))
 
         logger.info(
@@ -133,9 +133,10 @@ def fetch_monthly_net_sales(
             global_min_sale_date,
         )
 
+        effective_skus = active_skus if active_skus is not None else {r[0] for r in retained_rows}
         return build_monthly_sales(
             rows=retained_rows,
-            active_skus=active_skus,
+            active_skus=effective_skus,
             first_sale_date=global_min_sale_date,
         )
     except Exception as exc:

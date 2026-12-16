@@ -125,7 +125,7 @@ class SellerService:
             # As consultas ao ERP são independentes e lentas (uma conexão cada): rodam em paralelo para o dashboard
             # levar o tempo da mais lenta, e não a soma de todas. O repositório guarda o resultado em cache curto.
             warm = getattr(repo, "warm_sku_purchases", None)
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with ThreadPoolExecutor(max_workers=5) as pool:
                 f_snapshot = pool.submit(repo.get_monthly_snapshot, code, period.month_start, period.month_end, ref)
                 f_churn = pool.submit(repo.get_churn_histories, code, ref)
                 f_customers = pool.submit(repo.list_customers, code, ref)

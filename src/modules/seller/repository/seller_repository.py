@@ -8,7 +8,7 @@ com `?` (zero concatenação de entradas do usuário). Reutiliza o esquema ofici
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from datetime import date, timedelta
 import logging
 import threading
@@ -94,7 +94,7 @@ SELECT ISNULL(SUM({NET_VALUE}), 0) AS invoiced,
        COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS positivated
 FROM Externo01.Vendas v
 WHERE {SALES_FILTER}
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
 """.strip()
 
@@ -102,7 +102,7 @@ SELLER_PORTFOLIO_COUNT_SQL = f"""
 SELECT COUNT(DISTINCT v.[Cod Cliente]) AS total_customers
 FROM Externo01.Vendas v
 WHERE {SALES_FILTER}
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
 """.strip()
 
@@ -112,7 +112,7 @@ SELECT ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}') AS supplier,
        SUM({NET_VALUE}) AS revenue
 FROM Externo01.Vendas v
 WHERE {SALES_FILTER}
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
 GROUP BY ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}')
 HAVING SUM({NET_VALUE}) > 0
@@ -129,7 +129,7 @@ SELECT TOP 25
        SUM({NET_VALUE}) AS revenue
 FROM Externo01.Vendas v
 WHERE {SALES_FILTER}
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
 GROUP BY {SKU_CODE_EXPR}
 HAVING SUM({NET_VALUE}) > 0
@@ -149,7 +149,7 @@ FROM Externo01.Vendas v
 LEFT JOIN dbo.Clientes c
        ON c.Empresa_Cli = ? AND c.id_cli = v.[Cod Cliente]
 WHERE {SALES_FILTER}
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
 GROUP BY {CUSTOMER_CODE_EXPR}
 ORDER BY revenue_90d DESC, revenue_12m DESC
@@ -167,8 +167,8 @@ SELECT {SKU_CODE_EXPR} AS sku,
        END AS unit_price
 FROM Externo01.Vendas v
 WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
-  AND {SELLER_CODE_EXPR} = ?
-  AND {CUSTOMER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
+  AND v.[Cod Cliente] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
   AND v.[Qtd Venda] > 0
 GROUP BY {SKU_CODE_EXPR}, {SALE_DAY_EXPR}
@@ -251,7 +251,7 @@ SELECT TOP 5000
        {SKU_CODE_EXPR} AS sku
 FROM Externo01.Vendas v
 WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
-  AND {SELLER_CODE_EXPR} = ?
+  AND v.[Cod Vendedor] = ?
   AND v.[Data] >= ? AND v.[Data] < ?
   AND v.[Valor Venda] > 0
 GROUP BY v.[Numero Nota], {SKU_CODE_EXPR}
@@ -332,24 +332,35 @@ class SellerRepository:
     """Repositório somente leitura do módulo seller contra SQL Server (ERP Atrio)."""
 
     data_source = "ERP"
+    _CACHE_MAX_ENTRIES = 200
 
-    def __init__(self) -> None:
+    def __init__(self, max_cache_entries: Optional[int] = None) -> None:
+        self._max_cache_entries = max_cache_entries if max_cache_entries is not None else self._CACHE_MAX_ENTRIES
         self._sku_lock = threading.Lock()
-        self._sku_cache: Dict[Tuple[str, date], Tuple[float, Dict[str, List[CustomerSkuPurchase]]]] = {}
+        self._sku_cache: OrderedDict[Tuple[str, date], Tuple[float, Dict[str, List[CustomerSkuPurchase]]]] = OrderedDict()
         self._cache_guard = threading.Lock()
         self._key_locks: Dict[Tuple, threading.Lock] = {}
-        self._cache: Dict[Tuple, Tuple[float, object]] = {}
+        self._cache: OrderedDict[Tuple, Tuple[float, object]] = OrderedDict()
 
     def _cached(self, key: Tuple, loader: Callable[[], T]) -> T:
-        """Cache curto em memória com trava por chave: chamadas paralelas à mesma consulta esperam a primeira."""
+        """Cache curto LRU em memória com trava por chave: chamadas paralelas à mesma consulta esperam a primeira."""
         with self._cache_guard:
             lock = self._key_locks.setdefault(key, threading.Lock())
         with lock:
-            hit = self._cache.get(key)
-            if hit and time.monotonic() - hit[0] < self._SKU_CACHE_TTL_SECONDS:
-                return hit[1]  # type: ignore[return-value]
+            with self._cache_guard:
+                hit = self._cache.get(key)
+                if hit and time.monotonic() - hit[0] < self._SKU_CACHE_TTL_SECONDS:
+                    self._cache.move_to_end(key)
+                    return hit[1]  # type: ignore[return-value]
             value = loader()
-            self._cache[key] = (time.monotonic(), value)
+            with self._cache_guard:
+                self._cache[key] = (time.monotonic(), value)
+                self._cache.move_to_end(key)
+                while len(self._cache) > self._max_cache_entries:
+                    evicted_key, _ = self._cache.popitem(last=False)
+                    evicted_lock = self._key_locks.get(evicted_key)
+                    if evicted_lock is not None and not evicted_lock.locked():
+                        self._key_locks.pop(evicted_key, None)
             return value
 
     def warm_sku_purchases(self, seller_code: str, reference_date: date) -> None:
@@ -379,6 +390,9 @@ class SellerRepository:
         return rows
 
     def list_sellers(self, reference_date: date) -> List[SellerInfoRecord]:
+        return self._cached(("sellers", reference_date), lambda: self._load_sellers(reference_date))
+
+    def _load_sellers(self, reference_date: date) -> List[SellerInfoRecord]:
         since = reference_date - timedelta(days=365)
         rows = self._query("list_active_sellers", (COMPANY_ID, since))
         return [SellerInfoRecord(str(r[0]).strip().upper(), str(r[1]).strip()) for r in rows]
@@ -499,6 +513,7 @@ class SellerRepository:
         with self._sku_lock:
             cached = self._sku_cache.get(key)
             if cached and time.monotonic() - cached[0] < self._SKU_CACHE_TTL_SECONDS:
+                self._sku_cache.move_to_end(key)
                 return cached[1]
             since_18m = reference_date - timedelta(days=540)
             end_excl = reference_date + timedelta(days=1)
@@ -521,8 +536,10 @@ class SellerRepository:
             for purchases in by_customer.values():
                 purchases.sort(key=lambda p: p.purchase_date)
             result = dict(by_customer)
-            self._sku_cache = {k: v for k, v in self._sku_cache.items() if k != key}
             self._sku_cache[key] = (time.monotonic(), result)
+            self._sku_cache.move_to_end(key)
+            while len(self._sku_cache) > self._max_cache_entries:
+                self._sku_cache.popitem(last=False)
             return result
 
     def get_customer_sku_purchases(

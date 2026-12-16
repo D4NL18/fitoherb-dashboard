@@ -13,6 +13,8 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Tuple, Union
 
+from starlette.concurrency import run_in_threadpool
+
 from src.modules.analytics.api import mappers
 from src.modules.analytics.api.schemas import (
     AnalyticsHealthResponse,
@@ -448,11 +450,8 @@ def get_product_seasonality(sku: int) -> SeasonalityResponse:
     return SeasonalityResponse(data=data, meta=meta)
 
 
-async def generate_seasonality_ai_insights(
-    sku: int,
-    force_refresh: bool = False,
-) -> SeasonalityAiInsightsResponse:
-    """Caso de uso: Investigação qualitativa de sazonalidade por IA sob demanda (P-170 a P-172)."""
+def _compute_seasonality_for_ai(sku: int) -> Tuple[Any, str]:
+    """Execução síncrona (pyodbc + Pandas/NumPy) isolada para rodar em threadpool."""
     sales_df = _get_monthly_sales_df()
     catalog = _get_catalog_dict()
     company_baseline = compute_company_baseline(sales_df)
@@ -464,8 +463,16 @@ async def generate_seasonality_ai_insights(
         company_baseline=company_baseline,
         peer_context=peer_context,
     )
-
     data_ref = _resolve_seasonality_reference_date()
+    return res, data_ref
+
+
+async def generate_seasonality_ai_insights(
+    sku: int,
+    force_refresh: bool = False,
+) -> SeasonalityAiInsightsResponse:
+    """Caso de uso: Investigação qualitativa de sazonalidade por IA sob demanda (P-170 a P-172)."""
+    res, data_ref = await run_in_threadpool(_compute_seasonality_for_ai, sku)
     ai_res = await seasonality_ai_service.get_or_generate_ai_insights(
         seasonality_result=res,
         data_referencia=data_ref,
@@ -1331,9 +1338,32 @@ from src.modules.analytics.repository.errors import AnalyticsInfrastructureExcep
 
 _CAN_CACHE_LOCK = threading.Lock()
 _CAN_SUB_CACHE: dict = {}
+_ORIGINAL_FETCH_CAN_CATALOG = sales_repository.fetch_cannibalization_catalog
+
+
+def _catalog_snapshot_to_cannibalization_dict(catalog_snap: CatalogSnapshot) -> dict:
+    """Converte o catálogo unificado (`analytics_cache.get_catalog`) para o formato de canibalização."""
+    return {
+        str(entry.code): {
+            "sku": str(entry.code),
+            "description": entry.description,
+            "category": entry.category,
+            "supplier": entry.supplier,
+            "active": True,
+            "current_stock": int(float(entry.stock or 0)),
+            "last_cost": None if entry.is_cost_estimated else float(entry.unit_cost),
+            "current_price": float(entry.price or 0.0),
+        }
+        for entry in catalog_snap.entries.values()
+    }
 
 
 def _get_cannibalization_catalog_cached() -> Tuple[dict, _date]:
+    if sales_repository.fetch_cannibalization_catalog is _ORIGINAL_FETCH_CAN_CATALOG:
+        catalog_snap = analytics_cache.get_catalog()
+        return _catalog_snapshot_to_cannibalization_dict(catalog_snap), catalog_snap.reference_date
+
+    # Compatibilidade com mocks diretos de `sales_repository.fetch_cannibalization_catalog` em testes.
     now_dt = datetime.now(timezone.utc).date()
     with _CAN_CACHE_LOCK:
         entry = _CAN_SUB_CACHE.get("catalog")

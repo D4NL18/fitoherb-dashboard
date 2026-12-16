@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple
@@ -171,26 +172,47 @@ def get_cache_status() -> CacheStatus:
 
 # ------------------------------------------------------------------ catálogo (cache próprio)
 
-def _load_catalog() -> CatalogSnapshot:
-    """Lê o catálogo do repositório e pré-calcula o índice de busca."""
+_ORIGINAL_FETCH_CATALOG = sales_repository.fetch_catalog
+
+
+def _fetch_catalog_df(force_refresh: bool = False) -> pd.DataFrame:
+    """
+    Carrega o DataFrame de catálogo ativo, reutilizando o cache compartilhado
+    `src.core.shared_data.get_shared_active_catalog` quando disponível (com fallback seguro
+    para `sales_repository.fetch_catalog` e preservação de mocks em testes).
+    """
+    if sales_repository.fetch_catalog is _ORIGINAL_FETCH_CATALOG:
+        try:
+            from src.core.shared_data import get_shared_active_catalog  # type: ignore[import-not-found]
+        except ImportError:
+            pass
+        else:
+            shared_df = get_shared_active_catalog(force_refresh=force_refresh)
+            if isinstance(shared_df, pd.DataFrame) and "Codigo" in shared_df.columns:
+                return shared_df
+    return sales_repository.fetch_catalog()
+
+
+def _load_catalog(force_refresh: bool = False) -> CatalogSnapshot:
+    """Lê o catálogo do repositório (ou cache compartilhado) e pré-calcula o índice de busca."""
     loaded_at = _utc_now()
-    entries = build_catalog_lookup(sales_repository.fetch_catalog())
+    entries = build_catalog_lookup(_fetch_catalog_df(force_refresh=force_refresh))
     return CatalogSnapshot(business_date(loaded_at), loaded_at, entries, build_search_index(entries.values()))
 
 
-def get_catalog() -> CatalogSnapshot:
+def get_catalog(force_refresh: bool = False) -> CatalogSnapshot:
     """
     Catálogo ativo com lock e TTL próprios: a busca de produtos funciona com o cache de cestas frio.
     Regra: contrato §3.6; ADR-002 DA-06.
     """
     global _CATALOG
     catalog = _CATALOG
-    if catalog is not None and _is_fresh(catalog.loaded_at):
+    if not force_refresh and catalog is not None and _is_fresh(catalog.loaded_at):
         return catalog
     with _CATALOG_LOCK:
-        if _CATALOG is not None and _is_fresh(_CATALOG.loaded_at):
+        if not force_refresh and _CATALOG is not None and _is_fresh(_CATALOG.loaded_at):
             return _CATALOG
-        _CATALOG = _load_catalog()
+        _CATALOG = _load_catalog(force_refresh=force_refresh)
         return _CATALOG
 
 
@@ -330,11 +352,18 @@ def _build_churn_snapshot() -> ChurnCacheSnapshot:
     ref_date = business_date(now)
     cutoff = ref_date + timedelta(days=CUTOFF_DAYS_AFTER_REFERENCE)
 
-    orders_df = sales_repository.fetch_customer_orders(cutoff)
-    revenue_df = sales_repository.fetch_customer_monthly_revenue(cutoff)
-    top_prod_df = sales_repository.fetch_customer_top_products(cutoff)
-    meta_df = sales_repository.fetch_customer_metadata(cutoff)
-    catalog = get_catalog().entries
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        f_orders = executor.submit(sales_repository.fetch_customer_orders, cutoff)
+        f_revenue = executor.submit(sales_repository.fetch_customer_monthly_revenue, cutoff)
+        f_top_prod = executor.submit(sales_repository.fetch_customer_top_products, cutoff)
+        f_meta = executor.submit(sales_repository.fetch_customer_metadata, cutoff)
+        f_catalog = executor.submit(get_catalog)
+
+        orders_df = f_orders.result()
+        revenue_df = f_revenue.result()
+        top_prod_df = f_top_prod.result()
+        meta_df = f_meta.result()
+        catalog = f_catalog.result().entries
 
     meta_by_cust: Dict[int, Tuple[str, str, str]] = {}
     for row in meta_df.itertuples(index=False):
