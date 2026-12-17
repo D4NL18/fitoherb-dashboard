@@ -198,3 +198,39 @@
 
 ## 8. Tokens novos (adicionar ao DESIGN_SYSTEM.md na implementação)
 - `--color-success-text: #047857`, `--color-danger-text: #B91C1C`, `--abc-a: var(--color-primary)`, `--abc-b: #D97706`, `--abc-c: var(--color-neutral-500)`, padrão de hachura `--pattern-to-invoice`.
+
+
+---
+
+## 9. Responsividade Mobile-First (Auditoria e Especificação Vertical)
+
+> `/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 */`
+> **Escopo:** Correção integral da experiência em celular vertical (`360px`, `375px`, `390px`, `414px`, `430px`) e tablet (`641px–1023px`), preservando intacto o layout desktop (`>= 1024px`). Todos os estilos consomem exclusivamente tokens de `frontend/src/styles.scss`.
+
+### 9.1 Diagnóstico de Quebras Auditadas
+1. **KPIs espremidos em 5 colunas no mobile:** Em `dashboard-page.component.scss`, `.dsh-grid > .dsh-kpi-row` (`0,2,0`) sobrescrevia as media queries `.dsh-kpi-row` (`0,1,0`), travando 5 cards lado a lado até em `360px`.
+2. **Cards pequenos na mesma linha e espaço vazio:** Em `_dashboard-global.scss`, `.dsh-span-4` (Margem Bruta) ficava `span 1` em grid de 2 colunas entre `400px` e `767px` (metade da tela vazia à direita). Em `today-ops-grid.component.scss`, `.ops` mantinha 2 colunas até `400px`, espremendo valores monetários e chips em telas de `412–430px`.
+3. **Overflow severo no Ranking:** `ranking-card.component.scss` não possuía nenhuma media query; colunas fixas + gaps somavam `428px` antes do nome, causando vazamento para fora do card em qualquer celular vertical.
+4. **Vazamento de palavras e títulos:** Ausência de `min-width: 0` em `.platform-main` e `.dsh-grid > [class*='dsh-span-']`; ausência de `flex-wrap: wrap` em `.dsh-card__head`, `.dsh-card__title`, `.dsh-alert`, `.to-invoice`, `.goal__head`, `.legend` (mensal) e `.tools__chips`; `.dsh-value--xl` fixo em `2.5rem` (40px) quebrando números no meio.
+5. **Tabelas ilegíveis ou truncadas:** Curva ABC escondia `.c-share` no mobile e truncava nomes em 1 linha (`nowrap`); modais de Pedidos em Aberto (`.orders-table`, 5 colunas `nowrap`), Todas as Cidades (`.all-table`, 6 colunas) e Detalhe de KPI (4 colunas) mantinham tabelas rígidas cortadas horizontalmente.
+6. **Gráficos e controles de toque:** SVGs `600×240` sem scroll horizontal mínimo reduziam labels para ~`5.5px`; legenda do mapa (`.heat-legend`) sobrepunha controles Leaflet; botões do segmented control, hambúrguer e fechar modal ficavam abaixo de `44px`.
+
+### 9.2 Matriz de Breakpoints e Estrutura de Grid
+
+| Viewport | Faixa | `.dsh-grid` | `.dsh-kpi-row` | `.ops` (Relatório do dia) | Tabelas / Rankings | Padding página / card |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Celular vertical** | `<= 639.98px` | **1 coluna** (`minmax(0, 1fr)`) | **1 coluna** (`minmax(0, 1fr)`) | **1 coluna** (`minmax(0, 1fr)`) | **Card-list vertical empilhada** (com `data-label`) | Página `12px` · Card `12px–16px` |
+| **Celular horizontal / Phablet** | `640px – 767.98px` | **1 coluna** (`minmax(0, 1fr)`) | **2 colunas** (`repeat(2, minmax(0, 1fr))`) | **2 colunas** (`repeat(2, minmax(0, 1fr))`) | **Card-list vertical empilhada** | Página `12px` · Card `16px` |
+| **Tablet** | `768px – 1023.98px` | **8 colunas** (blocos 6+6 empilhados) | **2 colunas** | **2 colunas** | Tabela normal responsiva | Página `24px` · Card `20px` |
+| **Desktop compacto** | `1024px – 1279.98px` | **8 colunas** | **3 colunas** | **4 colunas** | Tabela normal | Página `24px` · Card `20px` |
+| **Desktop padrão** | `>= 1280px` | **12 colunas** | **5 colunas** | **2×2** (ao lado da Previsão) | Tabela normal | Página `24px` · Card `20px` |
+
+### 9.3 Regras Estruturais Mobile-First
+- **Zero Overflow Horizontal:** `html, body { overflow-x: clip; }`; `min-width: 0` obrigatório em `.platform-shell`, `.platform-main`, `.dsh-grid > [class*='dsh-span-']`, `.dsh-card`, `.dsh-card__head` e `.dsh-card__title`.
+- **Tipografia Fluida:** `.dsh-value--xl` com `clamp(1.625rem, 4.5vw, 2.5rem)`; `.dsh-value--lg` em mobile com `clamp(1.25rem, 5vw, 1.5rem)`; `.split__value` em mobile com `clamp(1.375rem, 6.5vw, 1.75rem)` e `white-space: normal`.
+- **Tabelas como Card-List Vertical (`<= 767.98px`):**
+  - **Rankings:** cabeçalho de ordenação vira barra de chips tocáveis (`flex-wrap: wrap`, `min-height: 36px`); cada item exibe `#pos + Nome completo` + `Faturamento` no topo, barra 100% abaixo e linha de rodapé com metadados, `% da meta` (com prefixo `Meta:`) e delta YoY.
+  - **Curva ABC:** nomes e fornecedores sem truncamento em 1 linha (`white-space: normal; overflow-wrap: break-word;`); participação `%` (`.c-share`) **sempre visível**; cada item vira card com rótulos `Valor`, `Participação` e `Acumulado` (barra + `%`).
+  - **Modais (Pedidos em Aberto, Todas as Cidades, Detalhe KPI):** `thead` oculto visualmente (`sr-only`), cada `tr` vira card empilhado com `data-label` exibido via `::before`, eliminando scroll horizontal forçado.
+- **Gráficos SVG e Mapa:** wrapper `.chart-scroll` (`overflow-x: auto; -webkit-overflow-scrolling: touch;`) com `min-width: 460px` no SVG e `.axis { font-size: 12.5px; }` em `<= 639.98px`. No mapa, `.heat-legend` passa a `position: static` abaixo do mapa em `<= 767.98px`.
+- **Controles e Modais (Toque >= 44px):** `.mobile-menu-toggle`, `.segmented__item`, `.date__input`, `.modal__close` e botões primários com `min-height: 44px` no mobile; modais como bottom-sheet (`max-height: 92dvh`, suporte a `env(safe-area-inset-bottom)`).
