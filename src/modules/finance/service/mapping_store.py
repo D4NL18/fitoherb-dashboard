@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_PATH = Path(__file__).resolve().parent.parent / "config" / "finance_mapping.json"
 DEFAULT_LOCAL_OVERLAY_PATH = Path(__file__).resolve().parent.parent.parent.parent.parent / "outputs" / "finance_mapping_overlay.json"
-GCS_METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+DEFAULT_GCS_AI_CACHE_OBJECT = "finance/finance_ai_suggestions_cache.json"
 CATALOG_CACHE_TTL_SECONDS = 600.0  # 10 minutos
 
 
@@ -74,6 +74,14 @@ class FinanceMappingStore:
             self._cached_catalog = (catalog, time.monotonic() + self._cache_ttl_seconds)
             return catalog
 
+    @staticmethod
+    def _resolve_bucket() -> str:
+        for env_var in ("FINANCE_GCS_BUCKET", "DASHBOARD_GCS_BUCKET"):
+            val = os.getenv(env_var, "").strip()
+            if val:
+                return val
+        return ""
+
     def save_approvals(self, new_rules: List[ClassificationRule]) -> str:
         overlay = self._load_overlay()
         for rule in new_rules:
@@ -101,7 +109,7 @@ class FinanceMappingStore:
             ],
         }
 
-        bucket = os.getenv("FINANCE_GCS_BUCKET", "").strip()
+        bucket = self._resolve_bucket()
         if bucket:
             obj_name = os.getenv("FINANCE_GCS_MAPPING_OBJECT", "finance/finance_mapping_overlay.json").strip()
             if self._write_gcs_json(bucket, obj_name, payload):
@@ -113,8 +121,61 @@ class FinanceMappingStore:
         self.invalidate_cache()
         return "local"
 
+    def _local_ai_cache_path(self) -> Path:
+        return self._local_overlay_path.parent / "finance_ai_suggestions_cache.json"
+
+    def load_ai_suggestions_cache(self) -> dict:
+        """Carrega o cache persistente de sugestões da IA (GCS ou arquivo local). Nunca lança erro."""
+        bucket = self._resolve_bucket()
+        if bucket:
+            obj_name = os.getenv("FINANCE_GCS_AI_CACHE_OBJECT", DEFAULT_GCS_AI_CACHE_OBJECT).strip()
+            data = self._read_gcs_json(bucket, obj_name)
+            if isinstance(data, dict):
+                return data
+        cache_path = self._local_ai_cache_path()
+        if not cache_path.exists():
+            return {}
+        try:
+            data = json.loads(cache_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception as exc:
+            logger.warning("Falha ao ler cache local de sugestões IA: %s", type(exc).__name__)
+            return {}
+
+    def save_ai_suggestions_cache(self, payload: dict) -> str:
+        """Persiste o cache de sugestões da IA (GCS se configurado, senão local). Best-effort."""
+        bucket = self._resolve_bucket()
+        if bucket:
+            obj_name = os.getenv("FINANCE_GCS_AI_CACHE_OBJECT", DEFAULT_GCS_AI_CACHE_OBJECT).strip()
+            if self._write_gcs_json(bucket, obj_name, payload):
+                return "gcs"
+        try:
+            cache_path = self._local_ai_cache_path()
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            return "local"
+        except Exception as exc:
+            logger.warning("Falha ao salvar cache local de sugestões IA: %s", type(exc).__name__)
+            return "none"
+
+    def remove_ai_suggestions(self, keys: List[str]) -> None:
+        """Remove chaves já aprovadas do cache persistente de sugestões da IA."""
+        if not keys:
+            return
+        cache = self.load_ai_suggestions_cache()
+        items = cache.get("items")
+        if not isinstance(items, dict):
+            return
+        removed = False
+        for key in keys:
+            if key in items:
+                del items[key]
+                removed = True
+        if removed:
+            self.save_ai_suggestions_cache(cache)
+
     def _load_overlay(self) -> Dict[str, ClassificationRule]:
-        bucket = os.getenv("FINANCE_GCS_BUCKET", "").strip()
+        bucket = self._resolve_bucket()
         if bucket:
             obj_name = os.getenv("FINANCE_GCS_MAPPING_OBJECT", "finance/finance_mapping_overlay.json").strip()
             data = self._read_gcs_json(bucket, obj_name)
@@ -174,7 +235,7 @@ class FinanceMappingStore:
             if resp.status_code == 200:
                 return resp.json()
         except Exception as exc:
-            logger.warning("Falha ao ler overlay financeiro no GCS: %s", type(exc).__name__)
+            logger.warning("Falha ao ler objeto financeiro no GCS (%s): %s", obj_name, type(exc).__name__)
         return None
 
     def _write_gcs_json(self, bucket: str, obj_name: str, payload: dict) -> bool:
@@ -191,5 +252,5 @@ class FinanceMappingStore:
             )
             return resp.status_code in (200, 201)
         except Exception as exc:
-            logger.warning("Falha ao gravar overlay financeiro no GCS: %s", type(exc).__name__)
+            logger.warning("Falha ao gravar objeto financeiro no GCS (%s): %s", obj_name, type(exc).__name__)
             return False
