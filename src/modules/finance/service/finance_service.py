@@ -147,7 +147,7 @@ class FinanceService:
     ) -> None:
         self._repo = repository or FinanceRepository()
         self._store = mapping_store or FinanceMappingStore()
-        self._ai = ai_client or FinanceClassificationAiClient()
+        self._ai = ai_client or FinanceClassificationAiClient(suggestion_store=self._store)
         self._cache = _FinanceSingleFlightCache()
         self._gcs = gcs_store if gcs_store is not None else GcsSnapshotStore()
 
@@ -734,5 +734,10 @@ class FinanceService:
                 )
             )
         dest = self._store.save_approvals(rules)
+        approved_keys = [r.key for r in rules]
+        if hasattr(self._store, "remove_ai_suggestions"):
+            self._store.remove_ai_suggestions(approved_keys)
+        if hasattr(self._ai, "invalidate_keys"):
+            self._ai.invalidate_keys(approved_keys)
         self.clear_cache()
         return {"salvas": len(rules), "destino": dest}

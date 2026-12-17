@@ -253,19 +253,58 @@ describe('FinancePageComponent', () => {
     }).compileComponents();
   });
 
-  it('deve carregar apenas a aba inicial (Fluxo de Caixa) no init e demais abas sob demanda', () => {
+  it('deve classificar e aplicar automaticamente sugestões da IA ao abrir o Financeiro sem duplicar ao trocar de aba', () => {
+    let approved = false;
+    serviceSpy.getReconciliation.and.callFake(() =>
+      of({
+        meta: mockMeta,
+        data: {
+          controleSaldoBancario: {
+            saldoInicial: 500000,
+            variacaoPeriodo: 0,
+            saldoCalculado: 500000,
+            saldoBancario: 500000,
+            diferenca: 0,
+            tolerancia: 1,
+            fechou: true,
+          },
+          reconciliacaoDfcDre: [],
+          percentualNaoClassificado: approved ? 0 : 3.5,
+          alertaNaoClassificado: !approved,
+          chavesPendentes: approved
+            ? []
+            : [
+                {
+                  chave: 'HISTORICO:20112',
+                  fonte: 'HISTORICO',
+                  codigo: 20112,
+                  descricaoSanitizada: 'DIVERSOS',
+                  tipoMovimento: 'SAIDA',
+                  ocorrencias: 10,
+                  valorTotalAbsoluto: 15000,
+                },
+              ],
+        },
+      }),
+    );
+    serviceSpy.approveClassifications.and.callFake(() => {
+      approved = true;
+      return of({ meta: mockMeta, data: { salvas: 1, destino: 'local' } });
+    });
+
     const fixture = TestBed.createComponent(FinancePageComponent);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('Financeiro Gerencial');
     expect(el.textContent).toContain('Projeção de Caixa — Próximas 13 Semanas');
-    expect(serviceSpy.getCashFlow).toHaveBeenCalledTimes(1);
-    expect(serviceSpy.getCashFlowProjection).toHaveBeenCalledTimes(1);
     expect(serviceSpy.getIncomeStatement).not.toHaveBeenCalled();
     expect(serviceSpy.getBalanceSheet).not.toHaveBeenCalled();
     expect(serviceSpy.getWorkingCapital).not.toHaveBeenCalled();
-    expect(serviceSpy.getReconciliation).not.toHaveBeenCalled();
+    // Classificação e aplicação no overlay acontecem automaticamente ao abrir o Financeiro
+    expect(serviceSpy.suggestClassifications).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.approveClassifications).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.pendingCount()).toBe(0);
 
     fixture.componentInstance.selectTab('dre');
     fixture.detectChanges();
@@ -278,25 +317,72 @@ describe('FinancePageComponent', () => {
     expect(serviceSpy.getWorkingCapital).toHaveBeenCalledTimes(1);
     expect(el.textContent).toContain('Equação do Ciclo Financeiro');
 
-    fixture.componentInstance.selectTab('reconciliation');
-    fixture.detectChanges();
-    expect(serviceSpy.getReconciliation).toHaveBeenCalledTimes(1);
-    expect(el.textContent).toContain('Classificação Assistida por IA');
+    // Aba 4 (Classificação IA & Reconciliação) não existe mais na barra de abas
+    expect(el.textContent).not.toContain('Classificação IA & Reconciliação');
+    expect(serviceSpy.suggestClassifications).toHaveBeenCalledTimes(1);
   });
 
-  it('deve acionar gemini-4-hydrogen sob demanda e aprovar classificação', () => {
+  it('não deve chamar a LLM quando não houver pendências de classificação ao abrir o Financeiro', () => {
+    serviceSpy.getReconciliation.and.returnValue(
+      of({
+        meta: mockMeta,
+        data: {
+          controleSaldoBancario: {
+            saldoInicial: 500000,
+            variacaoPeriodo: 0,
+            saldoCalculado: 500000,
+            saldoBancario: 500000,
+            diferenca: 0,
+            tolerancia: 1,
+            fechou: true,
+          },
+          reconciliacaoDfcDre: [],
+          percentualNaoClassificado: 0,
+          alertaNaoClassificado: false,
+          chavesPendentes: [],
+        },
+      }),
+    );
+
     const fixture = TestBed.createComponent(FinancePageComponent);
     fixture.detectChanges();
 
-    fixture.componentInstance.selectTab('reconciliation');
+    expect(serviceSpy.getReconciliation).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.suggestClassifications).not.toHaveBeenCalled();
+    expect(serviceSpy.approveClassifications).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.aiSuggestions()).toHaveSize(0);
+  });
+
+  it('deve manter itens NAO_CLASSIFICADO visíveis para ajuste manual sem auto-aprovar', () => {
+    serviceSpy.suggestClassifications.and.returnValue(
+      of({
+        meta: mockMeta,
+        data: {
+          modelo: 'gemini-4-hydrogen',
+          sugestoes: [
+            {
+              chave: 'HISTORICO:20112',
+              fonte: 'HISTORICO',
+              codigo: 20112,
+              descricaoSanitizada: 'DIVERSOS',
+              demonstracao: 'DRE',
+              grupoDfc: 'NAO_CLASSIFICADO',
+              linhaDre: 'nao_classificadas',
+              grupoBalanco: 'nao_classificado',
+              confianca: 'BAIXA',
+              justificativa: 'Indecifrável.',
+              status: 'PENDENTE_APROVACAO',
+            },
+          ],
+        },
+      }),
+    );
+
+    const fixture = TestBed.createComponent(FinancePageComponent);
     fixture.detectChanges();
 
-    fixture.componentInstance.triggerAiClassification();
-    fixture.detectChanges();
     expect(serviceSpy.suggestClassifications).toHaveBeenCalledTimes(1);
-    expect(fixture.componentInstance.aiSuggestions().length).toBe(1);
-
-    fixture.componentInstance.approveSuggestion(fixture.componentInstance.aiSuggestions()[0]);
-    expect(serviceSpy.approveClassifications).toHaveBeenCalledTimes(1);
+    expect(serviceSpy.approveClassifications).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.aiSuggestions()).toHaveSize(1);
   });
 });

@@ -57,19 +57,6 @@
       <div class="skel skel-full"></div>
     </div>
   } @else {
-    <!-- Alerta discreto de chaves sem classificação (leva direto para aba de IA) -->
-    @if (reconciliation()?.alertaNaoClassificado && activeTab() !== 'reconciliation') {
-      <div class="alert-bar alert-warn" role="status">
-        <div>
-          <strong>{{ formatPct(reconciliation()?.percentualNaoClassificado) }} das movimentações estão sem classificação no ERP</strong>
-          ({{ pendingCount() }} chaves pendentes). Isso pode distorcer linhas da DRE e do Fluxo de Caixa.
-        </div>
-        <button type="button" class="btn-primary-sm" (click)="selectTab('reconciliation')">
-          Classificar com IA ({{ pendingCount() }})
-        </button>
-      </div>
-    }
-
     <!-- Leitura Executiva Rápida (3 semáforos em português claro) -->
     <section class="executive-strip" aria-label="Leitura executiva">
       <article class="exec-item" [attr.data-status]="executiveSummary().caixa.status">
@@ -145,7 +132,7 @@
       </article>
     </section>
 
-    <!-- Navegação Limpa em 4 Abas -->
+    <!-- Navegação Limpa em 3 Abas -->
     <nav class="tab-bar" role="tablist" aria-label="Seções do Financeiro">
       <button
         type="button"
@@ -173,18 +160,6 @@
         (click)="selectTab('balance-sheet')"
       >
         3. Balanço &amp; Giro
-      </button>
-      <button
-        type="button"
-        role="tab"
-        [attr.aria-selected]="activeTab() === 'reconciliation'"
-        [class.active]="activeTab() === 'reconciliation'"
-        (click)="selectTab('reconciliation')"
-      >
-        4. Classificação IA &amp; Reconciliação
-        @if (pendingCount() > 0) {
-          <span class="tab-count">{{ pendingCount() }}</span>
-        }
       </button>
     </nav>
 
@@ -991,191 +966,6 @@
                   <td class="num mono">{{ formatPct(a.percentualPdd) }}</td>
                   <td class="num mono neg">{{ formatBrl(a.valorPdd) }}</td>
                   <td class="num mono strong">{{ formatBrl(a.valorBruto + a.valorPdd) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
-    }
-
-    <!-- =================================================================== -->
-    <!-- ABA 4: CLASSIFICAÇÃO IA (gemini-4-hydrogen) & RECONCILIAÇÃO         -->
-    <!-- =================================================================== -->
-    @if (activeTab() === 'reconciliation' && reconciliationLoading() && !reconciliation()) {
-      <div class="card skeleton-body" aria-busy="true" aria-label="Carregando Classificação IA e Reconciliação">
-        <div class="skel skel-full"></div>
-        <div class="skel skel-full"></div>
-        <div class="skel skel-full"></div>
-      </div>
-    }
-    @if (activeTab() === 'reconciliation' && reconciliation(); as rec) {
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <div class="title-with-help">
-              <h2>Classificação Assistida por IA (gemini-4-hydrogen)</h2>
-              <app-finance-help topicLabel="Classificação IA" [content]="help['iaClassificacao']" size="sm"></app-finance-help>
-            </div>
-            <p class="card-desc">
-              <strong>{{ pendingCount() }}</strong> chave(s) do ERP sem classificação no período ({{ formatPct(rec.percentualNaoClassificado) }} do volume).
-              Acione a IA sob demanda, revise os grupos sugeridos e clique em aprovar para salvar no overlay.
-            </p>
-          </div>
-          <button
-            type="button"
-            class="btn-primary"
-            (click)="triggerAiClassification()"
-            [disabled]="pendingCount() === 0 || aiLoading()"
-            [attr.aria-busy]="aiLoading()"
-          >
-            @if (aiLoading()) {
-              Classificando com gemini-4-hydrogen...
-            } @else {
-              Classificar pendentes com IA (gemini-4-hydrogen)
-            }
-          </button>
-        </div>
-
-        @if (aiError(); as aErr) {
-          <div class="alert-bar alert-warn" role="alert">{{ aErr }}</div>
-        }
-        @if (approvalFeedback(); as fb) {
-          <div class="alert-bar alert-ok" role="status">{{ fb }}</div>
-        }
-
-        <!-- Sugestões retornadas pela IA para revisão e edição antes de aprovar -->
-        @if (aiSuggestions().length > 0) {
-          <div class="drill-header-row">
-            <h3 class="sub-heading">Sugestões da IA ({{ aiModel() }}) — {{ aiSuggestions().length }} itens</h3>
-            <button type="button" class="btn-primary" (click)="approveAllSuggestions()">
-              Aprovar Tudo ({{ aiSuggestions().length }})
-            </button>
-          </div>
-          <div class="table-wrap">
-            <table class="editorial-table">
-              <thead>
-                <tr>
-                  <th>Chave / Descrição</th>
-                  <th>Grupo DFC</th>
-                  <th>Linha DRE</th>
-                  <th>Grupo Balanço</th>
-                  <th>Confiança &amp; Motivo</th>
-                  <th class="num">Aprovação</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (s of aiSuggestions(); track s.chave) {
-                  <tr>
-                    <td>
-                      <div class="mono strong">{{ s.chave }}</div>
-                      <div class="muted-cell">{{ s.descricaoSanitizada }}</div>
-                    </td>
-                    <td>
-                      <select [(ngModel)]="s.grupoDfc" class="inline-select" aria-label="Grupo DFC">
-                        @for (opt of dfcOptions; track opt) {
-                          <option [value]="opt">{{ opt }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <select [(ngModel)]="s.linhaDre" class="inline-select" aria-label="Linha DRE">
-                        @for (opt of dreOptions; track opt) {
-                          <option [value]="opt">{{ opt }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <select [(ngModel)]="s.grupoBalanco" class="inline-select" aria-label="Grupo Balanço">
-                        @for (opt of bpOptions; track opt) {
-                          <option [value]="opt">{{ opt }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <span class="pill" [class.pill-ok]="s.confianca === 'ALTA'" [class.pill-warn]="s.confianca !== 'ALTA'">
-                        {{ s.confianca }}
-                      </span>
-                      <div class="justificativa">{{ s.justificativa }}</div>
-                    </td>
-                    <td class="num">
-                      <button type="button" class="btn-primary-sm" (click)="approveSuggestion(s)">
-                        Aprovar
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-
-        <!-- Lista prévia das chaves pendentes do ERP -->
-        <h3 class="sub-heading">Entradas sem classificação detectadas no ERP (Top 15 por volume)</h3>
-        @if (rec.chavesPendentes.length > 0) {
-          <div class="table-wrap">
-            <table class="editorial-table">
-              <thead>
-                <tr>
-                  <th>Chave ERP</th>
-                  <th>Descrição (Sanitizada)</th>
-                  <th>Tipo</th>
-                  <th class="num">Ocorrências</th>
-                  <th class="num">Volume Acumulado</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (p of rec.chavesPendentes.slice(0, 15); track p.chave) {
-                  <tr>
-                    <td class="mono strong">{{ p.chave }}</td>
-                    <td>{{ p.descricaoSanitizada }}</td>
-                    <td><span class="pill pill-neutral">{{ p.tipoMovimento }}</span></td>
-                    <td class="num mono">{{ p.ocorrencias }}</td>
-                    <td class="num mono strong">{{ formatBrl(p.valorTotalAbsoluto) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <div class="empty-box">Todas as entradas do período estão classificadas!</div>
-        }
-      </section>
-
-      <!-- Controle de Reconciliação DFC x DRE -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <div class="title-with-help">
-              <h2>Reconciliação DFC × DRE (P-161)</h2>
-              <app-finance-help topicLabel="Reconciliação DFC x DRE" [content]="help['reconciliacaoDfcDre']" size="xs"></app-finance-help>
-            </div>
-            <p class="card-desc">Compara o Fluxo de Caixa Operacional Direto (FCO) com o EBITDA mensal, exibindo a diferença sem mascarar.</p>
-          </div>
-          <span class="pill" [class.pill-ok]="rec.controleSaldoBancario.fechou" [class.pill-warn]="!rec.controleSaldoBancario.fechou">
-            Saldo Bancário: {{ rec.controleSaldoBancario.fechou ? 'Fechado' : 'Diferença ' + formatBrl(rec.controleSaldoBancario.diferenca) }}
-          </span>
-        </div>
-
-        <div class="table-wrap">
-          <table class="editorial-table">
-            <thead>
-              <tr>
-                <th>Mês</th>
-                <th class="num">FCO Direto</th>
-                <th class="num">EBITDA</th>
-                <th class="num">Diferença (FCO − EBITDA)</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rec.reconciliacaoDfcDre; track row.mes) {
-                <tr>
-                  <td class="mono strong">{{ formatMonthLabel(row.mes) }}</td>
-                  <td class="num mono">{{ formatBrl(row.fcoDireto) }}</td>
-                  <td class="num mono">{{ formatBrl(row.ebitda) }}</td>
-                  <td class="num mono strong" [class.warn-text]="row.diferencaReconciliacao !== 0">
-                    {{ formatBrl(row.diferencaReconciliacao) }}
-                  </td>
                 </tr>
               }
             </tbody>

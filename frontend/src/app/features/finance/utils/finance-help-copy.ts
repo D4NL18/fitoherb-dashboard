@@ -147,10 +147,10 @@ export const FINANCE_HELP: Record<string, FinanceHelpContent> = {
     insight: 'Foque a cobrança na faixa de 1 a 90 dias — depois de 180 dias a chance de recuperação é muito baixa.',
   },
   iaClassificacao: {
-    title: 'Classificação Assistida (gemini-4-hydrogen)',
-    whatIs: 'No ERP existem lançamentos sem código contábil (ex.: "DIVERSOS", "ENTRADA"). O modelo gemini-4-hydrogen analisa esses códigos sob demanda e sugere em qual linha da DRE, Fluxo de Caixa e Balanço cada um deve entrar.',
-    howToAnalyze: 'Clique no botão para gerar sugestões, revise ou ajuste os dropdowns se quiser, e clique em "Aprovar".',
-    insight: 'Depois de aprovado, o sistema grava a regra definitivamente e nunca mais precisa chamar a IA para aquele código.',
+    title: 'Classificação Assistida por IA (Automática)',
+    whatIs: 'No ERP existem lançamentos sem código contábil (ex.: "DIVERSOS", "ENTRADA"). Ao abrir o Financeiro, o sistema revisa automaticamente apenas as chaves novas ou alteradas e sugere em qual linha da DRE, Fluxo de Caixa e Balanço cada uma deve entrar.',
+    howToAnalyze: 'Revise ou ajuste os dropdowns das sugestões prontas e clique em "Aprovar" para consolidar.',
+    insight: 'Sugestões já analisadas ficam em cache e, após aprovadas, viram regras definitivas — a LLM só é chamada novamente se surgir alguma pendência nova ou alterada.',
     technicalNote: 'Apenas descrições genéricas sanitizadas (zero CPF/CNPJ ou nome de cliente) são enviadas à IA.',
   },
   reconciliacaoDfcDre: {
