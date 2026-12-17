@@ -35,9 +35,10 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.modal__title { font-size: 1.125rem; font-weight: 700; color: var(--text-primary); }
+.modal__title { min-width: 0; overflow-wrap: break-word; font-size: 1.125rem; font-weight: 700; color: var(--text-primary); }
 
 .modal__close {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -57,6 +58,7 @@
 .modal__foot {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding: 0 var(--space-6) var(--space-5);
 
@@ -65,7 +67,9 @@
 
 @media (max-width: 767.98px) {
   .modal-backdrop { padding: 0; align-items: flex-end; }
-  .modal, .modal.is-wide { width: 100%; max-height: 92vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  .modal, .modal.is-wide { width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
   .modal__head, .modal__body { padding-left: var(--space-4); padding-right: var(--space-4); }
-  .modal__foot { padding: 0 var(--space-4) var(--space-4); }
+  .modal__body { padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); }
+  .modal__close { width: 44px; height: 44px; }
+  .modal__foot { padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 }

@@ -3,7 +3,7 @@
 .tools { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
 .tools__search { flex: 1 1 160px; }
 .tools__search .dsh-input { width: 100%; }
-.tools__chips { display: flex; gap: var(--space-2); }
+.tools__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 var(--dsh-space-xs); font-size: 0.75rem; font-weight: 700; color: var(--text-on-brand); border-radius: var(--radius-xs);
   &.is-a { background-color: var(--abc-a); }
@@ -27,7 +27,7 @@
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .foot__buttons { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
-.foot__buttons .is-active { background-color: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.foot__buttons .is-active { background-color: var(--color-primary); border-color: var(--color-primary); color: var(--text-on-brand); }
 .foot__gap { padding: 0 var(--space-1); color: var(--text-muted); }
 .skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
 
@@ -41,37 +41,91 @@
 }
 
 /*
- * Celular: cada item vira 2 (ou 3, com fornecedor) linhas compactas, sem rolagem horizontal e com o selo sempre visível:
- *   1) nº · nome ........................ selo
- *   2)      fornecedor (quando houver)
- *   3)      valor ............ barra + % acumulado
+ * Celular: cada item vira card empilhado legível, sem truncamento de nome/fornecedor e com Valor, Participação e Acumulado rotulados.
  */
 @media (max-width: 767.98px) {
-  .c-share { display: none; }
-
+  .tools__chips .dsh-chip { min-height: 36px; }
+  .scroll { border: 0; border-radius: 0; overflow-x: visible; }
   .dsh-table thead {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
   }
-  .dsh-table, .dsh-table tbody { display: block; }
+  .dsh-table { display: block; }
+  .dsh-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
   .dsh-table tbody tr {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-    grid-template-areas: 'rank name cls' '. value cum';
-    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'rank name cls'
+      'value value value'
+      'share share share'
+      'cum cum cum';
+    align-items: start;
     column-gap: var(--space-2);
-    row-gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-subtle);
+    row-gap: var(--space-2);
+    padding: var(--space-3);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
   }
   .dsh-table tbody tr.has-supplier {
-    grid-template-areas: 'rank name cls' '. supplier cls' '. value cum';
+    grid-template-areas:
+      'rank name cls'
+      'supplier supplier supplier'
+      'value value value'
+      'share share share'
+      'cum cum cum';
   }
   .dsh-table tbody td, .dsh-table tbody th { padding: 0; border: 0; width: auto; }
-  .c-rank { grid-area: rank; color: var(--text-muted); }
-  .c-name { grid-area: name; max-width: none; }
-  .c-supplier { grid-area: supplier; max-width: none; font-size: 0.75rem; color: var(--text-muted); }
+  .c-rank { grid-area: rank; color: var(--text-muted); padding-top: 1px; }
+  .c-name,
+  .name {
+    grid-area: name;
+    max-width: none;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    line-height: 1.35;
+  }
+  .c-supplier,
+  .supplier {
+    grid-area: supplier;
+    max-width: none;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
   .c-cls { grid-area: cls; justify-self: end; }
-  .c-value { grid-area: value; text-align: left; font-size: 0.8125rem; color: var(--text-secondary); }
-  .c-cum { grid-area: cum; justify-self: end; }
-  .cum { min-width: 96px; }
+  .c-value,
+  .c-share,
+  .c-cum {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    white-space: normal;
+    text-align: right;
+
+    &::before {
+      content: attr(data-label);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: left;
+      flex-shrink: 0;
+    }
+  }
+  .c-value { grid-area: value; font-weight: 600; color: var(--text-primary); }
+  .c-share { grid-area: share; color: var(--text-secondary); }
+  .c-cum { grid-area: cum; }
+  .cum { flex: 0 1 140px; min-width: 110px; }
+  .foot__buttons .dsh-btn.is-small { min-width: 40px; min-height: 40px; }
 }

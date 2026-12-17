@@ -207,12 +207,12 @@ export function heatTier(rank: number, count: number): number {
                   <tbody>
                     @for (city of allPageRows(); track key(city)) {
                       <tr>
-                        <td class="num dsh-num">{{ city.rank }}</td>
-                        <td>{{ city.city }}</td>
-                        <td>{{ city.uf }}</td>
-                        <td class="num dsh-num">{{ city.revenue | dshCompactMoney }}</td>
-                        <td class="num dsh-num">{{ city.orders | dshInt }}</td>
-                        <td class="num dsh-num">{{ city.share | dshPercent }}</td>
+                        <td class="num dsh-num" data-label="#">{{ city.rank }}</td>
+                        <td data-label="Cidade">{{ city.city }}</td>
+                        <td data-label="UF">{{ city.uf }}</td>
+                        <td class="num dsh-num" data-label="Faturamento">{{ city.revenue | dshCompactMoney }}</td>
+                        <td class="num dsh-num" data-label="Pedidos">{{ city.orders | dshInt }}</td>
+                        <td class="num dsh-num" data-label="Participação">{{ city.share | dshPercent }}</td>
                       </tr>
                     } @empty {
                       <tr><td colspan="6" class="dsh-muted">Nenhuma cidade para a busca.</td></tr>

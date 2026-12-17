@@ -35,7 +35,8 @@ import { EmptyStateComponent } from '../empty-state/empty-state.component';
       @if (chart().isEmpty) {
         <app-dsh-empty-state title="Sem vendas para desenhar a evolução" text="Escolha outro período ou outra data de referência." />
       } @else {
-        <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="img" aria-labelledby="dsh-evo-title dsh-evo-desc">
+        <div class="chart-scroll">
+          <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="img" aria-labelledby="dsh-evo-title dsh-evo-desc">
           <title id="dsh-evo-title">Evolução do faturamento no período</title>
           <desc id="dsh-evo-desc">{{ description() }}</desc>
           @for (tick of chart().ticks; track tick.y) {
@@ -57,7 +58,8 @@ import { EmptyStateComponent } from '../empty-state/empty-state.component';
               <rect class="bar is-current" [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" rx="2" />
             }
           }
-        </svg>
+          </svg>
+        </div>
       }
     </article>
   `,

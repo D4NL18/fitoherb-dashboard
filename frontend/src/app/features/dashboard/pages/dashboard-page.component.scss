@@ -15,9 +15,9 @@
 }
 
 /* KPIs do período: colunas iguais (5 → 3 → 2 → 1) com cartões de mesma altura. */
-.dsh-grid > .dsh-kpi-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); }
+.dsh-grid > .dsh-kpi-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); min-width: 0; }
 .dsh-kpi-row > app-dsh-kpi-card { display: flex; flex-direction: column; min-width: 0; }
 .dsh-kpi-row > app-dsh-kpi-card > .dsh-card { flex: 1 1 auto; }
-@media (max-width: 1279.98px) { .dsh-kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 767.98px) { .dsh-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
-@media (max-width: 479.98px) { .dsh-kpi-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1279.98px) { .dsh-grid > .dsh-kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1023.98px) { .dsh-grid > .dsh-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
+@media (max-width: 639.98px) { .dsh-grid > .dsh-kpi-row { grid-template-columns: minmax(0, 1fr); } }

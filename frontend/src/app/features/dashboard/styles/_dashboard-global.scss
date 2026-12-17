@@ -3,12 +3,12 @@
  * Consome apenas tokens de src/styles.scss (zero hex hardcoded), tipografia do design system e skeletons sólidos.
  */
 
-// Faixas: desktop >= 1280 (12 colunas) · tablet largo 1024–1279 (8 colunas, cartões largos em linha inteira)
-// · tablet 768–1023 (8 colunas, blocos empilhados) · celular < 768 (2 colunas) · celular estreito < 400 (1 coluna).
+// Faixas: desktop >= 1280 (12 colunas) · desktop compacto 1024–1279 (8 colunas, cartões largos em linha inteira)
+// · tablet 768–1023 (8 colunas, blocos empilhados) · celular <= 767.98 (1 coluna).
 $bp-tablet: 1279.98px;
 $bp-small: 1023.98px;
 $bp-mobile: 767.98px;
-$bp-narrow: 399.98px;
+$bp-phone: 639.98px;
 
 .dsh-page {
   width: 100%;
@@ -69,11 +69,8 @@ $bp-narrow: 399.98px;
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   @media (max-width: $bp-mobile) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-  @media (max-width: $bp-narrow) {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
   }
 }
 
@@ -96,12 +93,13 @@ $bp-narrow: 399.98px;
   .dsh-span-6 { grid-column: 1 / -1; }
 }
 @media (max-width: $bp-mobile) {
-  .dsh-span-4, .dsh-span-3 { grid-column: span 1; }
-  .dsh-span-12, .dsh-span-8, .dsh-span-7, .dsh-span-6, .dsh-span-5, .dsh-span-last { grid-column: 1 / -1; }
+  .dsh-span-12, .dsh-span-8, .dsh-span-7, .dsh-span-6, .dsh-span-5, .dsh-span-4, .dsh-span-3, .dsh-span-last {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Cartões lado a lado na mesma linha da grade sempre têm a mesma altura (o cartão preenche a célula, também via host display: contents). */
-.dsh-grid > [class*='dsh-span-'] { display: flex; flex-direction: column; }
+.dsh-grid > [class*='dsh-span-'] { display: flex; flex-direction: column; min-width: 0; }
 .dsh-grid > [class*='dsh-span-'] > .dsh-card,
 .dsh-grid > [class*='dsh-span-'] > * > .dsh-card { flex: 1 1 auto; }
 
@@ -143,19 +141,26 @@ $bp-narrow: 399.98px;
   @media (max-width: $bp-mobile) {
     padding: var(--space-4);
   }
+  @media (max-width: $bp-phone) {
+    padding: var(--space-3) var(--space-4);
+  }
 }
 
 .dsh-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .dsh-card__title {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--dsh-space-xs);
+  min-width: 0;
   font-family: var(--font-family-body);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -195,9 +200,15 @@ $bp-narrow: 399.98px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.dsh-value--xl { font-size: 2.5rem; letter-spacing: -0.02em; }
+.dsh-value--xl { font-size: clamp(1.625rem, 4.5vw, 2.5rem); letter-spacing: -0.02em; }
 .dsh-value--lg { font-size: 1.5rem; }
 .dsh-value--md { font-size: 1.25rem; }
+
+@media (max-width: $bp-mobile) {
+  .dsh-value--lg { font-size: clamp(1.25rem, 5vw, 1.5rem); }
+  .dsh-btn:not(.is-small):not(.is-link),
+  .dsh-input { min-height: 44px; }
+}
 
 .dsh-caption {
   font-size: 0.75rem;
@@ -335,6 +346,7 @@ $bp-narrow: 399.98px;
 .dsh-alert {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   font-size: 0.875rem;
