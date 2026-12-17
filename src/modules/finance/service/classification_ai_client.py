@@ -47,6 +47,8 @@ LLM_TEMPERATURE = 0.0
 LLM_MAX_OUTPUT_TOKENS = 8192
 LLM_TIMEOUT_SECONDS = 60.0
 MAX_BATCH_ENTRIES = 30
+_CONTENT_TYPE_JSON = "application/json"
+_DEFAULT_JUSTIFICATIVA = "Classificação sugerida por IA."
 
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", flags=re.DOTALL | re.IGNORECASE)
 
@@ -71,7 +73,9 @@ _LOCAL_KEYWORD_RULES: List[tuple[re.Pattern[str], str, str, str, str]] = [
      "FCO", "logisticas", "passivo_circulante_outros", "Regra local: despesa logística"),
     (re.compile(r"\b(COMISSAO|COMISSOES|MARKETING|PROPAGANDA|PUBLICIDADE|PROMOCAO|REPRESENTANTE)\b", re.I),
      "FCO", "comerciais", "passivo_circulante_outros", "Regra local: despesa comercial"),
-    (re.compile(r"\b(ALUGUEL|ENERGIA|AGUA|TELEFONE|INTERNET|INFORMATICA|SISTEMA|CONTABIL|HONORARIO|HONORARIOS|CARTORIO|MATERIAL\s*ESC|LIMPEZA|MANUTENCAO|SEGURO|SEGUROS|CONDOMINIO|SERVICO|SERVICOS)\b", re.I),
+    (re.compile(r"\b(ALUGUEL|ENERGIA|AGUA|TELEFONE|INTERNET|INFORMATICA|SISTEMA|CONTABIL)\b", re.I),
+     "FCO", "administrativas", "passivo_circulante_outros", "Regra local: despesa administrativa"),
+    (re.compile(r"\b(HONORARIO|HONORARIOS|CARTORIO|MATERIAL\s*ESC|LIMPEZA|MANUTENCAO|SEGURO|SEGUROS|CONDOMINIO|SERVICO|SERVICOS)\b", re.I),
      "FCO", "administrativas", "passivo_circulante_outros", "Regra local: despesa administrativa"),
     (re.compile(r"\b(TARIFA|TARIFAS|TAR\s|JUROS|IOF|MULTA|ENCARGO|ENCARGOS|DESCONTO\s*FIN|RENDIMENTO|APLICACAO|ESTORNO)\b", re.I),
      "FCO", "resultado_financeiro", "caixa", "Regra local: resultado financeiro/estorno"),
@@ -130,7 +134,7 @@ class _LegacySuggestion(_CamelModel):
     linha_dre: str = "nao_classificadas"
     grupo_balanco: str = "nao_classificado"
     confianca: str = "BAIXA"
-    justificativa: str = "Classificação sugerida por IA."
+    justificativa: str = _DEFAULT_JUSTIFICATIVA
 
     @field_validator("confianca", mode="before")
     @classmethod
@@ -247,6 +251,31 @@ class FinanceClassificationAiClient:
         tipo_short = "E" if str(tipo_movimento or "").upper().startswith("E") else "S"
         return f"{desc}|{tipo_short}"
 
+    @staticmethod
+    def _parse_cached_entry(key: str, entry: Any) -> Optional[tuple[str, AiSuggestionItem]]:
+        if not isinstance(entry, dict):
+            return None
+        fp = str(entry.get("fingerprint") or "").strip()
+        if not fp:
+            return None
+        try:
+            item = AiSuggestionItem(
+                chave=str(entry.get("chave") or key),
+                fonte=str(entry.get("fonte") or "HISTORICO").upper(),
+                codigo=int(entry.get("codigo", 0)),
+                descricao_sanitizada=str(entry.get("descricaoSanitizada") or ""),
+                demonstracao=str(entry.get("demonstracao") or "DRE"),
+                grupo_dfc=_norm_dfc(entry.get("grupoDfc")),
+                linha_dre=_norm_dre(entry.get("linhaDre")),
+                grupo_balanco=_norm_bp(entry.get("grupoBalanco")),
+                confianca=_norm_conf(entry.get("confianca")),
+                justificativa=str(entry.get("justificativa") or _DEFAULT_JUSTIFICATIVA)[:180],
+                status=str(entry.get("status") or "PENDENTE_APROVACAO"),
+            )
+        except (TypeError, ValueError):
+            return None
+        return fp, item
+
     async def _hydrate_persistent_cache(self) -> None:
         if self._store_hydrated or self._suggestion_store is None:
             return
@@ -257,46 +286,25 @@ class FinanceClassificationAiClient:
                 return
             try:
                 raw = await asyncio.to_thread(self._suggestion_store.load_ai_suggestions_cache)
+                self._apply_cached_payload(raw)
             except Exception as exc:
                 logger.debug("Falha ao hidratar cache persistente de sugestões IA: %s", type(exc).__name__)
-                self._store_hydrated = True
-                return
-            try:
-                if not isinstance(raw, dict):
-                    return
-                if str(raw.get("version") or "") != SUGGESTION_CACHE_VERSION:
-                    return
-                cached_model = str(raw.get("modelo") or "").strip()
-                if cached_model:
-                    self._cached_model = cached_model
-                items = raw.get("items")
-                if not isinstance(items, dict):
-                    return
-                for key, entry in items.items():
-                    if not isinstance(entry, dict):
-                        continue
-                    fp = str(entry.get("fingerprint") or "").strip()
-                    if not fp:
-                        continue
-                    try:
-                        item = AiSuggestionItem(
-                            chave=str(entry.get("chave") or key),
-                            fonte=str(entry.get("fonte") or "HISTORICO").upper(),
-                            codigo=int(entry.get("codigo", 0)),
-                            descricao_sanitizada=str(entry.get("descricaoSanitizada") or ""),
-                            demonstracao=str(entry.get("demonstracao") or "DRE"),
-                            grupo_dfc=_norm_dfc(entry.get("grupoDfc")),
-                            linha_dre=_norm_dre(entry.get("linhaDre")),
-                            grupo_balanco=_norm_bp(entry.get("grupoBalanco")),
-                            confianca=_norm_conf(entry.get("confianca")),
-                            justificativa=str(entry.get("justificativa") or "Classificação sugerida por IA.")[:180],
-                            status=str(entry.get("status") or "PENDENTE_APROVACAO"),
-                        )
-                    except (TypeError, ValueError):
-                        continue
-                    self._cache[str(key)] = (fp, item)
             finally:
                 self._store_hydrated = True
+
+    def _apply_cached_payload(self, raw: Any) -> None:
+        if not isinstance(raw, dict) or str(raw.get("version") or "") != SUGGESTION_CACHE_VERSION:
+            return
+        cached_model = str(raw.get("modelo") or "").strip()
+        if cached_model:
+            self._cached_model = cached_model
+        items = raw.get("items")
+        if not isinstance(items, dict):
+            return
+        for key, entry in items.items():
+            parsed = self._parse_cached_entry(str(key), entry)
+            if parsed is not None:
+                self._cache[str(key)] = parsed
 
     async def _persist_cache(self, model: str) -> None:
         if self._suggestion_store is None:
@@ -391,7 +399,7 @@ class FinanceClassificationAiClient:
         if api_key:
             return _ProviderConfig(
                 provider="gemini_api",
-                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                headers={"x-goog-api-key": api_key, "Content-Type": _CONTENT_TYPE_JSON},
             )
 
         token = await self._resolve_vertex_token()
@@ -412,21 +420,15 @@ class FinanceClassificationAiClient:
 
         return _ProviderConfig(
             provider="vertex_ai",
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {token}", "Content-Type": _CONTENT_TYPE_JSON},
             project=project,
             location=location,
         )
 
-    async def suggest_classifications(
+    def _partition_entries(
         self,
         entries: List[UnclassifiedEntryInput],
-    ) -> AiClassificationResult:
-        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
-        if not entries:
-            return AiClassificationResult(modelo=model, sugestoes=[], token_usage=TokenUsageSummary())
-
-        await self._hydrate_persistent_cache()
-
+    ) -> tuple[List[AiSuggestionItem], List[UnclassifiedEntryInput], Dict[str, str], bool]:
         cached_results: List[AiSuggestionItem] = []
         missing_entries: List[UnclassifiedEntryInput] = []
         entry_fingerprints: Dict[str, str] = {}
@@ -443,7 +445,6 @@ class FinanceClassificationAiClient:
                 cached_results.append(cached[1])
                 continue
 
-            # Pré-classificação determinística local (0 tokens) quando há palavra-chave inequívoca
             local_hit = _try_local_rule(entry, desc)
             if local_hit is not None:
                 self._cache[key] = (fp, local_hit)
@@ -451,6 +452,41 @@ class FinanceClassificationAiClient:
                 cache_dirty = True
             else:
                 missing_entries.append(entry)
+
+        return cached_results, missing_entries, entry_fingerprints, cache_dirty
+
+    async def _classify_chunk_with_fallback(
+        self,
+        chunk: List[UnclassifiedEntryInput],
+        provider_cfg: _ProviderConfig,
+        active_model: str,
+    ) -> tuple[List[AiSuggestionItem], TokenUsageSummary, str]:
+        try:
+            items, usage = await self._classify_chunk(chunk, provider_cfg, active_model)
+            return items, usage, active_model
+        except FinanceAiUnavailableError:
+            if active_model == FALLBACK_GEMINI_MODEL:
+                raise
+            logger.warning(
+                "Modelo primário indisponível na classificação financeira (provedor=%s, modelo=%s); "
+                "acionando fallback para %s.",
+                provider_cfg.provider,
+                active_model,
+                FALLBACK_GEMINI_MODEL,
+            )
+            items, usage = await self._classify_chunk(chunk, provider_cfg, FALLBACK_GEMINI_MODEL)
+            return items, usage, FALLBACK_GEMINI_MODEL
+
+    async def suggest_classifications(
+        self,
+        entries: List[UnclassifiedEntryInput],
+    ) -> AiClassificationResult:
+        model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+        if not entries:
+            return AiClassificationResult(modelo=model, sugestoes=[], token_usage=TokenUsageSummary())
+
+        await self._hydrate_persistent_cache()
+        cached_results, missing_entries, entry_fingerprints, cache_dirty = self._partition_entries(entries)
 
         if not missing_entries:
             resolved_model = self._cached_model or model
@@ -463,28 +499,13 @@ class FinanceClassificationAiClient:
             )
 
         provider_cfg = await self._resolve_provider_config()
-
         fresh_results: List[AiSuggestionItem] = []
         prompt_t = output_t = thoughts_t = total_t = 0
         active_model = model
 
         for offset in range(0, len(missing_entries), MAX_BATCH_ENTRIES):
             chunk = missing_entries[offset : offset + MAX_BATCH_ENTRIES]
-            try:
-                items, usage = await self._classify_chunk(chunk, provider_cfg, active_model)
-            except FinanceAiUnavailableError:
-                if active_model == FALLBACK_GEMINI_MODEL:
-                    raise
-                logger.warning(
-                    "Modelo primário indisponível na classificação financeira (provedor=%s, modelo=%s); "
-                    "acionando fallback para %s.",
-                    provider_cfg.provider,
-                    active_model,
-                    FALLBACK_GEMINI_MODEL,
-                )
-                active_model = FALLBACK_GEMINI_MODEL
-                items, usage = await self._classify_chunk(chunk, provider_cfg, active_model)
-
+            items, usage, active_model = await self._classify_chunk_with_fallback(chunk, provider_cfg, active_model)
             for item in items:
                 fp = entry_fingerprints.get(item.chave, self._entry_fingerprint(item.descricao_sanitizada, "SAIDA"))
                 self._cache[item.chave] = (fp, item)
@@ -538,7 +559,7 @@ class FinanceClassificationAiClient:
             "generationConfig": {
                 "temperature": LLM_TEMPERATURE,
                 "maxOutputTokens": LLM_MAX_OUTPUT_TOKENS,
-                "responseMimeType": "application/json",
+                "responseMimeType": _CONTENT_TYPE_JSON,
                 "thinkingConfig": {"thinkingLevel": "LOW"},
             },
         }
@@ -600,7 +621,7 @@ class FinanceClassificationAiClient:
             )
             raise FinanceAiUnavailableError() from None
         except httpx.HTTPError as exc:
-            logger.error(
+            logger.warning(
                 "Erro HTTP na chamada ao provedor LLM financeiro (provedor=%s, modelo=%s, erro=%s).",
                 provider,
                 model,
@@ -653,7 +674,7 @@ class FinanceClassificationAiClient:
                     continue
                 orig_entry, desc = matched
                 conf = _norm_conf(row[4])
-                just = str(row[5]).strip()[:180] if len(row) > 5 and row[5] else "Classificação sugerida por IA."
+                just = str(row[5]).strip()[:180] if len(row) > 5 and row[5] else _DEFAULT_JUSTIFICATIVA
                 if conf == "BAIXA":
                     dfc, dre, bp = "NAO_CLASSIFICADO", "nao_classificadas", "nao_classificado"
                 else:

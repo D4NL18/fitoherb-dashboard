@@ -427,7 +427,7 @@ export class FinancePageComponent implements OnInit {
   private computePendingSignature(pending: PendingClassificationKey[]): string {
     return pending
       .map((p) => `${p.chave}|${this.entryFingerprint(p)}`)
-      .sort()
+      .sort((a, b) => a.localeCompare(b))
       .join(';;');
   }
 

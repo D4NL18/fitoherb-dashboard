@@ -350,7 +350,7 @@ describe('FinancePageComponent', () => {
     expect(serviceSpy.getReconciliation).toHaveBeenCalledTimes(1);
     expect(serviceSpy.suggestClassifications).not.toHaveBeenCalled();
     expect(serviceSpy.approveClassifications).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.aiSuggestions().length).toBe(0);
+    expect(fixture.componentInstance.aiSuggestions()).toHaveSize(0);
   });
 
   it('deve manter itens NAO_CLASSIFICADO visíveis para ajuste manual sem auto-aprovar', () => {
@@ -383,6 +383,6 @@ describe('FinancePageComponent', () => {
 
     expect(serviceSpy.suggestClassifications).toHaveBeenCalledTimes(1);
     expect(serviceSpy.approveClassifications).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.aiSuggestions().length).toBe(1);
+    expect(fixture.componentInstance.aiSuggestions()).toHaveSize(1);
   });
 });

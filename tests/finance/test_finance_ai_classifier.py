@@ -205,19 +205,18 @@ async def test_vertex_ai_without_any_credentials_raises_unavailable_error(monkey
         raise httpx.ConnectError("metadata server unavailable", request=request)
 
     client = FinanceClassificationAiClient(transport=httpx.MockTransport(handler))
+    entries = [
+        UnclassifiedEntryInput(
+            fonte="HISTORICO",
+            codigo=20112,
+            descricao="DIVERSOS OPERACIONAIS",
+            tipo_movimento="SAIDA",
+        )
+    ]
 
     # Act & Assert
     with pytest.raises(FinanceAiUnavailableError):
-        await client.suggest_classifications(
-            [
-                UnclassifiedEntryInput(
-                    fonte="HISTORICO",
-                    codigo=20112,
-                    descricao="DIVERSOS OPERACIONAIS",
-                    tipo_movimento="SAIDA",
-                )
-            ]
-        )
+        await client.suggest_classifications(entries)
 
 
 @pytest.mark.asyncio
