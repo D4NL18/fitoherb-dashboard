@@ -21,7 +21,7 @@
   max-width: 1400px;
   margin: 0 auto;
   padding: 0 var(--space-5, 20px);
-  height: 64px;
+  height: var(--navbar-height, 64px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -109,6 +109,8 @@
 
 .mobile-menu-toggle {
   display: none;
+  min-width: 44px;
+  min-height: 44px;
   background: transparent;
   border: 1px solid var(--border-default, #CBC3B2);
   padding: 6px 8px;
@@ -151,6 +153,8 @@
     top: 100%;
     left: 0;
     width: 100%;
+    max-height: calc(100dvh - var(--navbar-height));
+    overflow-y: auto;
     background: var(--bg-surface, #FFFFFF);
     border-bottom: 1px solid var(--border-default, #CBC3B2);
     box-shadow: var(--shadow-md);
@@ -173,15 +177,20 @@
 
     .nav-link {
       width: 100%;
+      min-height: 44px;
       padding: 10px 14px;
       justify-content: flex-start;
     }
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .navbar-container {
-    padding: 0 16px;
-    height: 58px;
+    padding: 0 var(--space-3, 12px);
+    height: var(--navbar-height, 58px);
+  }
+
+  .platform-nav {
+    padding: var(--space-3, 12px);
   }
 }

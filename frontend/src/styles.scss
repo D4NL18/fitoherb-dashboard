@@ -192,6 +192,7 @@ html {
   font-size: 16px;
   scroll-behavior: smooth;
   background-color: var(--bg-canvas);
+  overflow-x: clip;
 }
 
 body {
@@ -313,7 +314,7 @@ button, input, select, textarea {
   justify-content: flex-end;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   :root {
     --navbar-height: 58px;
   }

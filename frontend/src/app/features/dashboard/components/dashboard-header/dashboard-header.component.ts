@@ -10,8 +10,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   styles: [`
     :host { display: block; }
     .head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); flex-wrap: wrap; }
-    .head__actions { display: flex; align-items: center; gap: var(--space-3); }
+    .head__actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
     .head__updated { font-size: 0.8125rem; color: var(--text-muted); }
+    @media (max-width: 639.98px) {
+      .head { justify-content: stretch; }
+      .head__actions { width: 100%; justify-content: space-between; }
+    }
   `],
   template: `
     <div class="head">

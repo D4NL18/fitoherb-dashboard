@@ -1,5 +1,6 @@
 .platform-shell {
   min-height: 100vh;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background-color: var(--surface, #f9faf8);
@@ -9,6 +10,7 @@
 
 .platform-main {
   flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   width: 100%;

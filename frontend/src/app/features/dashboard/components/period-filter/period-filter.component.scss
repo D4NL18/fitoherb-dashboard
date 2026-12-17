@@ -52,8 +52,16 @@
     background-color: var(--bg-canvas);
     border-bottom: 1px solid var(--border-subtle);
   }
-  .filter__meta { margin-top: calc(var(--space-2) * -1); gap: var(--space-2); }
+  .filter__meta {
+    margin-top: calc(var(--space-2) * -1);
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    width: 100%;
+  }
   .segmented { display: flex; width: 100%; }
-  .segmented__item { flex: 1 1 0; padding: 0; }
-  .filter__phrase { width: 100%; }
+  .segmented__item { flex: 1 1 0; min-height: 44px; padding: 0 var(--space-1); }
+  .date { width: 100%; }
+  .date__input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 44px; }
+  .filter__phrase { width: 100%; line-height: 1.4; overflow-wrap: break-word; }
 }
