@@ -15,7 +15,7 @@
   }
   .dsh-num { text-align: right; }
 }
-.role__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2);
+.role__head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2);
   h4 { margin: 0; font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-primary); }
 }
 .role__total { font-size: 0.6875rem; color: var(--text-muted); white-space: nowrap; }
@@ -24,3 +24,7 @@
 }
 .role__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .role__orders { font-weight: 700; }
+
+@media (max-width: 479.98px) {
+  .role__name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+}

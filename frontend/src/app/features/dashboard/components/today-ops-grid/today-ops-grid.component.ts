@@ -112,11 +112,11 @@ const ANALYSIS_STAGE = 'ANALISE';
                             <tbody>
                               @for (order of ordersOf(data.orders, stage.stage); track order.number) {
                                 <tr>
-                                  <td class="dsh-num">{{ order.number }}</td>
-                                  <td class="cell-ellipsis" [title]="order.customer">{{ order.customer }}</td>
-                                  <td>{{ order.seller }}</td>
-                                  <td>{{ responsible(order) ?? '—' }}</td>
-                                  <td class="is-right dsh-num">{{ order.total | dshMoney }}</td>
+                                  <td class="dsh-num" data-label="Pedido">{{ order.number }}</td>
+                                  <td class="cell-ellipsis" data-label="Cliente" [title]="order.customer">{{ order.customer }}</td>
+                                  <td data-label="Vendedor">{{ order.seller }}</td>
+                                  <td [attr.data-label]="responsibleHeader(stage.stage)">{{ responsible(order) ?? '—' }}</td>
+                                  <td class="is-right dsh-num" data-label="Valor">{{ order.total | dshMoney }}</td>
                                 </tr>
                               }
                             </tbody>

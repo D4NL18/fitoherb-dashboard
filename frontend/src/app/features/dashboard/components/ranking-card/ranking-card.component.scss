@@ -31,3 +31,95 @@
 .search { display: block; }
 .search .dsh-input { width: 100%; }
 .others { margin-top: var(--space-4); }
+
+@media (max-width: 767.98px) {
+  .rank { gap: var(--space-2); }
+  .rank--modal { margin-top: var(--space-3); }
+
+  .rank__head,
+  .rank__head.has-goal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-2);
+    margin-bottom: var(--space-1);
+  }
+  .rank__head-spacer,
+  .rank__head-name { display: none; }
+
+  .rank__sort,
+  .rank__sort.is-center {
+    justify-self: auto;
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    color: var(--text-secondary);
+
+    &.is-active {
+      color: var(--color-primary);
+      background-color: var(--color-primary-subtle);
+      border-color: var(--color-primary);
+    }
+  }
+
+  .rank__row,
+  .rank__row.has-goal {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pos name value'
+      'bar bar bar'
+      'meta meta meta'
+      'yoy yoy yoy';
+    column-gap: var(--space-2);
+    row-gap: var(--space-2);
+    align-items: baseline;
+    padding: var(--space-3);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+  }
+  .rank__row.has-goal {
+    grid-template-areas:
+      'pos name value'
+      'bar bar bar'
+      'meta meta meta'
+      'goal goal goal'
+      'yoy yoy yoy';
+  }
+
+  .rank__main { display: contents; }
+  .rank__pos { grid-area: pos; text-align: left; }
+  .rank__name {
+    grid-area: name;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+    line-height: 1.35;
+  }
+  .rank__value { grid-area: value; justify-self: end; white-space: nowrap; }
+  .rank__bar { grid-area: bar; width: 100%; }
+  .rank__meta {
+    grid-area: meta;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+  }
+  .rank__goal-pct {
+    grid-area: goal;
+    justify-self: start;
+    text-align: left;
+    font-size: 0.8125rem;
+
+    &:not(.is-none)::before {
+      content: 'Meta: ';
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+  }
+  .rank__yoy { grid-area: yoy; justify-content: flex-start; }
+}

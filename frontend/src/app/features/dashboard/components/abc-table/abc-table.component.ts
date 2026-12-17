@@ -89,9 +89,9 @@ const FULL = 100;
                     @if (showSupplier()) {
                       <td class="supplier c-supplier" [title]="item.supplier ?? ''">{{ item.supplier || '—' }}</td>
                     }
-                    <td class="is-right c-value">{{ item.revenue | dshMoney }}</td>
-                    <td class="is-right c-share">{{ item.share | dshPercent }}</td>
-                    <td class="c-cum">
+                    <td class="is-right c-value" data-label="Valor">{{ item.revenue | dshMoney }}</td>
+                    <td class="is-right c-share" data-label="Participação">{{ item.share | dshPercent }}</td>
+                    <td class="c-cum" data-label="Acumulado">
                       <div class="cum"><div class="cum__bar" aria-hidden="true"><div class="cum__fill" [style.width.%]="cumPct(item.cumulativeShare)"></div></div><span class="dsh-num cum__text">{{ item.cumulativeShare | dshPercent: 0 }}</span></div>
                     </td>
                     <td class="c-cls"><span [class]="'badge is-' + item.cls.toLowerCase()"><span class="dsh-sr-only">Classe </span>{{ item.cls }}</span></td>

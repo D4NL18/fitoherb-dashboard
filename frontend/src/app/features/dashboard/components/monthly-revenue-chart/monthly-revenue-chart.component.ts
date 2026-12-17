@@ -24,7 +24,8 @@ import { CHART_LAYOUT, MonthlyBarView, buildMonthlyChart, describeMonthlyBar } f
         </ul>
       </header>
 
-      <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="group" aria-labelledby="dsh-monthly-svg-title dsh-monthly-svg-desc">
+      <div class="chart-scroll">
+        <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="group" aria-labelledby="dsh-monthly-svg-title dsh-monthly-svg-desc">
         <title id="dsh-monthly-svg-title">Faturamento mensal de {{ year() }}</title>
         <desc id="dsh-monthly-svg-desc">Doze barras, uma por mês, comparando o faturamento ao ano anterior e à meta. Selecione uma barra para filtrar o painel pelo mês.</desc>
         @for (tick of chart().ticks; track tick.y) {
@@ -59,7 +60,8 @@ import { CHART_LAYOUT, MonthlyBarView, buildMonthlyChart, describeMonthlyBar } f
             <text class="axis" [class.is-current]="bar.isCurrent" [attr.x]="bar.hit.x + bar.hit.width / 2" [attr.y]="layout.height - 8" text-anchor="middle">{{ bar.label }}</text>
           </g>
         }
-      </svg>
+        </svg>
+      </div>
       <p class="detail dsh-caption" aria-live="polite">{{ hoveredText() }}</p>
     </article>
   `,
@@ -76,7 +78,7 @@ export class MonthlyRevenueChartComponent {
   protected readonly year = computed(() => Number(this.currentMonth().slice(0, 4)));
   protected readonly hoveredText = computed(() => {
     const bar = this.chart().bars.find((b) => b.month === this.hovered());
-    return bar ? describeMonthlyBar(bar) : 'Passe o mouse ou foque numa barra para ver os detalhes do mês.';
+    return bar ? describeMonthlyBar(bar) : 'Toque ou passe o mouse numa barra para ver os detalhes do mês.';
   });
 
   protected describe(bar: MonthlyBarView): string {

@@ -1,12 +1,13 @@
 :host { display: contents; }
 
-.legend { display: flex; gap: var(--space-3); list-style: none; font-size: 0.75rem; color: var(--text-secondary); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); list-style: none; font-size: 0.75rem; color: var(--text-secondary); }
 .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: middle;
   &.is-bar { background-color: var(--color-primary); }
   &.is-ghost { background-color: var(--bg-muted); border: 1px solid var(--border-strong); }
   &.is-goal { width: 14px; height: 2px; background-color: var(--text-primary); border-radius: 0; }
 }
 
+.chart-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .chart { display: block; width: 100%; height: auto; overflow: visible; }
 .grid { stroke: var(--border-subtle); stroke-width: 1; }
 .axis { fill: var(--text-muted); font-size: 11px; font-family: var(--font-family-body); &.is-current { fill: var(--text-primary); font-weight: 700; } }
@@ -20,3 +21,8 @@
   &.is-future { cursor: default; }
 }
 .detail { min-height: 1.4em; }
+
+@media (max-width: 639.98px) {
+  .chart { min-width: 460px; }
+  .axis { font-size: 12.5px; }
+}

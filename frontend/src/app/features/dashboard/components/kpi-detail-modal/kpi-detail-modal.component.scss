@@ -3,7 +3,8 @@
 .summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
 .summary__deltas { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
 
-.chart { display: block; width: 100%; height: auto; margin-bottom: var(--space-4); }
+.chart-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: var(--space-4); }
+.chart { display: block; width: 100%; height: auto; }
 .grid { stroke: var(--border-subtle); stroke-width: 1; }
 .axis { fill: var(--text-muted); font-size: 11px; font-family: var(--font-family-body); }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-2); list-style: none; font-size: 0.8125rem; color: var(--text-secondary); }
@@ -24,3 +25,68 @@
 .is-positive { color: var(--color-success-text); }
 .is-negative { color: var(--color-danger-text); }
 .skeleton { display: flex; flex-direction: column; gap: var(--space-3); }
+
+@media (max-width: 639.98px) {
+  .chart { min-width: 460px; }
+  .axis { font-size: 12.5px; }
+  .legend__hint { margin-left: 0; width: 100%; }
+
+  .table-wrap { max-height: none; overflow: visible; }
+  .dsh-table {
+    display: block;
+
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    tr {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      padding: var(--space-3);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+    }
+
+    th.row-label {
+      display: block;
+      padding: 0 0 var(--space-1);
+      margin-bottom: var(--dsh-space-xxs);
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+
+    td {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-2);
+      padding: 0;
+      border-bottom: 0;
+      text-align: right;
+      overflow-wrap: break-word;
+
+      &::before {
+        content: attr(data-label);
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-align: left;
+        flex-shrink: 0;
+      }
+    }
+  }
+}

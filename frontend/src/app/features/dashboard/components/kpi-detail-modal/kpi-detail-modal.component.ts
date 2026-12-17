@@ -44,7 +44,8 @@ import { ModalShellComponent } from '../modal-shell/modal-shell.component';
             <li><span class="swatch is-empty" aria-hidden="true"></span>{{ emptyLegend() }}</li>
             <li class="legend__hint">passe o mouse sobre as barras para ver os valores</li>
           </ul>
-          <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="img" aria-labelledby="dsh-detail-title dsh-detail-desc">
+          <div class="chart-scroll">
+            <svg class="chart" [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height" role="img" aria-labelledby="dsh-detail-title dsh-detail-desc">
             <title id="dsh-detail-title">{{ metricLabel() }} ao longo do período</title>
             <desc id="dsh-detail-desc">Barras escuras com {{ metricLabel().toLowerCase() }} por ponto da série, ao lado de barras claras com o período anterior. A tabela abaixo traz os mesmos valores.</desc>
             @for (tick of chart().ticks; track tick.y) {
@@ -74,7 +75,8 @@ import { ModalShellComponent } from '../modal-shell/modal-shell.component';
                 }
               </g>
             }
-          </svg>
+            </svg>
+          </div>
 
           <div class="dsh-table-wrap table-wrap">
             <table class="dsh-table">
@@ -85,10 +87,10 @@ import { ModalShellComponent } from '../modal-shell/modal-shell.component';
               <tbody>
                 @for (row of rows(); track row.label) {
                   <tr>
-                    <th scope="row" class="row-label">{{ row.label }}</th>
-                    <td class="is-right">{{ row.value }}</td>
-                    <td class="is-right dsh-muted">{{ row.previous }}</td>
-                    <td class="is-right" [class.is-positive]="row.tone === 'positive'" [class.is-negative]="row.tone === 'negative'">{{ row.deltaText }}</td>
+                    <th scope="row" class="row-label" data-label="Período">{{ row.label }}</th>
+                    <td class="is-right" data-label="Valor">{{ row.value }}</td>
+                    <td class="is-right dsh-muted" data-label="Anterior">{{ row.previous }}</td>
+                    <td class="is-right" data-label="Variação" [class.is-positive]="row.tone === 'positive'" [class.is-negative]="row.tone === 'negative'">{{ row.deltaText }}</td>
                   </tr>
                 }
               </tbody>
