@@ -10,6 +10,7 @@ import {
   DirectCashFlowData,
   IncomeStatementData,
   MonthlyDreItem,
+  PendingClassificationKey,
   ProjectionScenario,
   ReconciliationData,
   TaxRegime,
@@ -21,7 +22,7 @@ import { FinanceService } from '../../services/finance.service';
 import { FinanceHelpComponent } from '../../components/finance-help/finance-help.component';
 import { FINANCE_HELP } from '../../utils/finance-help-copy';
 
-export type FinanceViewTab = 'cash-flow' | 'dre' | 'balance-sheet' | 'reconciliation';
+export type FinanceViewTab = 'cash-flow' | 'dre' | 'balance-sheet';
 
 @Component({
   selector: 'app-finance-page',
@@ -57,8 +58,7 @@ export class FinancePageComponent implements OnInit {
       this.projectionLoading() ||
       this.dreLoading() ||
       this.balanceSheetLoading() ||
-      this.workingCapitalLoading() ||
-      this.reconciliationLoading(),
+      this.workingCapitalLoading(),
   );
   readonly errorMessage = signal<string | null>(null);
 
@@ -83,36 +83,11 @@ export class FinancePageComponent implements OnInit {
   readonly weekTypeFilter = signal<'ALL' | 'ENTRADA' | 'SAIDA'>('ALL');
   readonly showOpexBreakdown = signal<boolean>(false);
 
-  // Estados da classificação assistida por IA (gemini-4-hydrogen)
+  // Estados da classificação automática por IA em segundo plano (sob mudança)
   readonly aiLoading = signal<boolean>(false);
-  readonly aiError = signal<string | null>(null);
-  readonly aiModel = signal<string | null>(null);
   readonly aiSuggestions = signal<AiSuggestionItem[]>([]);
-  readonly approvalFeedback = signal<string | null>(null);
-
-  readonly dfcOptions = ['FCO', 'FCI', 'FCF', 'NAO_CLASSIFICADO'];
-  readonly dreOptions = [
-    'recebimentos',
-    'cmv_compras',
-    'comerciais',
-    'logisticas',
-    'administrativas',
-    'pessoal',
-    'resultado_financeiro',
-    'impostos',
-    'impostos_lucro',
-    'nao_classificadas',
-  ];
-  readonly bpOptions = [
-    'caixa',
-    'contas_a_receber',
-    'estoques',
-    'tributos_a_recuperar',
-    'fornecedores',
-    'obrigacoes_fiscais',
-    'passivo_circulante_outros',
-    'nao_classificado',
-  ];
+  private lastClassifiedSignature: string | null = null;
+  private classifiedFingerprints = new Map<string, string>();
 
   readonly currentYearMonth = computed(() => {
     const now = new Date();
@@ -185,6 +160,7 @@ export class FinancePageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadTab(this.activeTab(), false);
+    this.loadReconciliation(false);
   }
 
   selectTab(tab: FinanceViewTab): void {
@@ -306,11 +282,9 @@ export class FinancePageComponent implements OnInit {
       this.balanceSheet.set(null);
       this.workingCapital.set(null);
     }
-    if (current !== 'reconciliation') {
-      this.reconciliation.set(null);
-    }
 
     this.loadTab(current, true);
+    this.loadReconciliation(true);
   }
 
   private loadTab(tab: FinanceViewTab, forceRefresh: boolean): void {
@@ -335,11 +309,6 @@ export class FinancePageComponent implements OnInit {
         }
         if (forceRefresh || !this.workingCapital()) {
           this.loadWorkingCapital(forceRefresh);
-        }
-        break;
-      case 'reconciliation':
-        if (forceRefresh || !this.reconciliation()) {
-          this.loadReconciliation(forceRefresh);
         }
         break;
     }
@@ -443,83 +412,104 @@ export class FinancePageComponent implements OnInit {
       next: (res) => {
         this.reconciliation.set(res.data);
         this.reconciliationLoading.set(false);
+        this.maybeRunAutoAiClassification(res.data.chavesPendentes ?? []);
       },
       error: () => {
-        this.errorMessage.set('Não foi possível carregar a conciliação e pendências.');
         this.reconciliationLoading.set(false);
       },
     });
   }
 
-  triggerAiClassification(): void {
-    const pending = this.reconciliation()?.chavesPendentes ?? [];
-    if (pending.length === 0 || this.aiLoading()) return;
+  private entryFingerprint(p: PendingClassificationKey): string {
+    return `${p.descricaoSanitizada}|${p.tipoMovimento}`;
+  }
+
+  private computePendingSignature(pending: PendingClassificationKey[]): string {
+    return pending
+      .map((p) => `${p.chave}|${this.entryFingerprint(p)}`)
+      .sort()
+      .join(';;');
+  }
+
+  private maybeRunAutoAiClassification(pending: PendingClassificationKey[]): void {
+    if (pending.length === 0) {
+      this.aiSuggestions.set([]);
+      this.lastClassifiedSignature = null;
+      this.classifiedFingerprints.clear();
+      return;
+    }
+
+    const signature = this.computePendingSignature(pending);
+    const pendingKeySet = new Set(pending.map((p) => p.chave));
+    const existingByKey = new Map(this.aiSuggestions().map((s) => [s.chave, s]));
+    const allAlreadyCovered = pending.every((p) => {
+      const existing = existingByKey.get(p.chave);
+      return (
+        existing !== undefined &&
+        this.classifiedFingerprints.get(p.chave) === this.entryFingerprint(p)
+      );
+    });
+
+    if (allAlreadyCovered) {
+      if (this.aiSuggestions().length !== pending.length) {
+        this.aiSuggestions.update((list) => list.filter((s) => pendingKeySet.has(s.chave)));
+      }
+      this.lastClassifiedSignature = signature;
+      return;
+    }
+
+    if (signature === this.lastClassifiedSignature || this.aiLoading()) {
+      return;
+    }
+
+    this.runAiClassification(pending, signature);
+  }
+
+  private runAiClassification(pending: PendingClassificationKey[], signature: string): void {
     this.aiLoading.set(true);
-    this.aiError.set(null);
-    this.approvalFeedback.set(null);
 
     this.financeService.suggestClassifications(pending).subscribe({
       next: (res) => {
-        this.aiModel.set(res.data.modelo);
-        this.aiSuggestions.set(res.data.sugestoes.map((s) => ({ ...s })));
-        this.aiLoading.set(false);
+        const suggestions = res.data.sugestoes.map((s) => ({ ...s }));
+        this.lastClassifiedSignature = signature;
+        this.classifiedFingerprints = new Map(pending.map((p) => [p.chave, this.entryFingerprint(p)]));
+
+        const autoApprovable = suggestions.filter((s) => s.grupoDfc !== 'NAO_CLASSIFICADO');
+        const remaining = suggestions.filter((s) => s.grupoDfc === 'NAO_CLASSIFICADO');
+
+        if (autoApprovable.length === 0) {
+          this.aiSuggestions.set(suggestions);
+          this.aiLoading.set(false);
+          return;
+        }
+
+        // Aplica automaticamente as chaves classificadas pela IA no overlay (sem exigir clique manual)
+        this.financeService
+          .approveClassifications(
+            autoApprovable.map((item) => ({
+              fonte: item.fonte,
+              codigo: item.codigo,
+              grupoDfc: item.grupoDfc,
+              linhaDre: item.linhaDre,
+              grupoBalanco: item.grupoBalanco,
+            })),
+          )
+          .subscribe({
+            next: () => {
+              this.aiSuggestions.set(remaining);
+              this.aiLoading.set(false);
+              this.loadAll();
+            },
+            error: () => {
+              this.aiSuggestions.set(suggestions);
+              this.aiLoading.set(false);
+            },
+          });
       },
       error: () => {
-        this.aiError.set('O classificador gemini-4-hydrogen está indisponível no momento. Os itens permanecem em Não classificado.');
         this.aiLoading.set(false);
       },
     });
-  }
-
-  approveSuggestion(item: AiSuggestionItem): void {
-    this.financeService
-      .approveClassifications([
-        {
-          fonte: item.fonte,
-          codigo: item.codigo,
-          grupoDfc: item.grupoDfc,
-          linhaDre: item.linhaDre,
-          grupoBalanco: item.grupoBalanco,
-        },
-      ])
-      .subscribe({
-        next: (res) => {
-          this.aiSuggestions.update((list) => list.filter((s) => s.chave !== item.chave));
-          this.approvalFeedback.set(`Regra ${item.chave} salva (${res.data.destino}) e aplicada às demonstrações.`);
-          this.loadAll();
-        },
-        error: () => {
-          this.aiError.set('Não foi possível salvar a aprovação. Verifique os grupos selecionados.');
-        },
-      });
-  }
-
-  approveAllSuggestions(): void {
-    const items = this.aiSuggestions();
-    if (items.length === 0) return;
-    this.aiError.set(null);
-    this.financeService
-      .approveClassifications(
-        items.map((item) => ({
-          fonte: item.fonte,
-          codigo: item.codigo,
-          grupoDfc: item.grupoDfc,
-          linhaDre: item.linhaDre,
-          grupoBalanco: item.grupoBalanco,
-        })),
-      )
-      .subscribe({
-        next: (res) => {
-          this.aiSuggestions.set([]);
-          this.approvalFeedback.set(
-            `${res.data.salvas} classificações aprovadas e salvas (${res.data.destino}). Demonstrações atualizadas!`,
-          );
-          this.loadAll();
-        },
-        error: () => {
-          this.aiError.set('Não foi possível aprovar em lote. Verifique se há algum grupo inválido.');
-        },
-      });
   }
 
   barWidthPct(value: number, maxRef: number): number {
