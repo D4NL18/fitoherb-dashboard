@@ -35,6 +35,8 @@ from src.modules.seller.domain.suggested_sale import (
     CustomerSkuPurchase,
 )
 from src.modules.seller.repository.records import (
+    CampaignSellerProgressRecord,
+    CampaignTotalsRecord,
     CustomerOrderRecord,
     OrderItemRecord,
     ProductPositivationRecord,
@@ -49,6 +51,8 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 # Expressões SQL constantes (nenhuma entrada do usuário é interpolada)
+ALL_SELLERS_CODE = "ALL"
+ALL_SELLERS_NAME = "Todos os vendedores"
 SELLER_CODE_EXPR = "UPPER(LTRIM(RTRIM(CAST(v.[Cod Vendedor] AS VARCHAR(50)))))"
 VND_CODE_EXPR = "UPPER(LTRIM(RTRIM(CAST(s.Id_Vnd AS VARCHAR(50)))))"
 CUSTOMER_CODE_EXPR = "UPPER(LTRIM(RTRIM(CAST(v.[Cod Cliente] AS VARCHAR(50)))))"
@@ -257,6 +261,133 @@ WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
 GROUP BY v.[Numero Nota], {SKU_CODE_EXPR}
 """.strip()
 
+# Queries consolidadas (ALL): usadas exclusivamente para ADMIN/GERENTE quando seller_code == "ALL".
+ALL_SELLERS_GOAL_SQL = """
+SELECT ISNULL(SUM(CAST(g.valor_Met AS DECIMAL(18,2))), 0) AS goal_value
+FROM dbo.MetaMes g
+WHERE g.Empresa_met = ?
+  AND g.Mesano_Met >= ? AND g.Mesano_Met < ?
+""".strip()
+
+ALL_SELLERS_MONTH_INVOICED_SQL = f"""
+SELECT ISNULL(SUM({NET_VALUE}), 0) AS invoiced,
+       COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS positivated
+FROM Externo01.Vendas v
+WHERE {SALES_FILTER}
+  AND v.[Data] >= ? AND v.[Data] < ?
+""".strip()
+
+ALL_SELLERS_PORTFOLIO_COUNT_SQL = f"""
+SELECT COUNT(DISTINCT v.[Cod Cliente]) AS total_customers
+FROM Externo01.Vendas v
+WHERE {SALES_FILTER}
+  AND v.[Data] >= ? AND v.[Data] < ?
+""".strip()
+
+ALL_SELLERS_SUPPLIER_POSITIVATION_SQL = f"""
+SELECT ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}') AS supplier,
+       COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS customers_count,
+       SUM({NET_VALUE}) AS revenue
+FROM Externo01.Vendas v
+WHERE {SALES_FILTER}
+  AND v.[Data] >= ? AND v.[Data] < ?
+GROUP BY ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}')
+HAVING SUM({NET_VALUE}) > 0
+ORDER BY SUM({NET_VALUE}) DESC
+""".strip()
+
+ALL_SELLERS_PRODUCT_POSITIVATION_SQL = f"""
+SELECT TOP 25
+       {SKU_CODE_EXPR} AS sku,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}')) AS name,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}')) AS supplier,
+       COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS customers_count,
+       SUM({QTY_VALUE}) AS quantity,
+       SUM({NET_VALUE}) AS revenue
+FROM Externo01.Vendas v
+WHERE {SALES_FILTER}
+  AND v.[Data] >= ? AND v.[Data] < ?
+GROUP BY {SKU_CODE_EXPR}
+HAVING SUM({NET_VALUE}) > 0
+ORDER BY SUM({NET_VALUE}) DESC
+""".strip()
+
+ALL_SELLERS_CUSTOMERS_SQL = f"""
+SELECT {CUSTOMER_CODE_EXPR} AS code,
+       MAX(ISNULL(LTRIM(RTRIM(c.Nome_cli)), ISNULL(LTRIM(RTRIM(v.[Cliente])), '{UNKNOWN_LABEL}'))) AS name,
+       MAX(ISNULL(LTRIM(RTRIM(c.Cidade_cli)), ISNULL(LTRIM(RTRIM(v.[Cidade])), '{UNKNOWN_LABEL}'))) AS city,
+       MAX(ISNULL(LTRIM(RTRIM(c.UF_cli)), ISNULL(LTRIM(RTRIM(v.[UF])), ''))) AS uf,
+       MAX(CASE WHEN v.[Valor Venda] > 0 THEN {SALE_DAY_EXPR} END) AS last_purchase_date,
+       SUM(CASE WHEN v.[Data] >= ? THEN {NET_VALUE} ELSE 0 END) AS revenue_90d,
+       SUM({NET_VALUE}) AS revenue_12m,
+       COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Numero Nota] END) AS orders_12m
+FROM Externo01.Vendas v
+LEFT JOIN dbo.Clientes c
+       ON c.Empresa_Cli = ? AND c.id_cli = v.[Cod Cliente]
+WHERE {SALES_FILTER}
+  AND v.[Data] >= ? AND v.[Data] < ?
+GROUP BY {CUSTOMER_CODE_EXPR}
+ORDER BY revenue_90d DESC, revenue_12m DESC
+""".strip()
+
+ALL_SELLERS_SKU_PURCHASES_SQL = f"""
+SELECT {CUSTOMER_CODE_EXPR} AS customer,
+       {SKU_CODE_EXPR} AS sku,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}')) AS name,
+       MAX(ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}')) AS supplier,
+       {SALE_DAY_EXPR} AS purchase_date,
+       SUM({QTY_VALUE}) AS qty,
+       CASE
+           WHEN SUM({QTY_VALUE}) > 0 THEN SUM({NET_VALUE}) / SUM({QTY_VALUE})
+           ELSE 0
+       END AS unit_price
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Qtd Venda] > 0
+GROUP BY {CUSTOMER_CODE_EXPR}, {SKU_CODE_EXPR}, {SALE_DAY_EXPR}
+OPTION (MAXDOP 1, RECOMPILE)
+""".strip()
+
+ALL_SELLERS_CHURN_ORDER_DATES_SQL = f"""
+SELECT {CUSTOMER_CODE_EXPR} AS code,
+       v.[Data] AS order_date
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Valor Venda] > 0
+OPTION (MAXDOP 1, RECOMPILE)
+""".strip()
+
+ALL_SELLERS_CUSTOMER_RECENT_PURCHASES_SQL = f"""
+SELECT TOP {CUSTOMER_RECENT_PURCHASES_LIMIT}
+       v.[Numero Nota] AS invoice_no,
+       v.[Data] AS order_date,
+       {SKU_CODE_EXPR} AS sku,
+       ISNULL(LTRIM(RTRIM(v.[Produto])), '{UNKNOWN_LABEL}') AS name,
+       ISNULL(LTRIM(RTRIM(v.[Fornecedor])), '{UNKNOWN_LABEL}') AS supplier,
+       {QTY_VALUE} AS qty,
+       {NET_VALUE} AS total
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Cod Cliente] = ?
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Valor Venda] > 0
+ORDER BY v.[Data] DESC, v.[Numero Nota] DESC
+OPTION (MAXDOP 1, RECOMPILE)
+""".strip()
+
+ALL_SELLERS_COOCCURRENCE_BASKETS_SQL = f"""
+SELECT TOP 5000
+       v.[Numero Nota] AS invoice_no,
+       {SKU_CODE_EXPR} AS sku
+FROM Externo01.Vendas v
+WHERE v.[Opera\u00e7\u00e3o] = 'VENDA'
+  AND v.[Data] >= ? AND v.[Data] < ?
+  AND v.[Valor Venda] > 0
+GROUP BY v.[Numero Nota], {SKU_CODE_EXPR}
+""".strip()
+
 ALL_SELLER_QUERIES: Dict[str, str] = {
     "list_active_sellers": LIST_ACTIVE_SELLERS_SQL,
     "seller_info": SELLER_INFO_SQL,
@@ -272,6 +403,16 @@ ALL_SELLER_QUERIES: Dict[str, str] = {
     "customer_recent_purchases": CUSTOMER_RECENT_PURCHASES_SQL,
     "active_catalog": ACTIVE_CATALOG_SQL,
     "cooccurrence_baskets": COOCCURRENCE_BASKETS_SQL,
+    "all_sellers_goal": ALL_SELLERS_GOAL_SQL,
+    "all_sellers_month_invoiced": ALL_SELLERS_MONTH_INVOICED_SQL,
+    "all_sellers_portfolio_count": ALL_SELLERS_PORTFOLIO_COUNT_SQL,
+    "all_sellers_supplier_positivation": ALL_SELLERS_SUPPLIER_POSITIVATION_SQL,
+    "all_sellers_product_positivation": ALL_SELLERS_PRODUCT_POSITIVATION_SQL,
+    "all_sellers_customers": ALL_SELLERS_CUSTOMERS_SQL,
+    "all_sellers_sku_purchases": ALL_SELLERS_SKU_PURCHASES_SQL,
+    "all_sellers_churn_order_dates": ALL_SELLERS_CHURN_ORDER_DATES_SQL,
+    "all_sellers_customer_recent_purchases": ALL_SELLERS_CUSTOMER_RECENT_PURCHASES_SQL,
+    "all_sellers_cooccurrence_baskets": ALL_SELLERS_COOCCURRENCE_BASKETS_SQL,
 }
 
 
@@ -368,7 +509,9 @@ class SellerRepository:
         self._seller_sku_purchases(seller_code.strip().upper(), reference_date)
 
     def _query(self, name: str, params: Sequence[object] = ()) -> List[tuple]:
-        sql = ALL_SELLER_QUERIES[name]
+        return self._execute_readonly_sql(name, ALL_SELLER_QUERIES[name], params)
+
+    def _execute_readonly_sql(self, name: str, sql: str, params: Sequence[object] = ()) -> List[tuple]:
         if not is_readonly_query(sql):
             raise DatabaseSecurityError("Acesso negado: apenas SELECT estrito é permitido.")
         started = time.monotonic()
@@ -398,7 +541,10 @@ class SellerRepository:
         return [SellerInfoRecord(str(r[0]).strip().upper(), str(r[1]).strip()) for r in rows]
 
     def get_seller_info(self, seller_code: str) -> Optional[SellerInfoRecord]:
-        rows = self._query("seller_info", (COMPANY_ID, seller_code.strip().upper()))
+        code = seller_code.strip().upper()
+        if code == ALL_SELLERS_CODE:
+            return SellerInfoRecord(ALL_SELLERS_CODE, ALL_SELLERS_NAME)
+        rows = self._query("seller_info", (COMPANY_ID, code))
         if not rows:
             return None
         return SellerInfoRecord(str(rows[0][0]).strip().upper(), str(rows[0][1]).strip())
@@ -430,29 +576,50 @@ class SellerRepository:
         end_exclusive = month_end + timedelta(days=1)
         portfolio_start = reference_date - timedelta(days=365)
         portfolio_end_excl = reference_date + timedelta(days=1)
+        is_all = code == ALL_SELLERS_CODE
 
         try:
-            goal_rows = self._query("seller_goal", (COMPANY_ID, month_start, end_exclusive, code))
+            goal_rows = (
+                self._query("all_sellers_goal", (COMPANY_ID, month_start, end_exclusive))
+                if is_all
+                else self._query("seller_goal", (COMPANY_ID, month_start, end_exclusive, code))
+            )
             target = _to_float(goal_rows[0][0]) if goal_rows else 0.0
         except SellerDatabaseUnavailableError:
             raise
         except Exception:
             target = 0.0
 
-        inv_rows = self._query("seller_month_invoiced", (code, month_start, end_exclusive))
+        inv_rows = (
+            self._query("all_sellers_month_invoiced", (month_start, end_exclusive))
+            if is_all
+            else self._query("seller_month_invoiced", (code, month_start, end_exclusive))
+        )
         invoiced = _to_float(inv_rows[0][0]) if inv_rows else 0.0
         positivated = int(inv_rows[0][1] or 0) if inv_rows else 0
 
-        port_rows = self._query("seller_portfolio_count", (code, portfolio_start, portfolio_end_excl))
+        port_rows = (
+            self._query("all_sellers_portfolio_count", (portfolio_start, portfolio_end_excl))
+            if is_all
+            else self._query("seller_portfolio_count", (code, portfolio_start, portfolio_end_excl))
+        )
         customers_total = max(positivated, int(port_rows[0][0] or 0) if port_rows else 0)
 
-        sup_rows = self._query("seller_supplier_positivation", (code, month_start, end_exclusive))
+        sup_rows = (
+            self._query("all_sellers_supplier_positivation", (month_start, end_exclusive))
+            if is_all
+            else self._query("seller_supplier_positivation", (code, month_start, end_exclusive))
+        )
         by_supplier = tuple(
             SupplierPositivationRecord(str(r[0]).strip(), int(r[1] or 0), round(_to_float(r[2]), 2))
             for r in sup_rows
         )
 
-        prod_rows = self._query("seller_product_positivation", (code, month_start, end_exclusive))
+        prod_rows = (
+            self._query("all_sellers_product_positivation", (month_start, end_exclusive))
+            if is_all
+            else self._query("seller_product_positivation", (code, month_start, end_exclusive))
+        )
         by_product = tuple(
             ProductPositivationRecord(
                 sku=str(r[0]).strip(),
@@ -484,7 +651,11 @@ class SellerRepository:
         since_90d = reference_date - timedelta(days=90)
         since_12m = reference_date - timedelta(days=365)
         end_excl = reference_date + timedelta(days=1)
-        rows = self._query("seller_customers", (since_90d, COMPANY_ID, code, since_12m, end_excl))
+        rows = (
+            self._query("all_sellers_customers", (since_90d, COMPANY_ID, since_12m, end_excl))
+            if code == ALL_SELLERS_CODE
+            else self._query("seller_customers", (since_90d, COMPANY_ID, code, since_12m, end_excl))
+        )
         customers: List[SellerCustomerRecord] = []
         for r in rows:
             orders_12m = int(r[7] or 0)
@@ -517,7 +688,11 @@ class SellerRepository:
                 return cached[1]
             since_18m = reference_date - timedelta(days=540)
             end_excl = reference_date + timedelta(days=1)
-            rows = self._query("seller_sku_purchases", (seller_code, since_18m, end_excl))
+            rows = (
+                self._query("all_sellers_sku_purchases", (since_18m, end_excl))
+                if seller_code == ALL_SELLERS_CODE
+                else self._query("seller_sku_purchases", (seller_code, since_18m, end_excl))
+            )
             by_customer: Dict[str, List[CustomerSkuPurchase]] = defaultdict(list)
             for r in rows:
                 qty = _to_float(r[5])
@@ -559,11 +734,14 @@ class SellerRepository:
         max_orders: int = 10,
     ) -> List[CustomerOrderRecord]:
         """Últimas compras do cliente (mais recente primeiro), com os itens de cada nota."""
+        code = seller_code.strip().upper()
+        c_code = customer_code.strip().upper()
         since = reference_date - timedelta(days=365)
         end_excl = reference_date + timedelta(days=1)
-        rows = self._query(
-            "customer_recent_purchases",
-            (seller_code.strip().upper(), customer_code.strip().upper(), since, end_excl),
+        rows = (
+            self._query("all_sellers_customer_recent_purchases", (c_code, since, end_excl))
+            if code == ALL_SELLERS_CODE
+            else self._query("customer_recent_purchases", (code, c_code, since, end_excl))
         )
         truncated = len(rows) >= CUSTOMER_RECENT_PURCHASES_LIMIT
         order: List[str] = []
@@ -594,10 +772,15 @@ class SellerRepository:
         return self._cached(("churn", code, reference_date), lambda: self._load_churn_histories(seller_code, reference_date))
 
     def _load_churn_histories(self, seller_code: str, reference_date: date) -> List[SellerCustomerHistory]:
-        customers = self.list_customers(seller_code, reference_date)
+        code = seller_code.strip().upper()
+        customers = self.list_customers(code, reference_date)
         since_18m = reference_date - timedelta(days=540)
         end_excl = reference_date + timedelta(days=1)
-        rows = self._query("seller_churn_order_dates", (seller_code.strip().upper(), since_18m, end_excl))
+        rows = (
+            self._query("all_sellers_churn_order_dates", (since_18m, end_excl))
+            if code == ALL_SELLERS_CODE
+            else self._query("seller_churn_order_dates", (code, since_18m, end_excl))
+        )
         dates_by_customer: Dict[str, List[date]] = defaultdict(list)
         for r in rows:
             d = _as_date(r[1])
@@ -642,8 +825,132 @@ class SellerRepository:
     def _load_cooccurrence_rules(self, code: str, reference_date: date) -> List[CoOccurrenceRule]:
         since_180d = reference_date - timedelta(days=180)
         end_excl = reference_date + timedelta(days=1)
-        rows = self._query("cooccurrence_baskets", (code, since_180d, end_excl))
+        rows = (
+            self._query("all_sellers_cooccurrence_baskets", (since_180d, end_excl))
+            if code == ALL_SELLERS_CODE
+            else self._query("cooccurrence_baskets", (code, since_180d, end_excl))
+        )
         return _compute_cooccurrence_rules([(r[0], str(r[1]).strip()) for r in rows])
+
+    @staticmethod
+    def _normalize_suppliers(suppliers: Sequence[str]) -> Tuple[str, ...]:
+        return tuple(dict.fromkeys(s.strip().upper() for s in suppliers if s and s.strip()))
+
+    def get_seller_campaign_progress(
+        self,
+        seller_code: str,
+        start_date: date,
+        end_date: date,
+        suppliers: Sequence[str],
+        reference_date: Optional[date] = None,
+    ) -> CampaignSellerProgressRecord:
+        code = seller_code.strip().upper()
+        norm_suppliers = self._normalize_suppliers(suppliers)
+        end_excl = end_date + timedelta(days=1)
+        placeholders = ", ".join("?" for _ in norm_suppliers)
+        sql = (
+            f"SELECT ISNULL(ROUND(SUM(CAST(v.[Valor Venda] AS FLOAT)), 2), 0) AS revenue, "
+            f"COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS positivation, "
+            f"ISNULL(ROUND(SUM(CAST(v.[Qtd Venda] AS FLOAT)), 2), 0) AS units "
+            f"FROM Externo01.Vendas v "
+            f"WHERE {SALES_FILTER} "
+            f"AND v.[Cod Vendedor] = ? "
+            f"AND v.[Data] >= ? AND v.[Data] < ? "
+            f"AND UPPER(LTRIM(RTRIM(v.[Fornecedor]))) IN ({placeholders})"
+        )
+        rows = self._execute_readonly_sql(
+            "seller_campaign_progress",
+            sql,
+            (code, start_date, end_excl, *norm_suppliers),
+        )
+        info = self.get_seller_info(code)
+        seller_name = info.name if info is not None else code
+        row = rows[0] if rows else (0.0, 0, 0.0)
+        return CampaignSellerProgressRecord(
+            seller_code=code,
+            seller_name=seller_name,
+            revenue=round(_to_float(row[0]), 2),
+            positivation=int(row[1] or 0),
+            units=round(_to_float(row[2]), 2),
+        )
+
+    def get_team_campaign_progress(
+        self,
+        start_date: date,
+        end_date: date,
+        suppliers: Sequence[str],
+        reference_date: Optional[date] = None,
+    ) -> Tuple[List[CampaignSellerProgressRecord], CampaignTotalsRecord]:
+        norm_suppliers = self._normalize_suppliers(suppliers)
+        end_excl = end_date + timedelta(days=1)
+        ref = reference_date or end_date
+        placeholders = ", ".join("?" for _ in norm_suppliers)
+
+        sql_by_seller = (
+            f"SELECT {SELLER_CODE_EXPR} AS seller_code, "
+            f"MAX({SELLER_SHORT_NAME}) AS seller_name, "
+            f"ISNULL(ROUND(SUM(CAST(v.[Valor Venda] AS FLOAT)), 2), 0) AS revenue, "
+            f"COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS positivation, "
+            f"ISNULL(ROUND(SUM(CAST(v.[Qtd Venda] AS FLOAT)), 2), 0) AS units "
+            f"FROM Externo01.Vendas v "
+            f"LEFT JOIN dbo.Vendedores s ON s.Empresa_Vnd = ? AND s.Id_Vnd = v.[Cod Vendedor] "
+            f"WHERE {SALES_FILTER} "
+            f"AND v.[Data] >= ? AND v.[Data] < ? "
+            f"AND UPPER(LTRIM(RTRIM(v.[Fornecedor]))) IN ({placeholders}) "
+            f"GROUP BY {SELLER_CODE_EXPR}"
+        )
+        sql_global_pos = (
+            f"SELECT COUNT(DISTINCT CASE WHEN v.[Valor Venda] > 0 THEN v.[Cod Cliente] END) AS total_positivation "
+            f"FROM Externo01.Vendas v "
+            f"WHERE {SALES_FILTER} "
+            f"AND v.[Data] >= ? AND v.[Data] < ? "
+            f"AND UPPER(LTRIM(RTRIM(v.[Fornecedor]))) IN ({placeholders})"
+        )
+
+        active_sellers = self.list_sellers(ref)
+        rows = self._execute_readonly_sql(
+            "team_campaign_progress",
+            sql_by_seller,
+            (COMPANY_ID, start_date, end_excl, *norm_suppliers),
+        )
+        global_rows = self._execute_readonly_sql(
+            "team_campaign_global_positivation",
+            sql_global_pos,
+            (start_date, end_excl, *norm_suppliers),
+        )
+
+        by_code: Dict[str, CampaignSellerProgressRecord] = {
+            s.code: CampaignSellerProgressRecord(
+                seller_code=s.code,
+                seller_name=s.name,
+                revenue=0.0,
+                positivation=0,
+                units=0.0,
+            )
+            for s in active_sellers
+        }
+        for r in rows:
+            s_code = str(r[0]).strip().upper()
+            if not s_code:
+                continue
+            existing_name = by_code[s_code].seller_name if s_code in by_code else s_code
+            s_name = str(r[1]).strip() if r[1] is not None and str(r[1]).strip() else existing_name
+            by_code[s_code] = CampaignSellerProgressRecord(
+                seller_code=s_code,
+                seller_name=s_name,
+                revenue=round(_to_float(r[2]), 2),
+                positivation=int(r[3] or 0),
+                units=round(_to_float(r[4]), 2),
+            )
+
+        sellers_list = sorted(by_code.values(), key=lambda item: (-item.revenue, item.seller_name))
+        global_positivation = int(global_rows[0][0] or 0) if global_rows else 0
+        totals = CampaignTotalsRecord(
+            revenue=round(sum(s.revenue for s in sellers_list), 2),
+            positivation=global_positivation,
+            units=round(sum(s.units for s in sellers_list), 2),
+        )
+        return sellers_list, totals
 
 
 __all__ = ["SellerRepository", "ALL_SELLER_QUERIES"]

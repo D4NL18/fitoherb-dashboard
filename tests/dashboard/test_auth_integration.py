@@ -13,10 +13,11 @@ def test_rotas_do_dashboard_exigem_sessao_admin_do_hub(hub_env):  # noqa: F811
     client = TestClient(app)
     for path in DASHBOARD_GETS:
         assert client.get(path).status_code == 401, path
-        assert client.get(path, headers=_cookie(_token(role="USER"))).status_code == 403, path
-        assert client.get(path, headers=_cookie(_token(role="SELLER"))).status_code == 403, path
+        assert client.get(path, headers=_cookie(_token(role="USUARIO"))).status_code == 403, path
+        assert client.get(path, headers=_cookie(_token(role="VENDEDOR"))).status_code == 403, path
+        assert client.get(path, headers=_cookie(_token(role="GERENTE"))).status_code == 403, path
     assert client.put("/api/v1/dashboard/goals/2026-12", json={"value": 1}).status_code == 401
-    assert client.put("/api/v1/dashboard/goals/2026-12", json={"value": 1}, headers=_cookie(_token(role="USER"))).status_code == 403
+    assert client.put("/api/v1/dashboard/goals/2026-12", json={"value": 1}, headers=_cookie(_token(role="USUARIO"))).status_code == 403
     ok = client.get("/api/v1/dashboard/overview?period=XX", headers=_cookie(_token()))
     assert ok.status_code == 400 and ok.json()["code"] == "DSH-001"  # autenticado, rejeitado na validação (sem tocar no banco)
 

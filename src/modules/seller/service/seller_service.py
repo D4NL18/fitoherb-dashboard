@@ -25,6 +25,7 @@ from src.modules.seller.domain.dashboard import (
 )
 from src.modules.seller.domain.exceptions import (
     CustomerNotFoundError,
+    InvalidPeriodError,
     SellerDatabaseUnavailableError,
     SellerNotFoundError,
 )
@@ -91,12 +92,7 @@ class SellerService:
         self._today_fn = today_fn
 
     def _run_with_fallback(self, operation: Callable[[object], T]) -> Tuple[T, str]:
-        try:
-            return operation(self._erp_repo), "ERP"
-        except SellerDatabaseUnavailableError:
-            if _is_production():
-                raise
-            return operation(self._simulated), "SIMULATED"
+        return operation(self._erp_repo), "ERP"
 
     def list_sellers(self) -> SellerServiceResult:
         ref = self._today_fn()
@@ -556,11 +552,138 @@ class SellerService:
         page: Optional[int] = None,
         page_size: int = 10,
         supplier: Optional[str] = None,
+        group_by: Optional[str] = None,
         sort: Optional[str] = None,
         direction: str = "asc",
     ) -> SellerServiceResult:
         ref = self._today_fn()
         code = seller_code.strip().upper()
+
+        if group_by == "product":
+            def _load_products(repo: object):
+                catalog = repo.get_active_catalog()
+                rules = repo.get_cooccurrence_rules("ALL", ref)
+                by_antecedent: dict[str, dict[str, dict]] = {}
+                for rule in rules:
+                    if rule.antecedent_sku == rule.consequent_sku:
+                        continue
+                    src = catalog.get(rule.antecedent_sku)
+                    tgt = catalog.get(rule.consequent_sku)
+                    if src is None or tgt is None:
+                        continue
+                    related_map = by_antecedent.setdefault(src.sku, {})
+                    existing = related_map.get(tgt.sku)
+                    candidate = {
+                        "sku": tgt.sku,
+                        "product_name": tgt.name,
+                        "supplier": tgt.supplier,
+                        "unit_price": tgt.unit_price,
+                        "score": rule.score,
+                        "confidence": rule.confidence,
+                        "lift": rule.lift,
+                        "reason": f"Comprado junto em {round(rule.confidence * 100)}% dos pedidos (afinidade {rule.lift:.1f}x).",
+                    }
+                    if existing is None or candidate["score"] > existing["score"]:
+                        related_map[tgt.sku] = candidate
+
+                products: List[dict] = []
+                for src_sku, related_map in by_antecedent.items():
+                    src = catalog[src_sku]
+                    related = sorted(
+                        related_map.values(),
+                        key=lambda r: (-r["score"], -r["lift"], -r["confidence"], r["product_name"].casefold()),
+                    )[:10]
+                    if not related:
+                        continue
+                    products.append(
+                        {
+                            "sku": src.sku,
+                            "product_name": src.name,
+                            "supplier": src.supplier,
+                            "unit_price": src.unit_price,
+                            "reason": related[0]["reason"],
+                            "related_to_name": related[0]["product_name"],
+                            "related_products_count": len(related),
+                            "related_products": related,
+                            "eligible_customers_count": 0,
+                            "customers": [],
+                            "_max_score": related[0]["score"],
+                            "_max_lift": related[0]["lift"],
+                            "_max_confidence": related[0]["confidence"],
+                        }
+                    )
+                products.sort(
+                    key=lambda p: (
+                        -p["_max_score"],
+                        -p["_max_lift"],
+                        -p["_max_confidence"],
+                        p["product_name"].casefold(),
+                    )
+                )
+                return products[:100]
+
+            all_products, source = self._run_with_fallback(_load_products)
+            suppliers = sorted({p["supplier"].strip() for p in all_products if p["supplier"].strip()}, key=str.casefold)
+            filtered_products = [
+                p
+                for p in all_products
+                if _matches_query(
+                    q,
+                    p["sku"],
+                    p["product_name"],
+                    p["supplier"],
+                    *(r["product_name"] for r in p["related_products"]),
+                    *(r["sku"] for r in p["related_products"]),
+                )
+            ]
+            if supplier:
+                filtered_products = [p for p in filtered_products if p["supplier"] == supplier]
+            filtered_products.sort(
+                key=lambda p: (
+                    -p["_max_score"],
+                    -p["_max_lift"],
+                    -p["_max_confidence"],
+                    p["product_name"].casefold(),
+                )
+            )
+
+            if page is not None:
+                window, pagination = _sort_and_paginate(
+                    filtered_products,
+                    {
+                        "product": lambda p: p["product_name"].casefold(),
+                        "supplier": lambda p: p["supplier"].casefold(),
+                        "price": lambda p: p["unit_price"],
+                        "customers_count": lambda p: p["related_products_count"],
+                        "related_count": lambda p: p["related_products_count"],
+                        "reason": lambda p: (-p["_max_score"], -p["_max_lift"], -p["_max_confidence"]),
+                    },
+                    sort,
+                    direction,
+                    page,
+                    page_size,
+                )
+                for item in window:
+                    item.pop("_max_score", None)
+                    item.pop("_max_lift", None)
+                    item.pop("_max_confidence", None)
+                return SellerServiceResult(
+                    data={"opportunities": [], "products": window, "pagination": pagination, "suppliers": suppliers},
+                    seller_code=code,
+                    data_source=source,
+                    generated_at=_now_iso(),
+                )
+
+            for item in filtered_products:
+                item.pop("_max_score", None)
+                item.pop("_max_lift", None)
+                item.pop("_max_confidence", None)
+            return SellerServiceResult(
+                data={"opportunities": [], "products": filtered_products[:limit], "suppliers": suppliers},
+                seller_code=code,
+                data_source=source,
+                generated_at=_now_iso(),
+            )
 
         def _load(repo: object):
             customers = repo.list_customers(code, ref)
@@ -630,6 +753,86 @@ class SellerService:
         return SellerServiceResult(
             data={"opportunities": filtered[:limit]},
             seller_code=code,
+            data_source=source,
+            generated_at=_now_iso(),
+        )
+
+    def get_campaign_progress(
+        self,
+        start_date: date,
+        end_date: date,
+        suppliers: List[str],
+        seller_code: Optional[str] = None,
+    ) -> SellerServiceResult:
+        if end_date < start_date:
+            raise InvalidPeriodError("A data final deve ser maior ou igual à data inicial.")
+        norm_suppliers = list(dict.fromkeys(s.strip().upper() for s in suppliers if s and s.strip()))
+        if not norm_suppliers:
+            raise InvalidPeriodError("Informe ao menos um fornecedor válido para a campanha.")
+
+        ref = self._today_fn()
+        if seller_code is not None:
+            code = seller_code.strip().upper()
+            record, source = self._run_with_fallback(
+                lambda repo: repo.get_seller_campaign_progress(
+                    code,
+                    start_date,
+                    end_date,
+                    norm_suppliers,
+                    reference_date=ref,
+                )
+            )
+            return SellerServiceResult(
+                data={
+                    "start_date": start_date.isoformat(),
+                    "end_date": end_date.isoformat(),
+                    "suppliers": norm_suppliers,
+                    "my_progress": {
+                        "seller_code": record.seller_code,
+                        "seller_name": record.seller_name,
+                        "revenue": record.revenue,
+                        "positivation": record.positivation,
+                        "units": record.units,
+                    },
+                    "sellers": [],
+                    "totals": None,
+                },
+                seller_code=code,
+                data_source=source,
+                generated_at=_now_iso(),
+            )
+
+        (sellers_list, totals), source = self._run_with_fallback(
+            lambda repo: repo.get_team_campaign_progress(
+                start_date,
+                end_date,
+                norm_suppliers,
+                reference_date=ref,
+            )
+        )
+        return SellerServiceResult(
+            data={
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "suppliers": norm_suppliers,
+                "my_progress": None,
+                "sellers": [
+                    {
+                        "seller_code": item.seller_code,
+                        "seller_name": item.seller_name,
+                        "revenue": item.revenue,
+                        "positivation": item.positivation,
+                        "units": item.units,
+                    }
+                    for item in sellers_list
+                ],
+                "totals": {
+                    "revenue": totals.revenue,
+                    "positivation": totals.positivation,
+                    "units": totals.units,
+                },
+            },
+            seller_code="ALL",
             data_source=source,
             generated_at=_now_iso(),
         )

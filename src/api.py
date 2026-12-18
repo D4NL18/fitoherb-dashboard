@@ -35,6 +35,7 @@ from src.modules.inventory.api.router import inventory_router
 from src.modules.pricing.api.router import pricing_router
 from src.modules.sales_trend.api.router import sales_trend_router
 from src.modules.seller.api.router import seller_router
+from src.modules.seller_report.api.router import seller_report_router
 from src.modules.trend_insights.api.internal_router import internal_router
 from src.modules.trend_insights.api.router import insights_router
 from src.modules.pricing.api.schemas import (
@@ -98,8 +99,10 @@ app.include_router(finance_router, prefix="/api/v1")
 register_finance_error_handlers(app)
 # Dashboard de Vendas (ADR-011): tela inicial; erros DSH-00X tratados pela classe de rota do módulo
 app.include_router(dashboard_router, prefix="/api/v1")
-# Área do Vendedor (/api/v1/seller/*): acesso ADMIN + SELLER com isolamento anti-IDOR
+# Área do Vendedor (/api/v1/seller/*): acesso ADMIN + GERENTE + VENDEDOR com isolamento anti-IDOR
 app.include_router(seller_router, prefix="/api/v1")
+# Dashboard Mensal de Vendedores (/api/v1/seller/monthly-dashboard/*): acesso ADMIN + GERENTE
+app.include_router(seller_report_router, prefix="/api/v1")
 # Diagnóstico de motivos da Tendência com IA (F7, ADR-009)
 app.include_router(insights_router, prefix="/api/v1")
 # Rota de maquina do Cloud Scheduler (OIDC, isenta da autenticacao so neste metodo e caminho): ADR-009 DA-06.

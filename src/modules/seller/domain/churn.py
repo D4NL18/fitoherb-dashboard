@@ -1,9 +1,12 @@
 """
 Regras puras de Churn da carteira do vendedor.
 
-Alinhado aos critérios de `src/modules/analytics/domain/churn.py` (gap típico por mediana,
-fator temporal e classificação operacional), adaptado ao contrato da Área do Vendedor
-(`AT_RISK` | `INACTIVE`, `risk_score` 0–100).
+Classificação determinística baseada na razão entre dias sem comprar e a cadência
+média do cliente (`cadence_ratio = days_since / avg_cadence`), adaptada ao contrato
+da Área do Vendedor (`AT_RISK` | `INACTIVE`, `risk_score` 0–100):
+- `INACTIVE` (em churn): >= 2.0x a cadência média sem comprar E >= 60 dias sem comprar.
+- `AT_RISK` (em risco): >= 1.5x a cadência média sem comprar (incluindo >= 2.0x com < 60 dias).
+- Saudável (fora da lista): < 1.5x a cadência média sem comprar.
 """
 from __future__ import annotations
 
@@ -11,18 +14,14 @@ from dataclasses import dataclass
 from datetime import date
 from typing import List, Optional, Sequence
 
-from src.modules.analytics.domain.churn import (
-    CHURN_BASE_DAYS,
-    DIAS_INATIVO_ANTIGO,
-    GAP_MULTIPLIER,
-    calculate_typical_gap,
-)
+from src.modules.analytics.domain.churn import calculate_typical_gap
 from src.modules.seller.domain.suggested_sale import DEFAULT_FALLBACK_CADENCE_DAYS, MIN_CADENCE_DAYS
 
 CHURN_STATUS_AT_RISK = "AT_RISK"
 CHURN_STATUS_INACTIVE = "INACTIVE"
-INACTIVE_MIN_DAYS = 90
+INACTIVE_MIN_DAYS = 60
 INACTIVE_RATIO_THRESHOLD = 2.0
+AT_RISK_RATIO_THRESHOLD = 1.5
 
 
 @dataclass(frozen=True)
@@ -58,8 +57,12 @@ def evaluate_seller_churn(
     reference_date: date,
 ) -> List[SellerChurnItem]:
     """
-    Classifica clientes em risco (`AT_RISK`) ou inativos (`INACTIVE`) na carteira do vendedor.
-    Clientes saudáveis (dentro da cadência esperada) não entram na lista de alertas.
+    Classifica clientes em risco (`AT_RISK`) ou em churn (`INACTIVE`) na carteira do vendedor.
+
+    Regras (com `cadence_ratio = days_since / avg_cadence` e `avg_cadence > 0`):
+    - `INACTIVE`: `days_since >= 60` e `cadence_ratio >= 2.0`
+    - `AT_RISK`: `cadence_ratio >= 1.5` (inclusive quando `>= 2.0` com `< 60` dias)
+    - Saudável (`None`, fora da lista): `cadence_ratio < 1.5`
     """
     results: List[SellerChurnItem] = []
 
@@ -74,34 +77,30 @@ def evaluate_seller_churn(
         typical_gap = calculate_typical_gap(unique_dates)
         if typical_gap is not None:
             avg_cadence = max(MIN_CADENCE_DAYS, int(round(typical_gap)))
-            reference_days = max(CHURN_BASE_DAYS, int(round(GAP_MULTIPLIER * typical_gap)))
         elif len(unique_dates) == 2:
             gap = (unique_dates[1] - unique_dates[0]).days
             avg_cadence = max(MIN_CADENCE_DAYS, gap)
-            reference_days = max(CHURN_BASE_DAYS, int(round(GAP_MULTIPLIER * avg_cadence)))
         else:
             avg_cadence = DEFAULT_FALLBACK_CADENCE_DAYS
-            reference_days = CHURN_BASE_DAYS
 
         cadence_ratio = days_since / avg_cadence if avg_cadence > 0 else 0.0
-        time_factor = days_since / reference_days if reference_days > 0 else 0.0
 
         status: Optional[str] = None
-        if days_since > DIAS_INATIVO_ANTIGO or (days_since >= INACTIVE_MIN_DAYS and cadence_ratio >= INACTIVE_RATIO_THRESHOLD):
+        if days_since >= INACTIVE_MIN_DAYS and cadence_ratio >= INACTIVE_RATIO_THRESHOLD:
             status = CHURN_STATUS_INACTIVE
-        elif time_factor >= 0.75 or (days_since >= 35 and cadence_ratio >= 1.35):
+        elif cadence_ratio >= AT_RISK_RATIO_THRESHOLD:
             status = CHURN_STATUS_AT_RISK
 
         if status is None:
             continue
 
-        # Score de risco normalizado em 0..100
-        raw_score = min(100.0, (time_factor * 55.0) + (min(cadence_ratio, 3.0) * 15.0))
+        # Score de risco normalizado em 0..100 (INACTIVE: 80..100, AT_RISK: 45..79)
         if status == CHURN_STATUS_INACTIVE:
-            raw_score = max(raw_score, 80.0)
+            raw_score = 80.0 + min(20.0, (cadence_ratio - INACTIVE_RATIO_THRESHOLD) * 10.0)
+            risk_score = min(100, max(80, int(round(raw_score))))
         else:
-            raw_score = max(raw_score, 45.0)
-        risk_score = min(100, int(round(raw_score)))
+            raw_score = 45.0 + min(34.0, (cadence_ratio - AT_RISK_RATIO_THRESHOLD) * 35.0)
+            risk_score = min(79, max(45, int(round(raw_score))))
 
         results.append(
             SellerChurnItem(

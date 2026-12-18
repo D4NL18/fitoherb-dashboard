@@ -70,3 +70,23 @@ class CustomerOrderRecord:
     invoice_no: str
     order_date: date
     items: tuple
+
+
+@dataclass(frozen=True)
+class CampaignSellerProgressRecord:
+    """Progresso de um vendedor em uma campanha por fornecedor e período."""
+
+    seller_code: str
+    seller_name: str
+    revenue: float
+    positivation: int
+    units: float
+
+
+@dataclass(frozen=True)
+class CampaignTotalsRecord:
+    """Totais consolidados da equipe em uma campanha (positivação global sem dupla contagem)."""
+
+    revenue: float
+    positivation: int
+    units: float

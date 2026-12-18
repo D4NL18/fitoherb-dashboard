@@ -1,9 +1,10 @@
 """Schemas Pydantic v2 do módulo Área do Vendedor (envelope `{ data, meta }`)."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Generic, List, Literal, Optional, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 T = TypeVar("T")
 
@@ -221,8 +222,41 @@ class CrossSellOpportunitySchema(BaseModel):
     reason: str
 
 
+class CrossSellProductCustomerSchema(BaseModel):
+    customer_code: str
+    customer_name: str
+    score: float
+    related_to_name: str
+    reason: str
+
+
+class CrossSellRelatedProductSchema(BaseModel):
+    sku: str
+    product_name: str
+    supplier: str
+    unit_price: float
+    score: float
+    confidence: float = 0.0
+    lift: float = 0.0
+    reason: str
+
+
+class CrossSellProductSchema(BaseModel):
+    sku: str
+    product_name: str
+    supplier: str
+    unit_price: float
+    reason: str
+    related_to_name: str
+    related_products_count: int = 0
+    related_products: List[CrossSellRelatedProductSchema] = []
+    eligible_customers_count: int = 0
+    customers: List[CrossSellProductCustomerSchema] = []
+
+
 class SellerCrossSellData(BaseModel):
     opportunities: List[CrossSellOpportunitySchema]
+    products: Optional[List[CrossSellProductSchema]] = None
     # Só na listagem paginada: paginação e todos os fornecedores das oportunidades (filtro).
     pagination: Optional[PaginationSchema] = None
     suppliers: Optional[List[str]] = None
@@ -259,3 +293,34 @@ class PurchaseOrderSchema(BaseModel):
 class CustomerPurchasesData(BaseModel):
     customer: PurchaseCustomerSchema
     orders: List[PurchaseOrderSchema]
+
+
+# ------------------------------------------------------------------ /seller/campaigns/progress
+
+class CampaignProgressRequest(BaseModel):
+    start_date: date
+    end_date: date
+    suppliers: List[str] = Field(..., min_length=1)
+
+
+class CampaignSellerProgress(BaseModel):
+    seller_code: str
+    seller_name: str
+    revenue: float
+    positivation: int
+    units: float
+
+
+class CampaignTotals(BaseModel):
+    revenue: float
+    positivation: int
+    units: float
+
+
+class CampaignProgressData(BaseModel):
+    start_date: str
+    end_date: str
+    suppliers: List[str]
+    my_progress: Optional[CampaignSellerProgress] = None
+    sellers: List[CampaignSellerProgress] = Field(default_factory=list)
+    totals: Optional[CampaignTotals] = None

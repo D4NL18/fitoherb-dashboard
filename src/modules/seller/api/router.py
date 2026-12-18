@@ -3,18 +3,21 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from src.core.auth import AUTH_MODE_BASIC
+from src.core.hub_session import SELLER_ROLE, is_manager_or_admin
 from src.modules.seller.api import schemas as s
 from src.modules.seller.api.dependencies import (
+    get_request_principal,
     get_seller_service,
     is_seller_principal,
     require_admin_for_seller_list,
     resolve_seller_code,
 )
-from src.modules.seller.domain.exceptions import SellerDomainError
+from src.modules.seller.domain.exceptions import SellerDomainError, SellerForbiddenError
 from src.modules.seller.service.seller_service import SellerService, SellerServiceResult
 
 
@@ -207,7 +210,8 @@ def get_seller_cross_sell(
     page: Optional[int] = Query(default=None, ge=1, description="Habilita a paginação (1 = primeira página)"),
     page_size: int = Query(default=10, ge=1, le=100),
     supplier: Optional[str] = Query(default=None, max_length=80),
-    sort: Optional[Literal["customer", "product", "supplier", "price", "reason"]] = Query(default=None),
+    group_by: Optional[Literal["customer", "product"]] = Query(default=None),
+    sort: Optional[Literal["customer", "product", "supplier", "price", "reason", "customers_count", "related_count"]] = Query(default=None),
     direction: Literal["asc", "desc"] = Query(default="asc"),
     resolved_seller_code: str = Depends(resolve_seller_code),
     service: SellerService = Depends(get_seller_service),
@@ -220,8 +224,54 @@ def get_seller_cross_sell(
             page=page,
             page_size=page_size,
             supplier=supplier,
+            group_by=group_by,
             sort=sort,
             direction=direction,
         ),
         s.SellerCrossSellData,
+    )
+
+
+@seller_router.post(
+    "/campaigns/progress",
+    response_model=s.SellerEnvelope[s.CampaignProgressData],
+    summary="Progresso de campanha por fornecedores e período",
+)
+def get_campaign_progress(
+    body: s.CampaignProgressRequest,
+    request: Request,
+    service: SellerService = Depends(get_seller_service),
+):
+    principal = get_request_principal(request)
+    if principal is not None and principal.role == SELLER_ROLE:
+        own_code = (principal.cod_vendedor or "").strip().upper()
+        if not own_code:
+            raise SellerForbiddenError("Sessão de vendedor sem código de vendedor vinculado.")
+        return _wrap(
+            service.get_campaign_progress(
+                start_date=body.start_date,
+                end_date=body.end_date,
+                suppliers=body.suppliers,
+                seller_code=own_code,
+            ),
+            s.CampaignProgressData,
+        )
+
+    if principal is None or is_manager_or_admin(principal) or principal.method == AUTH_MODE_BASIC:
+        return _wrap(
+            service.get_campaign_progress(
+                start_date=body.start_date,
+                end_date=body.end_date,
+                suppliers=body.suppliers,
+                seller_code=None,
+            ),
+            s.CampaignProgressData,
+        )
+
+    raise HTTPException(
+        status_code=403,
+        detail={
+            "error": "Sem permissão para acessar a Área do Vendedor.",
+            "code": "AUT-002",
+        },
     )
