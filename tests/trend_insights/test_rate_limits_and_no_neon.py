@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.trend_insights.helpers import (
-    FLASH, HYDROGEN, PRICING_JSON, FakeClock, FakeLlm, make_evidence, make_llm_response, make_rig, make_settings,
+    FLASH, HELIUM, PRICING_JSON, FakeClock, FakeLlm, make_evidence, make_llm_response, make_rig, make_settings,
     mod, seed_budget,
 )
 
@@ -115,4 +115,4 @@ def test_every_llm_call_in_every_scenario_uses_only_allowed_models(scenario):
         seed_budget(rig, month=1.5)
         rig.clock.advance(61)
         rig.orch.generate(ev, caller_id="u", force=True)
-    assert rig.llm.calls and set(rig.llm.models) <= {HYDROGEN, FLASH}
+    assert rig.llm.calls and set(rig.llm.models) <= {HELIUM, FLASH}

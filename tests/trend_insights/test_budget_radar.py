@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.trend_insights.helpers import FLASH, HYDROGEN, PRICING_JSON, make_settings, mod
+from tests.trend_insights.helpers import FLASH, HELIUM, PRICING_JSON, make_settings, mod
 from tests.trend_insights.radar_helpers import day_count, ledger_doc, make_radar_rig, seed_ledger
 
 
@@ -17,16 +17,16 @@ def _exc():
 
 
 def test_radar_reservation_is_about_two_cents_and_never_prices_search():
-    amount = mod("domain.budget").reservation_amount(HYDROGEN, _table(), with_search=True, month_queries=0, kind="RADAR")
+    amount = mod("domain.budget").reservation_amount(HELIUM, _table(), with_search=True, month_queries=0, kind="RADAR")
     assert 0.015 <= amount <= 0.025
     # cota gratis esgotada: o radar nunca e pago de proposito, a reserva nao soma consultas
-    at_cap = mod("domain.budget").reservation_amount(HYDROGEN, _table(), with_search=True, month_queries=1500, kind="RADAR")
+    at_cap = mod("domain.budget").reservation_amount(HELIUM, _table(), with_search=True, month_queries=1500, kind="RADAR")
     assert at_cap == pytest.approx(amount)
 
 
 def test_reserve_and_settle_radar_updates_v3_ledger_fields():
     rig = make_radar_rig()
-    res = rig.ledger.reserve(HYDROGEN, with_search=True, kind="RADAR")
+    res = rig.ledger.reserve(HELIUM, with_search=True, kind="RADAR")
     assert res.kind == "RADAR" and 0.015 <= res.amount_usd <= 0.025
     rig.ledger.settle(res, cost_usd=0.0125, executed_queries=5)
     doc = ledger_doc(rig)
@@ -36,8 +36,8 @@ def test_reserve_and_settle_radar_updates_v3_ledger_fields():
 
 def test_diagnosis_settle_does_not_touch_radar_counters_and_release_does_not_count():
     rig = make_radar_rig()
-    rig.ledger.settle(rig.ledger.reserve(HYDROGEN, with_search=False), cost_usd=0.018, executed_queries=0)
-    rig.ledger.release(rig.ledger.reserve(HYDROGEN, with_search=True, kind="RADAR"))
+    rig.ledger.settle(rig.ledger.reserve(HELIUM, with_search=False), cost_usd=0.018, executed_queries=0)
+    rig.ledger.release(rig.ledger.reserve(HELIUM, with_search=True, kind="RADAR"))
     doc = ledger_doc(rig)
     assert doc.get("gastoRadarMes", 0) == 0 and doc.get("radaresNovosMes", 0) == 0 and doc["gastoMes"] == pytest.approx(0.018)
 
@@ -55,15 +55,15 @@ def test_ledger_enforces_radar_share_daily_limit_and_hard_cap(seed, denied):
     seed_ledger(rig, month=0.5, **seed)
     if denied:
         with pytest.raises(_exc().BudgetDenied):
-            rig.ledger.reserve(HYDROGEN, with_search=True, kind="RADAR")
+            rig.ledger.reserve(HELIUM, with_search=True, kind="RADAR")
     else:
-        rig.ledger.reserve(HYDROGEN, with_search=True, kind="RADAR")
+        rig.ledger.reserve(HELIUM, with_search=True, kind="RADAR")
 
 
 def test_hard_cap_does_not_block_diagnosis_without_search():
     rig = make_radar_rig()
     seed_ledger(rig, queries=1500)
-    rig.ledger.reserve(HYDROGEN, with_search=False)
+    rig.ledger.reserve(HELIUM, with_search=False)
 
 
 def test_hard_cap_reader_and_settings():
@@ -71,7 +71,7 @@ def test_hard_cap_reader_and_settings():
     seed_ledger(rig, queries=1500)
     assert rig.ledger.month_queries() == 1500
     s = make_settings()
-    assert s.hard_cap_queries == 1500 and s.model_radar == HYDROGEN
+    assert s.hard_cap_queries == 1500 and s.model_radar == HELIUM
     assert make_settings(GROUNDING_HARD_CAP_QUERIES=5).hard_cap_queries == 5
     assert make_settings(TREND_AI_MODEL_RADAR=FLASH).model_radar == FLASH
     for name, bad in (("GROUNDING_HARD_CAP_QUERIES", "-1"), ("GROUNDING_HARD_CAP_QUERIES", "x"),
@@ -140,12 +140,12 @@ def test_capacity_simulation_15_radars_gives_about_83_diagnoses_and_respects_cap
     for day in range(28):
         rig.clock.advance(24 * 3600)
         if day < 15:
-            res = rig.ledger.reserve(HYDROGEN, with_search=True, kind="RADAR")
+            res = rig.ledger.reserve(HELIUM, with_search=True, kind="RADAR")
             rig.ledger.settle(res, cost_usd=0.0144, executed_queries=5)
             radars += 1
         while True:
             try:
-                res = rig.ledger.reserve(HYDROGEN, with_search=False)
+                res = rig.ledger.reserve(HELIUM, with_search=False)
             except exc.BudgetDenied:
                 break
             rig.ledger.settle(res, cost_usd=0.0191, executed_queries=0)

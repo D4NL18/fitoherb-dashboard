@@ -4,7 +4,7 @@ Testes Unitários de IA Sob Demanda para Sazonalidade v2 (P-170 a P-172; ADR-010
 Cobre T-07 e T-08:
 - Allowlist estrita zero PII / zero dados financeiros absolutos no prompt.
 - Sanitização anti-prompt-injection nos campos textuais do ERP (descrição, fornecedor, tipo).
-- Cliente Gemini (`gemini-4-hydrogen` default) com header `x-goog-api-key` (nunca na URL),
+- Cliente Gemini (`gemini-helium` default) com header `x-goog-api-key` (nunca na URL),
   Google Search Grounding (`tools: [{"google_search": {}}]`), strip de fences markdown e
   extração deduplicada (máx. 8) de fontes de `groundingMetadata.groundingChunks[].web`.
 - Ausência de API key, timeout, HTTP != 200 e JSON inválido -> `SeasonalityAiUnavailableError` (`SEA-004`).
@@ -168,11 +168,11 @@ def test_t07_prompt_sanitizes_control_chars_tags_and_long_injection_text():
 
 
 # ---------------------------------------------------------------------------
-# T-08: Cliente Gemini (gemini-4-hydrogen), Grounding, Cache 24h, Cooldown 60s e Erros
+# T-08: Cliente Gemini (gemini-helium), Grounding, Cache 24h, Cooldown 60s e Erros
 # ---------------------------------------------------------------------------
 
 def test_t08_gemini_client_default_model_header_auth_and_grounding_sources(monkeypatch):
-    """T-08 (DA-04): Gemini default usa gemini-4-hydrogen, header x-goog-api-key, google_search e extrai fontes deduplicadas (máx 8)."""
+    """T-08 (DA-04): Gemini default usa gemini-helium, header x-goog-api-key, google_search e extrai fontes deduplicadas (máx 8)."""
     # Arrange
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key-123")
@@ -212,14 +212,14 @@ def test_t08_gemini_client_default_model_header_auth_and_grounding_sources(monke
     output = asyncio.run(client.generate_insights("sys prompt", "user prompt"))
 
     # Assert
-    assert "gemini-4-hydrogen:generateContent" in captured_request["url"]
+    assert "gemini-helium:generateContent" in captured_request["url"]
     assert "test-secret-key-123" not in captured_request["url"]
     assert captured_request["headers"].get("x-goog-api-key") == "test-secret-key-123"
     assert captured_request["body"]["generationConfig"]["temperature"] == 0.1
     assert captured_request["body"]["generationConfig"]["maxOutputTokens"] == seasonality_ai_client.LLM_MAX_OUTPUT_TOKENS
     assert captured_request["body"]["tools"] == [{"google_search": {}}]
 
-    assert output.modelo == "gemini-4-hydrogen"
+    assert output.modelo == "gemini-helium"
     assert output.payload.perfil_produto.resumo.startswith("Extrato fluido")
     assert len(output.fontes) == 8
     assert len({f.url for f in output.fontes}) == 8
@@ -275,7 +275,7 @@ def test_t08_ai_service_cache_24h_and_force_refresh_cooldown_60s(monkeypatch):
         return seasonality_ai_client.AiClientResult(
             payload=seasonality_ai_client.SeasonalityAiPayloadSchema.model_validate(_valid_llm_json()),
             fontes=[seasonality_ai_client.AiSourceItem(titulo="Fiocruz", url="https://info.gripe.fiocruz.br/")],
-            modelo="gemini-4-hydrogen",
+            modelo="gemini-helium",
         )
 
     res = _make_sample_result(sku=1042, forca=STRENGTH_STRONG)

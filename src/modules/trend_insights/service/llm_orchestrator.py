@@ -1,7 +1,7 @@
 """
 Orquestrador da geracao com IA (P-174.1, ordem da arquitetura 15.8): kill-switch -> cache -> gates -> orcamento
 -> trava local -> limite de pedidos -> trava entre instancias -> RADAR (fresco, gerado com single-flight, `stale` ou
-`SEM_RADAR`) -> diagnostico (Hydrogen, depois uma chamada ao Flash sem ferramentas e com o mesmo radar) -> template.
+`SEM_RADAR`) -> diagnostico (Helium, depois uma chamada ao Flash sem ferramentas e com o mesmo radar) -> template.
 IA indisponivel, desligada, sem orcamento ou reprovada na validacao NUNCA e erro: devolve o resumo por template
 (custo zero), e o template traz o radar existente SOMENTE LEITURA. A chave do cache do diagnostico NAO inclui o radar.
 Excecoes inesperadas propagam, mas a trava e a reserva sao sempre liberadas.

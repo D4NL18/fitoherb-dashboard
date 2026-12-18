@@ -13,9 +13,9 @@
 
 **P-152 · Convenção numérica.** Receitas e entradas positivas; custos, despesas e saídas negativos. Valores em R$ com `Decimal`, arredondamento `ROUND_HALF_UP` a 2 casas. Agregação no SQL com `CAST(... AS DECIMAL(18,2))`, porque os campos `real` do ERP são de 32 bits. Tolerância de reconciliação padrão: R$ 1,00 por controle, configurável.
 
-**P-153 · De-para de classificação e revisão automática por IA (`gemini-4-hydrogen`).** A classificação segue duas camadas ordenadas, unificadas para **Fluxo de Caixa, DRE e Balanço**:
+**P-153 · De-para de classificação e revisão automática por IA (`gemini-helium`).** A classificação segue duas camadas ordenadas, unificadas para **Fluxo de Caixa, DRE e Balanço**:
 1. **Camada determinística (prioritária):** mapeamento `Historico`/`CCusto`/natureza → linha da demonstração, combinando `config/finance_mapping.json` (base no Git) + overlay de aprovações persistido no **GCS (Cloud Storage)** (ADR-009 D2).
-2. **Camada assistida por LLM automática sob mudança (`gemini-4-hydrogen`, fallback `gemini-3.8-flash`, ADR-009 D9):** disparada **automaticamente ao abrir o Financeiro** em segundo plano (sem botão manual), mas **aciona a LLM estritamente quando houver chaves pendentes novas ou com descrição/tipo alterados**. Sugestões geradas ficam em cache persistente por fingerprint sanitizado `(chave, descricao_sanitizada, tipo_movimento)` (GCS/local), garantindo **zero chamadas e zero tokens** em reaberturas enquanto nada mudar ou quando não houver pendências. Agrupa entradas sem mapeamento por chave distinta (nunca título a título) e envia em lotes de até 30 chaves (`temperature=0.0`, `thinkingLevel=LOW`, saída JSON validada, lista fechada de grupos/linhas válidas). O retorno informa `linha_destino`, `confianca` (`ALTA` | `MEDIA` | `BAIXA`) e `justificativa`.
+2. **Camada assistida por LLM automática sob mudança (`gemini-helium`, fallback `gemini-3.8-flash`, ADR-009 D9):** disparada **automaticamente ao abrir o Financeiro** em segundo plano (sem botão manual), mas **aciona a LLM estritamente quando houver chaves pendentes novas ou com descrição/tipo alterados**. Sugestões geradas ficam em cache persistente por fingerprint sanitizado `(chave, descricao_sanitizada, tipo_movimento)` (GCS/local), garantindo **zero chamadas e zero tokens** em reaberturas enquanto nada mudar ou quando não houver pendências. Agrupa entradas sem mapeamento por chave distinta (nunca título a título) e envia em lotes de até 30 chaves (`temperature=0.0`, `thinkingLevel=LOW`, saída JSON validada, lista fechada de grupos/linhas válidas). O retorno informa `linha_destino`, `confianca` (`ALTA` | `MEDIA` | `BAIXA`) e `justificativa`.
 - **Revisão humana obrigatória:** sugestões são exibidas com selo **"Sugerido por IA (pendente de aprovação)"**; ao aprovar na tela, a regra é gravada no overlay GCS e passa a ser determinística (zero custo futuro).
 - Itens não aprovados, com confiança `BAIXA`, ou em caso de indisponibilidade/timeout do LLM permanecem em **"Não classificado"** (nunca bloqueiam o cálculo). Se "Não classificado" passar de **2%** do total do período, a tela mostra alerta. *(2% é premissa proposta, a validar.)*
 
@@ -56,7 +56,7 @@ Margem Bruta = Lucro Bruto ÷ ROL. Margem EBITDA = EBITDA ÷ ROL.
 | Obrigações fiscais | módulo fiscal | *H6* |
 | **PL gerencial** | **Ativo − Passivo (resíduo)** | rotulado como resíduo |
 
-*Nota sobre entradas sem classificação no Balanço:* contas, títulos ou movimentações sem grupo definido no ERP passam pelo fallback de classificação via `gemini-4-hydrogen` (P-153), com rastreabilidade na UI e opção de consolidação definitiva no `finance_mapping.yaml`.
+*Nota sobre entradas sem classificação no Balanço:* contas, títulos ou movimentações sem grupo definido no ERP passam pelo fallback de classificação via `gemini-helium` (P-153), com rastreabilidade na UI e opção de consolidação definitiva no `finance_mapping.yaml`.
 
 **P-163 · Posição em data e PDD.** Saldo de título em data `T` = valor original − liquidações até `T`. PDD gerencial por faixa de atraso (aging), com percentuais configuráveis. *Proposta inicial a validar com finanças:* 1–30d 1%, 31–90d 5%, 91–180d 30%, >180d 100%.
 
@@ -66,7 +66,7 @@ Margem Bruta = Lucro Bruto ÷ ROL. Margem EBITDA = EBITDA ÷ ROL.
 
 ## Bloco E — Governança
 
-**P-165 · Acesso, privacidade, IA segura e logs.** API devolve só valores agregados. Nenhum CPF/CNPJ nem código de cliente/fornecedor no MVP, e nenhum corpo de requisição ou resposta em log. No fallback de classificação por LLM (`gemini-4-hydrogen`), aplica-se allowlist estrita de metadados sanitizados (remoção de padrões de CPF/CNPJ/e-mail/telefone e exclusão de nomes de clientes/fornecedores e valores nominais), encapsulamento `<erp_entry_data>` com `system_instruction` imutável anti-prompt-injection e limite rígido de tamanho de entrada. Drill-down nominal exige parecer do `privacy_officer` e controle de acesso aprovado (D8).
+**P-165 · Acesso, privacidade, IA segura e logs.** API devolve só valores agregados. Nenhum CPF/CNPJ nem código de cliente/fornecedor no MVP, e nenhum corpo de requisição ou resposta em log. No fallback de classificação por LLM (`gemini-helium`), aplica-se allowlist estrita de metadados sanitizados (remoção de padrões de CPF/CNPJ/e-mail/telefone e exclusão de nomes de clientes/fornecedores e valores nominais), encapsulamento `<erp_entry_data>` com `system_instruction` imutável anti-prompt-injection e limite rígido de tamanho de entrada. Drill-down nominal exige parecer do `privacy_officer` e controle de acesso aprovado (D8).
 
 ---
 

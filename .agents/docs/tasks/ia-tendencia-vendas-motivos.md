@@ -9,7 +9,7 @@
 | **Faixa de regras reservada** | `P-150` em diante (P-128..P-138 = canibalização, P-139..P-149 = produto novo) |
 | **Prefixo de erro** | `TIA-XXX` (Tendência · IA) |
 | **ADR previsto** | `ADR-009-diagnostico-tendencia-ia.md` (ADR-007 = canibalização, ADR-008 = produto novo) |
-| **Modelos** | Google **Gemini 4 Hydrogen** (padrão, barato e rápido) e **Gemini 4 Neon** (escalonamento para casos difíceis) |
+| **Modelos** | Google **Gemini Helium** (padrão, barato e rápido) e **Gemini 4 Neon** (escalonamento para casos difíceis) |
 
 ### O que mudou da v1 para a v2
 1. **"Produto semelhante" passa a ter uma fonte única:** o **Índice de Afinidade Semântica** (`analytics/domain/product_affinity.py` + `service/product_affinity_service.py`), em produção desde a F6 (#13) e já adotado pelo Produto Novo. A v1 usava "mesmo `Tipo`" e a similaridade TF-IDF própria do F2, que foi removida.
@@ -140,7 +140,7 @@ O Cloud Run escala para zero e o disco é efêmero.
 - **Índice de afinidade (pré-requisito, tarefa 7.0):** hoje salvo em `data/cache/product_affinity_index.json` no container e sincronizado por um laço às 00:00 dentro do processo; com escala para zero, ele some e o laço não roda. Proposta: gravar/ler o JSON no mesmo bucket e disparar o sincronismo por **Cloud Scheduler** chamando a rota de sync. Isso também beneficia a F6 e o F2. Precisa do aval do dono da F6 (Q-8).
 
 ### 3.6 Camada de IA (Gemini 4)
-- **Modelo padrão:** `gemini-4-hydrogen`. **Escalonamento** para `gemini-4-neon` quando resíduo > 50% da variação **e** variação relevante (ex.: ≥ R$ 5 mil ou top 20 do ranking), ou com "análise aprofundada". IDs em variável de ambiente (`TREND_AI_MODEL_DEFAULT`, `TREND_AI_MODEL_DEEP`).
+- **Modelo padrão:** `gemini-helium`. **Escalonamento** para `gemini-4-neon` quando resíduo > 50% da variação **e** variação relevante (ex.: ≥ R$ 5 mil ou top 20 do ranking), ou com "análise aprofundada". IDs em variável de ambiente (`TREND_AI_MODEL_DEFAULT`, `TREND_AI_MODEL_DEEP`).
 - **Busca externa:** *grounding* com Google Search da API do Gemini. O backend monta as consultas a partir de **função primária e categoria da galeria** (ex.: "creatina preço matéria-prima 2026"), fornecedor, UFs com maior variação, período e o diagnóstico de mercado (§3.3). Fontes voltam como citações (URL, título, data).
 - **Saída estruturada obrigatória** (JSON Schema + Pydantic):
   `{ direcao, diagnosticoMercado, resumo, fatores: [{ tipo, sentido, parcelaEstimada?, confianca, evidenciaInterna?, fontes[] }], impactoEmOutrosProdutos[], hipotesesNaoConfirmadas[], recomendacoes[] }`.
@@ -158,12 +158,12 @@ O Cloud Run escala para zero e o disco é efêmero.
 - Se já existe diagnóstico no GCS para a mesma chave, o painel mostra o salvo (com a data em que foi gerado) e o botão vira "Gerar de novo", que pede confirmação. "Análise aprofundada" (Neon) é um botão separado, também explícito.
 - O botão fica desabilitado enquanto uma geração está em andamento (sem clique duplo) e o backend ignora pedidos repetidos para a mesma chave enquanto houver um em voo.
 - Teto diário por variável de ambiente (`TREND_AI_DAILY_BUDGET_USD`); ao atingir, só a cascata. Limite por usuário/minuto.
-- Estimativa grosseira (preços de terceiros, confirmar na doc do Google): ~3–5 mil tokens de entrada + busca + ~1 mil de saída → **centavos de dólar por diagnóstico no Hydrogen**, cerca do dobro no Neon, mais a tarifa do grounding.
+- Estimativa grosseira (preços de terceiros, confirmar na doc do Google): ~3–5 mil tokens de entrada + busca + ~1 mil de saída → **centavos de dólar por diagnóstico no Helium**, cerca do dobro no Neon, mais a tarifa do grounding.
 - **Sem lote noturno nem pré-geração** (descartado pelo usuário).
 
 > **Revisão de custo (2026-11-24, decisão do usuário) — prevalece sobre o texto acima e sobre §3.6/§3.9:**
-> - **Neon removido.** Modelo único `gemini-4-hydrogen`; sem escalonamento automático, sem botão "Análise aprofundada" (`deep`).
-> - **Fallback de modelo:** `gemini-3.8-flash` (só por falha de infraestrutura do Hydrogen). Preços oficiais (por 1M): Hydrogen US$ 1,50/7,50; Flash US$ 0,75/3,75 até 31/12/2026 e US$ 1,50/7,50 depois.
+> - **Neon removido.** Modelo único `gemini-helium`; sem escalonamento automático, sem botão "Análise aprofundada" (`deep`).
+> - **Fallback de modelo:** `gemini-3.8-flash` (só por falha de infraestrutura do Helium). Preços oficiais (por 1M): Helium US$ 1,50/7,50; Flash US$ 0,75/3,75 até 31/12/2026 e US$ 1,50/7,50 depois.
 > - **Teto: US$ 2,00/mês** no total (LLM + grounding + infra). Teto de LLM no livro: US$ 1,80/mês; diário US$ 0,20. Fornecedor: Vertex AI. A IA não escreve números (só marcadores).
 > - **Custo por geração:** ~US$ 0,014 (sem grounding) a ~0,018 (com grounding na cota grátis); ~0,046 se o grounding fosse cobrado. Capacidade: **~100 gerações/mês** (~55 no pior caso). Cache hit e resumo por template custam US$ 0.
 > - **Como:** cache GCS compartilhado por `evidenceHash`, single-flight, pacote de 8 mil caracteres, saída curta, `thinking low`, grounding só por gate determinístico (≤ 2 consultas), template sem LLM para variação não explicável, livro de gastos no GCS, kill-switch e Billing Budget de US$ 2. Cache de contexto do Gemini **não compensa**. Detalhe e cálculos: `.agents/docs/architecture/trend-insights-llm.md` §14.
@@ -193,7 +193,7 @@ Envelope `data`/`meta`, camelCase, erros `TIA-001..` (ex.: `TIA-001` parâmetros
 ### 3.10 Orquestração do LLM: sem LangChain e sem LangGraph (decisão 2026-11-24)
 Avaliado com as skills `langchain-expert` e `langgraph-expert`. **Decisão: SDK oficial `google-genai` atrás de uma interface própria (`LlmClient` em `llm/gemini_client.py`), com o fluxo em Python puro.**
 
-O fluxo da F7 é curto e fixo: `evidências → cache? → montar prompt → Gemini (Hydrogen) → validar schema → [1 nova tentativa | escalar Neon] → gravar | fallback`. Uma chamada de LLM por diagnóstico, sem conversa, sem RAG e sem agentes.
+O fluxo da F7 é curto e fixo: `evidências → cache? → montar prompt → Gemini (Helium) → validar schema → [1 nova tentativa | escalar Neon] → gravar | fallback`. Uma chamada de LLM por diagnóstico, sem conversa, sem RAG e sem agentes.
 
 | Critério | LangChain | LangGraph | SDK direto |
 | :--- | :--- | :--- | :--- |
@@ -220,7 +220,7 @@ O fluxo da F7 é curto e fixo: `evidências → cache? → montar prompt → Gem
 | :-: | :--- | :--- |
 | **7.0** | (a) Merge de `origin/main` nesta worktree. (b) Documentar as regras do Índice de Afinidade (lacuna na doc da F6). (c) Índice de afinidade persistido no GCS + Cloud Scheduler (Q-8) | Nada; (c) depende de Q-8 |
 | **7.1** | Motor de Evidências sem IA: janelas, migração nas janelas da Tendência, grupo afim, cascata completa (incluindo canibalização mesmo × outro fornecedor e lançamento afim); rota `GET`; testes sintéticos | 7.0 (a) |
-| **7.2** | Cliente Gemini (Hydrogen/Neon), prompts versionados, grounding, schema, antialucinação, GCS, teto de gasto; rota `POST /generate` | 7.1 |
+| **7.2** | Cliente Gemini (Helium/Neon), prompts versionados, grounding, schema, antialucinação, GCS, teto de gasto; rota `POST /generate` | 7.1 |
 | **7.3** | Frontend: painel "Por que?", cascata, grupo afim, diagnóstico e fontes | 7.1 (cascata) e 7.2 (IA) |
 | **7.4** | Visão por fornecedor (canibalização interna do portfólio do fornecedor) | 7.1 |
 | **7.5** | Avaliação com 30–50 casos reais rotulados pelo time comercial: concordância do fator principal, taxa de fontes válidas, precisão do diagnóstico mercado × concorrência | 7.2 |
@@ -267,7 +267,7 @@ Produto Novo (F2) **não bloqueia** nenhuma fase. Quando chegar ao `main`, a F7 
 - **Base curta (~23 meses):** sazonalidade com no máximo 2 ciclos e janela de 12 meses quase sempre sem base anterior.
 - **Sem histórico de estoque:** ruptura passada não é mensurável (Q-5).
 - **Correlação ≠ causa:** fatores externos sempre aparecem como "possível" com fonte, e o resíduo mostra quanto ficou sem explicação numérica.
-- **Modelos recém-lançados (Hydrogen 12/11/2026, Neon 18/11/2026):** confirmar ID, preço, grounding e saída estruturada na documentação oficial do Google antes da Etapa 3; cliente atrás de interface para trocar de modelo.
+- **Modelos recém-lançados (Helium 12/11/2026, Neon 18/11/2026):** confirmar ID, preço, grounding e saída estruturada na documentação oficial do Google antes da Etapa 3; cliente atrás de interface para trocar de modelo.
 
 ---
 
@@ -276,7 +276,7 @@ Produto Novo (F2) **não bloqueia** nenhuma fase. Quando chegar ao `main`, a F7 
 | # | Pergunta | Recomendação |
 | :-: | :--- | :--- |
 | Q-1 | ~~Diagnóstico sob demanda ou também em lote noturno?~~ | **Decidido (2026-11-24):** só ao apertar o botão "Gerar análise com IA"; sem lote |
-| Q-2 | Hydrogen padrão, Neon no escalonamento/"análise aprofundada" | ~~Aprovado~~ **Revisado (2026-11-24): só Hydrogen; Neon removido; `gemini-3.8-flash` como fallback** |
+| Q-2 | Helium padrão, Neon no escalonamento/"análise aprofundada" | ~~Aprovado~~ **Revisado (2026-11-24): só Helium; Neon removido; `gemini-3.8-flash` como fallback** |
 | Q-3 | Diagnósticos em GCS | **Aprovado (2026-11-24)** |
 | Q-4 | Teto de gasto com IA | ~~US$ 30/mês~~ **Revisado (2026-11-24): US$ 2,00/mês no total**, configurável por variável de ambiente. Neon removido; Flash como fallback (§3.7) |
 | Q-5 | Histórico de estoque no ERP | **Aprovado (2026-11-24):** verificar com `/banco` na Etapa 3; até lá a regra assume só estoque atual |

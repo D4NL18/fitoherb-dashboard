@@ -13,7 +13,7 @@
 | `FIN-001` | `400` | Parâmetros de período inválidos (`from > to`, janela > 24 meses ou formato de data inválido). |
 | `FIN-002` | `400` | Cenário ou regime tributário inválido (`nominal`/`conservador`; `presumido`/`real`/`simples`). |
 | `FIN-003` | `400` | Payload de aprovação de classificação inválido (linha destino fora do plano gerencial permitido). |
-| `FIN-004` | `503` | Provedor LLM (`gemini-4-hydrogen`) indisponível ou timeout ao sugerir classificações. |
+| `FIN-004` | `503` | Provedor LLM (`gemini-helium`) indisponível ou timeout ao sugerir classificações. |
 | `FIN-005` | `503` | Banco de dados SQL Server do ERP indisponível. |
 | `FIN-006` | `500` | Erro interno inesperado (sem exposição de stacktrace). |
 
@@ -217,7 +217,7 @@ Retorna indicadores de Capital de Giro em janela de 90 dias (`P-164`).
 - **Resposta `200 OK`:** `pmrDias`, `pmpDias`, `pmeDias`, `cicloOperacionalDias`, `cicloFinanceiroDias`, `ncg`, `ativoCirculanteOperacional`, `passivoCirculanteOperacional`.
 
 ### 2.6 `GET /api/v1/finance/reconciliation`
-Retorna controles de reconciliação (`P-159`, `P-161`, `P-153`) e lista de chaves do ERP sem classificação (candidatas ao classificador `gemini-4-hydrogen`).
+Retorna controles de reconciliação (`P-159`, `P-161`, `P-153`) e lista de chaves do ERP sem classificação (candidatas ao classificador `gemini-helium`).
 
 - **Query params:** `from` (`YYYY-MM`), `to` (`YYYY-MM`), `company` (`int`, padrão `1`).
 - **Resposta `200 OK`:**
@@ -227,7 +227,7 @@ Retorna controles de reconciliação (`P-159`, `P-161`, `P-153`) e lista de chav
   - `chavesPendentes`: lista de chaves distintas sem mapeamento (`chave`, `fonte`: `HISTORICO`|`CCUSTO`, `codigo`, `descricaoSanitizada`, `tipoMovimento`, `ocorrencias`, `valorTotalAbsoluto`).
 
 ### 2.7 `POST /api/v1/finance/classifications/suggest`
-Aciona **sob demanda** o classificador **`gemini-4-hydrogen`** (`ADR-009 D9`, `P-153`, `P-165`) em batch para chaves sem classificação.
+Aciona **sob demanda** o classificador **`gemini-helium`** (`ADR-009 D9`, `P-153`, `P-165`) em batch para chaves sem classificação.
 
 - **Body:**
   ```json
@@ -241,7 +241,7 @@ Aciona **sob demanda** o classificador **`gemini-4-hydrogen`** (`ADR-009 D9`, `P
   ```json
   {
     "data": {
-      "modelo": "gemini-4-hydrogen",
+      "modelo": "gemini-helium",
       "sugestoes": [
         {
           "chave": "HISTORICO:20112",

@@ -98,7 +98,7 @@ export const DIAGNOSIS: AiDiagnosis = {
   recomendacoes: ['Comparar o preço com o concorrente.'],
   sugestoesBuscaHtml: null,
   origem: 'llm',
-  modelo: 'gemini-4-hydrogen',
+  modelo: 'gemini-helium',
   geradoEm: '2026-11-24T14:10:27.530Z',
   promptVersion: 'tia-v2',
 };
@@ -112,7 +112,7 @@ export function makeMeta(ia: Partial<InsightAiState> = {}): InsightMeta {
 }
 
 export function makeGenMeta(over: Partial<GenerateMeta> = {}): GenerateMeta {
-  return { ...makeMeta(), origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-4-hydrogen', geradoEm: DIAGNOSIS.geradoEm, ...over };
+  return { ...makeMeta(), origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-helium', geradoEm: DIAGNOSIS.geradoEm, ...over };
 }
 
 export function makeResponse(data: Partial<ProductInsight>, meta: Partial<GenerateMeta>): GenerateInsightResponse {

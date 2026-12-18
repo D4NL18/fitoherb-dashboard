@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from tests.trend_insights.helpers import (
-    BRT, HYDROGEN, FakeClock, FakeLease, FakeObjectStore, Rig, make_llm_response, make_settings, mod,
+    BRT, HELIUM, FakeClock, FakeLease, FakeObjectStore, Rig, make_llm_response, make_settings, mod,
     valid_llm_text,
 )
 
@@ -66,7 +66,7 @@ def radar_doc(*, slug: str = DEFAULT_SLUG, termo: str = DEFAULT_TERMO, tipo: str
                 "dataPublicacao": source_date, "origemData": origem_data if source_date else "SEM_DATA"}]
     return {
         "geradoEm": (now - timedelta(days=age_days)).isoformat(),
-        "modelo": HYDROGEN,
+        "modelo": HELIUM,
         "assunto": {"slug": slug, "termo": termo, "tipo": tipo},
         "mesBase": base_month,
         "dimensoes": dims,
@@ -107,7 +107,7 @@ def valid_radar_text(dims: Optional[List[Dict[str, Any]]] = None, **top) -> str:
     return json.dumps(body)
 
 
-def make_radar_response(text: Optional[str] = None, *, model: str = HYDROGEN, queries: int = 5,
+def make_radar_response(text: Optional[str] = None, *, model: str = HELIUM, queries: int = 5,
                         citations: Optional[List[Any]] = None, input_tokens: int = 3300, output_tokens: int = 600,
                         thinking_tokens: int = 400):
     client = mod("llm.client")

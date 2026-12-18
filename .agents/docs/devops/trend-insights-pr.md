@@ -49,7 +49,7 @@ Dados: o bucket só tem agregados (sem dado de cliente) e expira sozinho; apagar
 
 ```markdown
 ## Resumo
-Painel "Por que?" na Tendência de Vendas: cascata determinística de fatores (sazonal, preço, lançamento/canibalização, migração de clientes, regional) e diagnóstico em texto por IA (Vertex AI, Gemini 4 Hydrogen, fallback Gemini 3.8 Flash), gerado só por botão, com teto de US$ 2/mês, cache por `evidenceHash` e resumo por template quando a IA não pode rodar.
+Painel "Por que?" na Tendência de Vendas: cascata determinística de fatores (sazonal, preço, lançamento/canibalização, migração de clientes, regional) e diagnóstico em texto por IA (Vertex AI, Gemini Helium, fallback Gemini 3.8 Flash), gerado só por botão, com teto de US$ 2/mês, cache por `evidenceHash` e resumo por template quando a IA não pode rodar.
 Também move o índice de afinidade para o GCS e troca o cron do processo por Cloud Scheduler (OIDC).
 
 ## Tipo / Triagem

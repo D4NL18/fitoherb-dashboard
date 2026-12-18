@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tests.trend_insights.helpers import FORBIDDEN_COST_KEYS, HYDROGEN, collect_keys, make_evidence, make_llm_response, mod
+from tests.trend_insights.helpers import FORBIDDEN_COST_KEYS, HELIUM, collect_keys, make_evidence, make_llm_response, mod
 from tests.trend_insights.radar_helpers import (
     COST_DIM, DIMENSIONS, RoutedLlm, avaliacao, make_radar_rig, plant_radar, seed_ledger, valid_diag_text,
 )
@@ -163,7 +163,7 @@ def test_health_has_radar_block_and_radar_model():
     client = _app(rig)
     client.post(GEN, json=BODY)
     data = client.get(BASE + "/health").json()["data"]
-    assert data["ia"]["modeloRadar"] == HYDROGEN and data["ia"]["promptVersion"] == "tia-v3"
+    assert data["ia"]["modeloRadar"] == HELIUM and data["ia"]["promptVersion"] == "tia-v3"
     assert data["radar"] == {"radarVersion": "radar-v1", "radaresEmCache": 1, "radaresGeradosMes": 1}
 
 

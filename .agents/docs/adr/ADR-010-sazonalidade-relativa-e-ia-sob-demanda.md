@@ -40,8 +40,8 @@
 
 ### DA-04 — Isolamento da Camada LLM em Adapter Assíncrono via `httpx.AsyncClient`
 - Usa `httpx>=0.27.0` já presente em `requirements.txt` (zero novas dependências pesadas, menor cold start e mockabilidade trivial com `httpx.MockTransport`).
-- Padrão aprovado no Checkpoint: **Google Gemini (`gemini-4-hydrogen`) com Google Search Grounding** (`tools: [{"google_search": {}}]`, header `x-goog-api-key` nunca na URL) + suporte opcional a **OpenAI** via `LLM_PROVIDER`.
-- Variáveis de ambiente padronizadas: `LLM_PROVIDER` (`gemini`), `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-4-hydrogen`), `GEMINI_ENABLE_SEARCH` (`true`), `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_REQUEST_TIMEOUT_SECONDS`, `LLM_CACHE_TTL_HOURS`, `LLM_REANALYZE_COOLDOWN_SECONDS`.
+- Padrão aprovado no Checkpoint: **Google Gemini (`gemini-helium`) com Google Search Grounding** (`tools: [{"google_search": {}}]`, header `x-goog-api-key` nunca na URL) + suporte opcional a **OpenAI** via `LLM_PROVIDER`.
+- Variáveis de ambiente padronizadas: `LLM_PROVIDER` (`gemini`), `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-helium`), `GEMINI_ENABLE_SEARCH` (`true`), `OPENAI_API_KEY`, `OPENAI_MODEL`, `LLM_REQUEST_TIMEOUT_SECONDS`, `LLM_CACHE_TTL_HOURS`, `LLM_REANALYZE_COOLDOWN_SECONDS`.
 - Regra de elegibilidade aprovada no Checkpoint: Investigação por IA habilitada **apenas para produtos com força `MODERADA` ou `FORTE`** (backend valida e retorna `400 SEA-002` para `FRACA`/`INSUFICIENTE`; frontend exibe estado informativo/desabilitado).
 - `temperature = 0.1`, validação estrita Pydantic v2, fontes extraídas de `groundingMetadata.groundingChunks[].web`, erros traduzidos para `SEA-004` (503) e `SEA-005` (429).
 

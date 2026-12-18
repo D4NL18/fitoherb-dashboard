@@ -11,7 +11,7 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional
 
-MODELS = ("gemini-3.8-flash", "gemini-4-hydrogen")
+MODELS = ("gemini-3.8-flash", "gemini-helium")
 COST_LIMIT_USD = 0.10
 MAX_OUTPUT = 1500
 SDK_USAGE_FIELDS = ("prompt_token_count", "candidates_token_count", "thoughts_token_count",

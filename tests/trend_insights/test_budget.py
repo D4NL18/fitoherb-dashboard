@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 
 from tests.trend_insights.helpers import (
-    FLASH, HYDROGEN, PRICING_JSON, FakeClock, FakeObjectStore, budget_path, make_rig, make_settings, mod, seed_budget,
+    FLASH, HELIUM, PRICING_JSON, FakeClock, FakeObjectStore, budget_path, make_rig, make_settings, mod, seed_budget,
 )
 
 
@@ -23,7 +23,7 @@ def _table():
 
 def test_cost_is_tokens_plus_billable_queries():
     p = _pricing()
-    base = dict(model_id=HYDROGEN, usage=_usage(), pricing=_table(), on_date=datetime(2026, 11, 24).date(),
+    base = dict(model_id=HELIUM, usage=_usage(), pricing=_table(), on_date=datetime(2026, 11, 24).date(),
                 free_queries=1500)
     # 4000*1,5/1e6 + (800+300)*7,5/1e6 = 0,006 + 0,00825
     assert p.compute_cost(executed_queries=0, month_queries_before=0, **base) == pytest.approx(0.01425)
@@ -42,15 +42,15 @@ def test_flash_price_changes_on_2027_01_01():
 
 
 def test_pricing_only_knows_the_two_allowed_models():
-    assert set(_table().model_ids()) == {HYDROGEN, FLASH}
+    assert set(_table().model_ids()) == {HELIUM, FLASH}
 
 
 def test_reservation_estimate_values():
     est = mod("domain.budget").reservation_amount
     t = _table()
-    assert est(HYDROGEN, t, with_search=False, month_queries=0) == pytest.approx(0.03075, abs=1e-5)
-    assert est(HYDROGEN, t, with_search=True, month_queries=0) == pytest.approx(0.03075, abs=1e-5)
-    assert est(HYDROGEN, t, with_search=True, month_queries=1499) == pytest.approx(0.07275, abs=1e-5)
+    assert est(HELIUM, t, with_search=False, month_queries=0) == pytest.approx(0.03075, abs=1e-5)
+    assert est(HELIUM, t, with_search=True, month_queries=0) == pytest.approx(0.03075, abs=1e-5)
+    assert est(HELIUM, t, with_search=True, month_queries=1499) == pytest.approx(0.07275, abs=1e-5)
 
 
 @pytest.mark.parametrize("month,day,level", [
@@ -68,7 +68,7 @@ def _ledger(rig=None):
 
 def test_reserve_then_settle_accounts_real_cost_and_clears_reservation():
     rig, ledger = _ledger()
-    res = ledger.reserve(HYDROGEN, with_search=False)
+    res = ledger.reserve(HELIUM, with_search=False)
     doc = rig.objects.objects[budget_path(rig.clock)]
     assert len(doc["reservado"]) == 1
     ledger.settle(res, cost_usd=0.014, executed_queries=2)
@@ -79,18 +79,18 @@ def test_reserve_then_settle_accounts_real_cost_and_clears_reservation():
 
 def test_release_returns_reservation_without_spending():
     rig, ledger = _ledger()
-    ledger.release(ledger.reserve(HYDROGEN, with_search=False))
+    ledger.release(ledger.reserve(HELIUM, with_search=False))
     doc = rig.objects.objects[budget_path(rig.clock)]
     assert doc["gastoMes"] == 0 and doc["reservado"] == []
 
 
 def test_orphan_reservation_expires_after_180_seconds():
     rig, ledger = _ledger()
-    ledger.reserve(HYDROGEN, with_search=False)
+    ledger.reserve(HELIUM, with_search=False)
     seed = rig.objects.objects[budget_path(rig.clock)]
     assert mod("domain.constants").RESERVATION_TTL_SECONDS == 180  # DA-13 item 8
     rig.clock.advance(181)
-    ledger.reserve(HYDROGEN, with_search=False)
+    ledger.reserve(HELIUM, with_search=False)
     live = [r for r in rig.objects.objects[budget_path(rig.clock)]["reservado"]]
     assert len(live) == 1 and seed["reservado"][0] != live[0]
 
@@ -101,7 +101,7 @@ def test_simultaneous_reservations_add_up_and_never_exceed_cap():
     granted = 0
     for _ in range(5):
         try:
-            ledger.reserve(HYDROGEN, with_search=False)
+            ledger.reserve(HELIUM, with_search=False)
             granted += 1
         except mod("domain.exceptions").BudgetDenied:
             pass
@@ -112,39 +112,39 @@ def test_daily_cap_denies_even_with_monthly_room():
     rig, ledger = _ledger()
     seed_budget(rig, month=0.5, day=0.18)
     with pytest.raises(mod("domain.exceptions").BudgetDenied):
-        ledger.reserve(HYDROGEN, with_search=False)
+        ledger.reserve(HELIUM, with_search=False)
 
 
 def test_conflict_retries_up_to_five_times_then_fails_closed():
     rig, ledger = _ledger()
     rig.objects.conflicts_to_inject = 4
-    ledger.reserve(HYDROGEN, with_search=False)  # 5a tentativa passa
+    ledger.reserve(HELIUM, with_search=False)  # 5a tentativa passa
     rig.objects.conflicts_to_inject = 6
     with pytest.raises(mod("domain.exceptions").BudgetUnavailable):
-        ledger.reserve(HYDROGEN, with_search=False)
+        ledger.reserve(HELIUM, with_search=False)
 
 
 def test_unreadable_ledger_fails_closed():
     rig, ledger = _ledger()
     rig.objects.fail = True
     with pytest.raises(mod("domain.exceptions").BudgetUnavailable):
-        ledger.reserve(HYDROGEN, with_search=False)
+        ledger.reserve(HELIUM, with_search=False)
 
 
 def test_month_and_day_roll_over_in_utc_minus_3():
     clock = FakeClock(datetime(2026, 12, 1, 2, 0, tzinfo=timezone.utc))  # 30/11 23:00 em UTC-3
     rig = make_rig()
     rig.clock.now_dt = clock.now_dt
-    rig.ledger.reserve(HYDROGEN, with_search=False)
+    rig.ledger.reserve(HELIUM, with_search=False)
     assert "ai-budget/2026-11.json" in rig.objects.objects
     rig.clock.advance(3600)  # 03:00Z = 00:00 de 01/12
-    rig.ledger.reserve(HYDROGEN, with_search=False)
+    rig.ledger.reserve(HELIUM, with_search=False)
     assert "ai-budget/2026-12.json" in rig.objects.objects
 
 
 def test_ledger_object_has_no_user_ip_or_email():
     rig, ledger = _ledger()
-    ledger.settle(ledger.reserve(HYDROGEN, with_search=False), cost_usd=0.01, executed_queries=0)
+    ledger.settle(ledger.reserve(HELIUM, with_search=False), cost_usd=0.01, executed_queries=0)
     text = json.dumps(rig.objects.objects[budget_path(rig.clock)]).lower()
     assert not any(w in text for w in ("user", "usuario", "ip", "email", "@"))
 
@@ -168,7 +168,7 @@ def test_capacity_simulation_never_exceeds_monthly_cap(cost, lo, hi):
         rig.clock.advance(24 * 3600)
         while True:
             try:
-                res = ledger.reserve(HYDROGEN, with_search=False)
+                res = ledger.reserve(HELIUM, with_search=False)
             except exc.BudgetDenied:
                 break
             ledger.settle(res, cost_usd=cost, executed_queries=0)
@@ -182,7 +182,7 @@ def test_settings_defaults_and_validation():
     s = make_settings()
     assert s.ai_enabled is True
     assert s.monthly_budget_usd == pytest.approx(1.80) and s.daily_budget_usd == pytest.approx(0.20)
-    assert s.model_default == HYDROGEN and s.model_fallback == FLASH
+    assert s.model_default == HELIUM and s.model_fallback == FLASH
     assert make_settings(TREND_AI_ENABLED="false").ai_enabled is False
 
 

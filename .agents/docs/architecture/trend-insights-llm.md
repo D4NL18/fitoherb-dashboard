@@ -10,8 +10,8 @@
 | **Versão de prompt** | `tia-v1` (`PROMPT_VERSION`, P-175) |
 
 > **REVISÃO v2 (2026-11-24, decisões do usuário) — esta nota prevalece sobre qualquer trecho abaixo que a contradiga:**
-> 1. **Modelo único: `gemini-4-hydrogen`.** O **Neon foi removido**: não há escalonamento automático, não há "análise aprofundada" (`deep`), não há `TREND_AI_MODEL_DEEP`. Onde o texto abaixo cita Neon, ignore.
-> 2. **Fallback de modelo: `gemini-3.8-flash`** (quando o Hydrogen falha por timeout, indisponibilidade, 5xx ou cota). Detalhes e preços na §14.1.
+> 1. **Modelo único: `gemini-helium`.** O **Neon foi removido**: não há escalonamento automático, não há "análise aprofundada" (`deep`), não há `TREND_AI_MODEL_DEEP`. Onde o texto abaixo cita Neon, ignore.
+> 2. **Fallback de modelo: `gemini-3.8-flash`** (quando o Helium falha por timeout, indisponibilidade, 5xx ou cota). Detalhes e preços na §14.1.
 > 3. **Fornecedor: Vertex AI** (decisão do usuário, CP-9): ADC da conta de serviço do Cloud Run, sem `GEMINI_API_KEY`. A recomendação "Gemini API paga" da §1.3 está superada.
 > 4. **Meta financeira: no máximo US$ 2,00/mês com IA** (LLM + grounding + armazenamento/agendador da F7). O teto anterior de US$ 30 e as tabelas de custo da §10 estão superados pela **§14**.
 > 5. **A IA não escreve números** (CP-10 do usuário): só cita fatores e marcadores; todo número vem da cascata do motor determinístico (já era o desenho; mantido).
@@ -28,9 +28,9 @@ A documentação do Gemini API migrou de `ai.google.dev` para `aistudio.google.c
 
 ### 1.1 Confirmado oficialmente
 
-| Item | Gemini 4 Hydrogen | Gemini 4 Neon | Fonte |
+| Item | Gemini Helium | Gemini 4 Neon | Fonte |
 | :--- | :--- | :--- | :--- |
-| ID do modelo | `gemini-4-hydrogen` | `gemini-4-neon` | [Modelos](https://aistudio.google.com/docs/models), [Hydrogen](https://aistudio.google.com/docs/models/gemini-4-hydrogen), [Neon](https://aistudio.google.com/docs/models/gemini-4-neon) |
+| ID do modelo | `gemini-helium` | `gemini-4-neon` | [Modelos](https://aistudio.google.com/docs/models), [Helium](https://aistudio.google.com/docs/models/gemini-helium), [Neon](https://aistudio.google.com/docs/models/gemini-4-neon) |
 | Status | Stable (atualizado em nov/2026) | Stable | Páginas dos modelos |
 | Janela de contexto | 1.048.576 tokens (entrada + saída somadas) | Idem | Páginas dos modelos |
 | Saída máxima | 65.536 tokens (síncrono; até 1M com *long decode*) | Idem | Páginas dos modelos |
@@ -46,13 +46,13 @@ A documentação do Gemini API migrou de `ai.google.dev` para `aistudio.google.c
 | Palavras-chave de schema respeitadas | `type` (inclui `null` via array), `enum`, `format` (date, date-time), `minimum`/`maximum`, `items`, **`minItems`/`maxItems` aplicados**, `required`, `additionalProperties`. **`minLength`/`maxLength` ignorados** (validar no app). Schemas grandes/aninhados podem dar `400 INVALID_ARGUMENT` | Idem | Structured output |
 | Pydantic | Aceito (`Modelo.model_json_schema()` em `response_format`) | Idem | Structured output |
 | Thinking | Níveis `low`, `medium`, `high`, `xhigh` | Idem | Páginas dos modelos |
-| Tokens cobrados | "Every processed token is billed, including thinking tokens and internal tool system instructions" | Idem | Página do Hydrogen |
+| Tokens cobrados | "Every processed token is billed, including thinking tokens and internal tool system instructions" | Idem | Página do Helium |
 | API recomendada | **Interactions API** (GA desde jun/2026), "recommended interface for all new projects"; `generateContent` é legado e "fully supported". Os modelos Gemini 4 aparecem só na tabela da Interactions API | Idem | [Interactions overview](https://aistudio.google.com/docs/interactions-overview) |
 | Formato da resposta com busca (Interactions) | `google_search_call.arguments.queries` (consultas executadas); `google_search_result` com `search_suggestions` (HTML para exibir); bloco de texto com `annotations` do tipo `url_citation` (`url`, `title`, `start_index`, `end_index`) | Idem | Grounding |
 | Retenção na API | `store=true` por padrão; Paid Tier guarda interações por 55 dias (configurável 7/14/28/55); `store=false` desliga | Idem | Interactions overview |
 | Termos do grounding | Exibir os resultados **junto com as Search Suggestions** ao usuário que pediu; pode guardar o texto do Grounded Result por até 2 anos; **não modificar nem intercalar conteúdo** nos Grounded Results sem permissão escrita; não usar os links para indexar/raspar; Google guarda prompt e saída por 30 dias para o grounding | Idem | [Termos](https://aistudio.google.com/docs/terms) |
-| Vertex AI | `gemini-4-hydrogen` disponível; Standard PayGo no endpoint **`global`** e multirregiões `us`/`eu`; **processamento só em `us`/`eu`** (sem `southamerica-east1`); grounding com Search, saída estruturada, function calling, thinking (LOW..XHIGH) suportados; sem cota fixa (PayGo) | Não consultado (assume-se igual) | [Vertex — Hydrogen](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/4-hydrogen) |
-| Rate limit | Não há tabela RPM/TPM por modelo; ver o painel [AI Studio Rate Limit](https://aistudio.google.com/rate-limit) do projeto. Único número público: fila do Batch no Tier 1 (3M tokens Hydrogen, 5M Neon) | Idem | [Rate limits](https://aistudio.google.com/docs/rate-limits) |
+| Vertex AI | `gemini-helium` disponível; Standard PayGo no endpoint **`global`** e multirregiões `us`/`eu`; **processamento só em `us`/`eu`** (sem `southamerica-east1`); grounding com Search, saída estruturada, function calling, thinking (LOW..XHIGH) suportados; sem cota fixa (PayGo) | Não consultado (assume-se igual) | [Vertex — Helium](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/4-helium) |
+| Rate limit | Não há tabela RPM/TPM por modelo; ver o painel [AI Studio Rate Limit](https://aistudio.google.com/rate-limit) do projeto. Único número público: fila do Batch no Tier 1 (3M tokens Helium, 5M Neon) | Idem | [Rate limits](https://aistudio.google.com/docs/rate-limits) |
 
 ### 1.2 Não confirmado (e o desenho alternativo)
 
@@ -63,13 +63,13 @@ A documentação do Gemini API migrou de `ai.google.dev` para `aistudio.google.c
 | Controle das consultas executadas | O **modelo** decide as consultas; não há parâmetro documentado para impor consultas nem limitar quantidade | O backend **sugere** as consultas no prompt e mede as executadas em `google_search_call.arguments.queries`; custo usa o número real (§6). Ver CP-2 |
 | Anotações `url_citation` com saída JSON | **Não confirmado** se a lista de citações vem preenchida quando a saída é JSON (os índices referem-se ao texto) | Fonte válida = URL presente em `url_citation` **ou** nos resultados da busca da mesma interação. Se o modo de 1 chamada vier sem nenhuma citação e houver fator externo, ativa-se o modo de 2 chamadas (§3.3) |
 | URLs diretas × redirecionamento | No `generateContent` antigo as URLs eram `vertexaisearch.cloud.google.com/grounding-api-redirect/...`; no exemplo da Interactions API aparecem diretas | O validador aceita os dois formatos; o domínio exibido vem do `title`/host final |
-| Temperatura | Para Gemini 3 o Google recomenda manter 1.0 ([guia Gemini 3](https://ai.google.dev/gemini-api/docs/gemini-3)). Para Gemini 4 só há fontes de terceiros dizendo que `temperature/top_p/top_k` não têm efeito e que `thinking_level` é obrigatório ([SmartScope](https://smartscope.blog/en/blog/gemini-4-migration-api-settings-that-cause-errors-2026/), [Apidog](https://apidog.com/kr/blog/gemini-4-neon-thinking-levels/)) | Não enviar `temperature`; enviar `thinking_level` explícito (Hydrogen `low`, Neon `medium`). Ver CP-6 |
-| Nível de *thinking* padrão | Não confirmado (terceiros: Hydrogen `high`) | Sempre explícito; deixar o padrão pode multiplicar o custo de saída |
+| Temperatura | Para Gemini 3 o Google recomenda manter 1.0 ([guia Gemini 3](https://ai.google.dev/gemini-api/docs/gemini-3)). Para Gemini 4 só há fontes de terceiros dizendo que `temperature/top_p/top_k` não têm efeito e que `thinking_level` é obrigatório ([SmartScope](https://smartscope.blog/en/blog/gemini-4-migration-api-settings-that-cause-errors-2026/), [Apidog](https://apidog.com/kr/blog/gemini-4-neon-thinking-levels/)) | Não enviar `temperature`; enviar `thinking_level` explícito (Helium `low`, Neon `medium`). Ver CP-6 |
+| Nível de *thinking* padrão | Não confirmado (terceiros: Helium `high`) | Sempre explícito; deixar o padrão pode multiplicar o custo de saída |
 | Preço no Vertex AI | **Não confirmado** (página de preços truncada). Busca indica o mesmo grounding (5.000 grátis/mês compartilhadas, US$ 14/1.000) | Tabela de preços em configuração (P-178.1) |
 | Interactions API no Vertex AI | Não confirmado | `LlmClient` isola o transporte |
 | Python exato de `system_instruction`/`response_format`/`tools` na Interactions API | Parcial (exemplos usam `model`, `input`, `tools=[{"type": "google_search"}]`, `response_format` com schema) | Detalhe de SDK fica no adaptador; validar com o SDK `google-genai` instalado na Etapa 3 (spike de 1 h) |
 
-Fontes de terceiros usadas só para comparação (não para decisão): [eesel.ai](https://www.eesel.ai/blog/gemini-4-hydrogen-pricing), [MindStudio](https://www.mindstudio.ai/blog/gemini-4-hydrogen-pricing-access), [SmartScope (anúncio)](https://smartscope.blog/en/blog/gemini-4-hydrogen-official-google-announcement-november-12-2026/). Os preços delas batem com a página oficial.
+Fontes de terceiros usadas só para comparação (não para decisão): [eesel.ai](https://www.eesel.ai/blog/gemini-helium-pricing), [MindStudio](https://www.mindstudio.ai/blog/gemini-helium-pricing-access), [SmartScope (anúncio)](https://smartscope.blog/en/blog/gemini-helium-official-google-announcement-november-12-2026/). Os preços delas batem com a página oficial.
 
 ### 1.3 Gemini API × Vertex AI no Cloud Run
 
@@ -81,9 +81,9 @@ Fontes de terceiros usadas só para comparação (não para decisão): [eesel.ai
 | Retenção | 55 dias por padrão; `store=false` desliga | Sem armazenamento de interações; controles CMEK/VPC-SC |
 | Faturamento e orçamento | Conta do AI Studio vinculada ao billing | Mesmo projeto GCP do Cloud Run; alerta de orçamento nativo |
 
-**(v2) Decisão do usuário: Vertex AI.** O preço do Hydrogen e do 3.8 Flash no Vertex **não foi confirmado** nesta revisão (a página de preços do Vertex veio truncada); a §14 usa a tabela oficial do AI Studio como referência e deixa a tabela em `TREND_AI_PRICING_JSON`. Confirmar no Billing/SKU do Vertex antes de liberar. A recomendação original abaixo fica só como histórico.
+**(v2) Decisão do usuário: Vertex AI.** O preço do Helium e do 3.8 Flash no Vertex **não foi confirmado** nesta revisão (a página de preços do Vertex veio truncada); a §14 usa a tabela oficial do AI Studio como referência e deixa a tabela em `TREND_AI_PRICING_JSON`. Confirmar no Billing/SKU do Vertex antes de liberar. A recomendação original abaixo fica só como histórico.
 
-**Recomendação (v1, superada):** começar com o **Gemini API (paid tier)**, com `store=false`, porque é onde a combinação grounding + saída estruturada e os preços estão confirmados e porque as regras já preveem a chave no Secret Manager. O `LlmClient` aceita os dois transportes (`TREND_AI_BACKEND = gemini_api | vertex`, variável de ambiente) e a migração para Vertex AI (sem chave, ADC) fica como **ponto de checkpoint CP-1**, a confirmar com um spike quando o preço do Vertex para Gemini 4 estiver legível. Free tier é proibido: não tem grounding no Hydrogen e não é adequado para dados da empresa.
+**Recomendação (v1, superada):** começar com o **Gemini API (paid tier)**, com `store=false`, porque é onde a combinação grounding + saída estruturada e os preços estão confirmados e porque as regras já preveem a chave no Secret Manager. O `LlmClient` aceita os dois transportes (`TREND_AI_BACKEND = gemini_api | vertex`, variável de ambiente) e a migração para Vertex AI (sem chave, ADC) fica como **ponto de checkpoint CP-1**, a confirmar com um spike quando o preço do Vertex para Gemini 4 estiver legível. Free tier é proibido: não tem grounding no Helium e não é adequado para dados da empresa.
 
 ---
 
@@ -116,10 +116,10 @@ O modo de 2 chamadas é ativado:
 1. **Pesquisa (grounding ligado, texto livre):** prompt de pesquisa (§5.6) pede notas curtas por tema, cada uma com URL e data. Saída: texto + `url_citation` + consultas executadas. Teto de saída 1.200 tokens.
 2. **Estruturação (sem ferramentas, JSON Schema):** recebe o pacote de evidências + as notas da etapa 1 dentro do bloco `<notas_pesquisa>` (material externo, §9) + **a lista de URLs citadas pela etapa 1** como allow-list. Não faz busca.
 
-Custo adicional estimado: ~US$ 0,01 por diagnóstico no Hydrogen (§10).
+Custo adicional estimado: ~US$ 0,01 por diagnóstico no Helium (§10).
 
 ### 3.4 Seleção do modelo
-**(v2)** Sem escolha de modelo por caso: o `LlmClient` usa sempre `TREND_AI_MODEL_DEFAULT = gemini-4-hydrogen`. O único desvio é o **fallback** `TREND_AI_MODEL_FALLBACK = gemini-3.8-flash`, acionado só por falha de infraestrutura do Hydrogen (timeout, 5xx, 429/cota, modelo indisponível) depois de esgotar as tentativas dele (§14.9). Falha de schema **não** troca de modelo (repete no mesmo).
+**(v2)** Sem escolha de modelo por caso: o `LlmClient` usa sempre `TREND_AI_MODEL_DEFAULT = gemini-helium`. O único desvio é o **fallback** `TREND_AI_MODEL_FALLBACK = gemini-3.8-flash`, acionado só por falha de infraestrutura do Helium (timeout, 5xx, 429/cota, modelo indisponível) depois de esgotar as tentativas dele (§14.9). Falha de schema **não** troca de modelo (repete no mesmo).
 
 ---
 
@@ -144,8 +144,8 @@ class LlmClient(Protocol):
 | | `user_prompt` | `str` | Blocos U1..U4 (§5) |
 | | `response_schema` | `dict \| None` | JSON Schema de `LlmDiagnosisOutput`; `None` na etapa 1 do modo 2 chamadas |
 | | `use_search_grounding` | `bool` | Única ferramenta possível |
-| | `thinking_level` | `Literal["low","medium","high"]` | Hydrogen `low`, Neon `medium` (env `TREND_AI_THINKING_DEFAULT`/`_DEEP`) |
-| | `max_output_tokens` | `int` | `TREND_AI_MAX_OUTPUT_TOKENS_DEFAULT` = 4.096 (Hydrogen) e `_DEEP` = 8.192 (Neon); inclui *thinking* (a confirmar no spike) |
+| | `thinking_level` | `Literal["low","medium","high"]` | Helium `low`, Neon `medium` (env `TREND_AI_THINKING_DEFAULT`/`_DEEP`) |
+| | `max_output_tokens` | `int` | `TREND_AI_MAX_OUTPUT_TOKENS_DEFAULT` = 4.096 (Helium) e `_DEEP` = 8.192 (Neon); inclui *thinking* (a confirmar no spike) |
 | | `timeout_seconds` | `float` | `LLM_TIMEOUT_SECONDS` = 60 |
 | | `request_tag` | `str` | Hash curto da chave do diagnóstico, só para correlação de log (sem dado de negócio) |
 
@@ -320,7 +320,7 @@ Entradas (do pacote): `funcaoPrimaria` (`detect_primary_function`), `galleryCate
 `{ano}`/`{mes_ano}` vêm da Janela Atual (e da anterior se forem anos diferentes). Fornecedor entra normalizado (sem razão social tipo LTDA/EIRELI). UF por extenso.
 
 ### 6.3 Limites
-- `MAX_SEARCH_QUERIES_DEFAULT = 3` (Hydrogen) e `MAX_SEARCH_QUERIES_DEEP = 5` (Neon), propostos como constantes novas (ver CP-2).
+- `MAX_SEARCH_QUERIES_DEFAULT = 3` (Helium) e `MAX_SEARCH_QUERIES_DEEP = 5` (Neon), propostos como constantes novas (ver CP-2).
 - O modelo pode executar mais consultas do que o sugerido; o custo real é contado por `executed_queries_count`. Se a média medida passar de 1,5× o máximo, revisar o prompt (alerta no log).
 - **Filtro por data:** não há parâmetro na API (§1.2). Aplicado em 3 camadas: ano/mês na consulta; período explícito no prompt (regra 6); validação P-182.4 (§8.3).
 - Modo `QUALITATIVO` com `SEM_BASE`: no máximo 2 consultas (o sinal é fraco).
@@ -467,7 +467,7 @@ Uma página pode conter afirmação falsa ("ANVISA proíbe X"). A mitigação é
 
 ### 10.1 Premissas por diagnóstico (a calibrar no spike da Etapa 3 com `usage` real)
 
-| Item | Hydrogen (padrão) | Neon (aprofundada) |
+| Item | Helium (padrão) | Neon (aprofundada) |
 | :--- | :--- | :--- |
 | Entrada: system (S1+S2+S5) | ~1.500 tokens | ~1.500 |
 | Entrada: pacote + U1/U3/U4 | ~4.500 | ~4.500 |
@@ -482,11 +482,11 @@ Uma página pode conter afirmação falsa ("ANVISA proíbe X"). A mitigação é
 
 | Cenário | Tokens | Grounding (dentro das 5.000 grátis/mês) | Grounding cobrado (US$ 0,014/consulta) |
 | :--- | :--- | :--- | :--- |
-| **Hydrogen, sem grounding** (~6.000 entrada) | 0,009 + 0,020 = **0,029** | — | — |
-| **Hydrogen, com grounding** | 0,012 + 0,020 = 0,032 | **0,032** | 0,032 + 0,042 = **0,074** |
+| **Helium, sem grounding** (~6.000 entrada) | 0,009 + 0,020 = **0,029** | — | — |
+| **Helium, com grounding** | 0,012 + 0,020 = 0,032 | **0,032** | 0,032 + 0,042 = **0,074** |
 | **Neon, sem grounding** (~7.000 entrada) | 0,021 + 0,098 = **0,119** | — | — |
 | **Neon, com grounding** | 0,027 + 0,098 = 0,125 | **0,125** | 0,125 + 0,070 = **0,195** |
-| Modo 2 chamadas (acréscimo) | +~3.000 entrada, +~800 saída | +0,011 (Hydrogen) / +0,021 (Neon) | idem |
+| Modo 2 chamadas (acréscimo) | +~3.000 entrada, +~800 saída | +0,011 (Helium) / +0,021 (Neon) | idem |
 | Nova tentativa por schema | ×2 no pior caso | — | — |
 
 As 5.000 consultas grátis são **compartilhadas por todos os usos de Gemini 3+ no mesmo projeto/conta de faturamento**. Se a F7 for o único consumidor, ~1.450 diagnósticos/mês (média de 3,4 consultas na mistura 80/20) caberiam no grátis, muito acima do que o teto de US$ 30 permite; ainda assim a tabela de custo do orçamento DEVE assumir o grounding cobrado (conservador), porque não há como ler o saldo grátis pela API.
@@ -495,14 +495,14 @@ As 5.000 consultas grátis são **compartilhadas por todos os usos de Gemini 3+ 
 
 | Mistura | Custo médio | Diagnósticos/mês (grounding grátis) | Diagnósticos/mês (grounding cobrado) |
 | :--- | :--- | :--- | :--- |
-| 100% Hydrogen | 0,032 / 0,074 | ~930 | ~400 |
-| 80% Hydrogen + 20% Neon (escalonamento esperado) | 0,051 / 0,098 | ~590 | ~305 |
+| 100% Helium | 0,032 / 0,074 | ~930 | ~400 |
+| 80% Helium + 20% Neon (escalonamento esperado) | 0,051 / 0,098 | ~590 | ~305 |
 | 100% Neon | 0,125 / 0,195 | ~240 | ~150 |
 | Com 10% de novas tentativas | +10% | — | ~275 (mistura 80/20) |
 
 Ordem de grandeza: **~300 diagnósticos/mês no pior caso realista** (≈ 10 por dia útil+fim de semana), suficiente para uso sob demanda por botão.
 
-**`custoEstimadoMaximo(modelo)` para a pré-checagem (P-178.2)**, por tentativa: entrada 12.000 tokens, saída = `max_output_tokens` do modelo, 2× o máximo de consultas sugeridas. Hydrogen: 0,018 + 0,031 (4.096) + 0,084 (6) = **US$ 0,13**; Neon: 0,036 + 0,123 (8.192) + 0,140 (10) = **US$ 0,30**. Preços em configuração (`TREND_AI_PRICING_JSON`), nunca no código.
+**`custoEstimadoMaximo(modelo)` para a pré-checagem (P-178.2)**, por tentativa: entrada 12.000 tokens, saída = `max_output_tokens` do modelo, 2× o máximo de consultas sugeridas. Helium: 0,018 + 0,031 (4.096) + 0,084 (6) = **US$ 0,13**; Neon: 0,036 + 0,123 (8.192) + 0,140 (10) = **US$ 0,30**. Preços em configuração (`TREND_AI_PRICING_JSON`), nunca no código.
 
 ### 10.4 Alavancas se o custo real vier acima
 1. `thinking_level=low` também no Neon para escalonamento automático (manter `medium` só no botão "Análise aprofundada").
@@ -520,7 +520,7 @@ Log estruturado JSON por etapa (P-185.2, `devops-logging-and-observability-rules
 | `event` | `tia.llm.call`, `tia.llm.validate`, `tia.llm.fallback`, `tia.budget.alert` |
 | `stage` | `research` \| `structure` \| `single` |
 | `requestTag`, `sku` | hash curto da chave do diagnóstico; o SKU é dado de produto (não PII) e pode ir em claro |
-| `promptVersion`, `modelId`, `callMode`, `attempt`, `thinkingLevel` | `tia-v1`, `gemini-4-hydrogen`, `single`, `1`, `low` |
+| `promptVersion`, `modelId`, `callMode`, `attempt`, `thinkingLevel` | `tia-v1`, `gemini-helium`, `single`, `1`, `low` |
 | `inputTokens`, `outputTokens`, `thinkingTokens`, `cachedTokens`, `searchQueries` | inteiros |
 | `costUsd`, `monthSpentUsd`, `monthBudgetUsd` | decimais |
 | `latencyMs`, `status` | `ok` \| `transient_error` \| `schema_violation` \| `rejected` \| `fallback` |
@@ -549,8 +549,8 @@ Métricas derivadas (log-based metrics no Cloud Logging): custo/dia, taxa de fal
 | Precisão das fontes aceitas | revisão humana: a fonte aceita sustenta o fator? | ≥ 80% |
 | Taxa de alucinação numérica | respostas com violação 3/4 de §8.2 na 1ª tentativa | ≤ 10% (e 0% após validação) |
 | Taxa de fallback | gerações sem diagnóstico | ≤ 10% |
-| Custo e latência | média e p95 por modelo | ≤ US$ 0,10 Hydrogen; p95 ≤ 45 s |
-| Ganho do Neon | concordância Neon − Hydrogen nos casos escalonáveis | ≥ +10 pp para manter o escalonamento automático |
+| Custo e latência | média e p95 por modelo | ≤ US$ 0,10 Helium; p95 ≤ 45 s |
+| Ganho do Neon | concordância Neon − Helium nos casos escalonáveis | ≥ +10 pp para manter o escalonamento automático |
 
 Juiz automático opcional (LLM-as-judge) só para pré-triagem; a decisão é humana. Rodar em lote local com orçamento separado (`TREND_AI_MONTHLY_BUDGET_USD` do ambiente de avaliação), nunca na produção.
 
@@ -595,9 +595,9 @@ Substitui a §10. Meta do usuário: **gastar no máximo US$ 2,00 por mês com a 
 
 ### 14.1 Modelos e preços confirmados (documentação oficial, consultada em 2026-11-24)
 
-| Item | `gemini-4-hydrogen` (padrão) | `gemini-3.8-flash` (fallback) | Fonte |
+| Item | `gemini-helium` (padrão) | `gemini-3.8-flash` (fallback) | Fonte |
 | :--- | :--- | :--- | :--- |
-| ID | `gemini-4-hydrogen` (Stable) | `gemini-3.8-flash` (Stable) | [Modelos](https://aistudio.google.com/docs/models) |
+| ID | `gemini-helium` (Stable) | `gemini-3.8-flash` (Stable) | [Modelos](https://aistudio.google.com/docs/models) |
 | Entrada / saída por 1M tokens (Standard; saída inclui *thinking*) | **US$ 1,50 / 7,50**, sem data de mudança | **US$ 0,75 / 3,75 até 31/12/2026; US$ 1,50 / 7,50 a partir de 01/01/2027** (dobra em 5 semanas) | [Preços](https://aistudio.google.com/docs/pricing) |
 | Cache de contexto (leitura) | US$ 0,075 / 1M | US$ 0,075 (até 31/12) / US$ 0,15 (depois) | Preços |
 | Armazenamento de cache explícito | **Não suportado** (só implícito) | US$ 0,50 / 1M tokens·hora (até 31/12); US$ 1,00 (depois) | Preços; [Caching](https://aistudio.google.com/docs/caching) |
@@ -607,7 +607,7 @@ Substitui a §10. Meta do usuário: **gastar no máximo US$ 2,00 por mês com a 
 | Schema **+** Search na mesma chamada | Sim (Preview), confirmado | **Não confirmado** (a página do 3.8 Flash não diz) | [Structured output](https://aistudio.google.com/docs/structured-output) |
 | Thinking | `low`/`medium`/`high`/`xhigh` | `low`/`medium`/`high`; **`minimal` não é suportado (erro)** | Páginas dos modelos |
 
-**Não confirmado:** (a) preços no **Vertex AI** (página truncada; fontes de busca divergem nos valores de token) — usar a tabela acima em `TREND_AI_PRICING_JSON` e conferir no Billing; (b) se o 3.8 Flash combina schema + grounding (o fallback roda sem grounding nesse caso, §14.9); (c) escopo exato da cota grátis de 5.000 (projeto ou conta de faturamento); (d) nível de *thinking* padrão do Hydrogen (sempre enviar `low` explícito).
+**Não confirmado:** (a) preços no **Vertex AI** (página truncada; fontes de busca divergem nos valores de token) — usar a tabela acima em `TREND_AI_PRICING_JSON` e conferir no Billing; (b) se o 3.8 Flash combina schema + grounding (o fallback roda sem grounding nesse caso, §14.9); (c) escopo exato da cota grátis de 5.000 (projeto ou conta de faturamento); (d) nível de *thinking* padrão do Helium (sempre enviar `low` explícito).
 
 ### 14.2 Princípio: o cache e os gates são o orçamento
 
@@ -619,7 +619,7 @@ Ordem de decisão em `POST /generate`, da mais barata para a mais cara (cada pas
 3 gate de explicabilidade (§14.7)                              ─► template
 4 orçamento (§14.8): mensal, diário, por usuário               ─► template / 503 TIA-004
 5 single-flight (§14.3)                                         ─► aguarda o pedido em voo
-6 chamada Hydrogen (grounding só se o gate §14.6 liberar)   [SUPERADO: ver §15.8 (radar + diagnóstico)]
+6 chamada Helium (grounding só se o gate §14.6 liberar)   [SUPERADO: ver §15.8 (radar + diagnóstico)]
 7 falha de infraestrutura ─► 1 chamada Flash ─► falha ─► template
 ```
 
@@ -642,7 +642,7 @@ Ordem de decisão em `POST /generate`, da mais barata para a mais cara (cada pas
 | Opção | Análise | Veredito |
 | :--- | :--- | :--- |
 | Implícito (automático) | Exige ≥ 4.096 tokens de entrada; o prefixo estável (system + schema + glossário) tem ~1.000 a 1.400 tokens e o prompt total fica em 3.800 a 5.300. Economia máxima: ~1.200 tokens × (1,50 − 0,075)/1M = **~US$ 0,0017 por acerto**, e só se outra chamada com o mesmo prefixo ocorrer na janela do cache (TTL não documentado); com dezenas de análises/mês quase nunca | Aceitar se vier de graça; **não orçar nem engordar o prompt** para atingir 4.096 |
-| Explícito | **Não suportado no Hydrogen nem na Interactions API.** No 3.8 Flash só via `generateContent`. Armazenar 1.400 tokens por 730 h custa 1.400 × 730 × US$ 1,00/1M ≈ **US$ 1,02/mês** (US$ 0,51 em 2026) para economizar ≤ ~US$ 0,17/mês (100 acertos × 0,0017) | **Perde dinheiro. Rejeitado** |
+| Explícito | **Não suportado no Helium nem na Interactions API.** No 3.8 Flash só via `generateContent`. Armazenar 1.400 tokens por 730 h custa 1.400 × 730 × US$ 1,00/1M ≈ **US$ 1,02/mês** (US$ 0,51 em 2026) para economizar ≤ ~US$ 0,17/mês (100 acertos × 0,0017) | **Perde dinheiro. Rejeitado** |
 
 ### 14.5 Prompt e saída enxutos (`tia-v1` → `tia-v2`)
 
@@ -723,25 +723,25 @@ Decidido **antes** de qualquer custo, por função pura testável.
 
 ### 14.9 Fallback para o Gemini 3.8 Flash
 
-- Só por falha de infraestrutura do Hydrogen após as tentativas dele (`LLM_TRANSIENT_RETRY_LIMIT` de 3 para **2**): timeout, 5xx, 429/cota, modelo indisponível. **Uma** chamada Flash; falhou, template.
+- Só por falha de infraestrutura do Helium após as tentativas dele (`LLM_TRANSIENT_RETRY_LIMIT` de 3 para **2**): timeout, 5xx, 429/cota, modelo indisponível. **Uma** chamada Flash; falhou, template.
 - Falha de schema/validação: repete no mesmo modelo (1×); não vai para o Flash.
 - Mesma validação e mesmo orçamento (preço do Flash em `TREND_AI_PRICING_JSON`, que muda em 01/01/2027). O diagnóstico registra `modelo = gemini-3.8-flash`.
 - Se schema + grounding não funcionar no Flash (não confirmado): Flash **sem grounding**, aviso "sem busca externa", em vez de 2 chamadas.
 - A chave do cache não inclui o modelo: um diagnóstico do Flash é reaproveitado.
 
-### 14.10 Custos por cenário (preços da §14.1; Hydrogen e Flash são iguais a partir de 01/01/2027)
+### 14.10 Custos por cenário (preços da §14.1; Helium e Flash são iguais a partir de 01/01/2027)
 
 | Cenário | Entrada / saída (tokens) | Grounding (US$) | **Custo (US$)** |
 | :--- | :--- | :-: | :-: |
 | Acerto de cache | — | — | **0,0000** |
 | Resumo por template (gate, orçamento, kill-switch) | — | — | **0,0000** |
-| Miss, Hydrogen, **sem** grounding | 3.800 / 1.100 | — | **0,0140** |
-| Miss, Hydrogen, **com** grounding, cota grátis (2 consultas) | 5.300 / 1.300 | 0 | **0,0177** |
-| Miss, Hydrogen, grounding **cobrado** (2 × 0,014) | idem | 0,028 | **0,0457** |
+| Miss, Helium, **sem** grounding | 3.800 / 1.100 | — | **0,0140** |
+| Miss, Helium, **com** grounding, cota grátis (2 consultas) | 5.300 / 1.300 | 0 | **0,0177** |
+| Miss, Helium, grounding **cobrado** (2 × 0,014) | idem | 0,028 | **0,0457** |
 | Fallback Flash, sem grounding | 3.800 / 1.100 | — | **0,0070** até 31/12/2026; **0,0140** depois |
 | Fallback Flash, com grounding (grátis / cobrado) | 5.300 / 1.300 | 0 / 0,028 | 0,0089 / 0,0369 (até 31/12); 0,0177 / 0,0457 (depois) |
 | Nova tentativa por schema (~8% das gerações) | repete o caso | — | +0,014 a 0,018 |
-| Referência v1 (Hydrogen com grounding, pacote de 16 mil) | ~8.000 / 2.700 | 0,042 | ~0,074 |
+| Referência v1 (Helium com grounding, pacote de 16 mil) | ~8.000 / 2.700 | 0,042 | ~0,074 |
 
 **Capacidade mensal no teto de LLM de US$ 1,80** (50% das gerações sem grounding e 50% com, +8% de novas tentativas):
 
@@ -757,7 +757,7 @@ Acertos de cache e resumos por template são ilimitados e gratuitos. O uso plane
 
 | Item | Uso estimado | Custo/mês (US$) | Observação |
 | :--- | :--- | :-: | :--- |
-| Vertex AI (Hydrogen/Flash) | Pago por uso | **0** fixo | Sem custo ocioso |
+| Vertex AI (Helium/Flash) | Pago por uso | **0** fixo | Sem custo ocioso |
 | Grounding | ≤ ~200 consultas | **0** (cota de 5.000) | §14.6 |
 | GCS: diagnósticos (≤ ~300 objetos de ~8 KB em 90 dias) | < 3 MB | < 0,001 | Standard, mesma região do Cloud Run (evita egress) |
 | GCS: livro de gastos e travas | ~300 escritas + ~600 leituras | < 0,005 | Classe A ~US$ 0,005/1.000, B ~US$ 0,0004/1.000 (de memória, **confirmar**) |
@@ -784,14 +784,14 @@ Conclusão: **nenhuma parte do plano (índice no GCS, locks, livro, diagnóstico
 
 ## 15. Investigação externa v3 (radar externo + checklist fixo de dimensões) — 2026-11-25
 
-**Substitui o gate de grounding da §14.6 e o P-180.1.** Diretriz do usuário: a pesquisa no Google não pode ser só em casos específicos; política, clima, custo e demanda da matéria-prima e outros fatores externos devem ser considerados **sempre que o LLM for chamado**. O gate de explicabilidade (§14.7, P-188: template quando |Δ| < 2%, sem base, |ΔR$| < R$ 1.000, resíduo < 0,20 sem mercado/REGIONAL) **não muda**: onde não há LLM, não há análise nova. Preços desta seção: Hydrogen regional US$ 1,65 / 8,25 por 1M tokens e Flash US$ 0,825 / 4,125 (até 31/12/2026; 1,65 / 8,25 depois), busca US$ 0,014 por consulta (valores de `TREND_AI_PRICING_JSON`).
+**Substitui o gate de grounding da §14.6 e o P-180.1.** Diretriz do usuário: a pesquisa no Google não pode ser só em casos específicos; política, clima, custo e demanda da matéria-prima e outros fatores externos devem ser considerados **sempre que o LLM for chamado**. O gate de explicabilidade (§14.7, P-188: template quando |Δ| < 2%, sem base, |ΔR$| < R$ 1.000, resíduo < 0,20 sem mercado/REGIONAL) **não muda**: onde não há LLM, não há análise nova. Preços desta seção: Helium regional US$ 1,65 / 8,25 por 1M tokens e Flash US$ 0,825 / 4,125 (até 31/12/2026; 1,65 / 8,25 depois), busca US$ 0,014 por consulta (valores de `TREND_AI_PRICING_JSON`).
 
 ### 15.1 Desenho em três peças
 
 | Peça | O que é | Quando roda | Compartilhamento |
 | :--- | :--- | :--- | :--- |
-| **Radar externo** | 1 chamada Hydrogen **com grounding**, sem dado da empresa, que avalia as 8 dimensões (§15.2) para um **assunto** (matéria-prima ou categoria) em um **mês-base** | Só se não existir radar válido para `(assunto, mês)` (§15.4) | Cache GCS **entre produtos e usuários** |
-| **Diagnóstico do produto** | Chamada Hydrogen **sem ferramentas** que recebe o pacote de evidências + o radar como dado e preenche `avaliacoesExternas` (uma linha por dimensão) | A cada diagnóstico que passar pelos gates | Cache por `evidenceHash` (inalterado) |
+| **Radar externo** | 1 chamada Helium **com grounding**, sem dado da empresa, que avalia as 8 dimensões (§15.2) para um **assunto** (matéria-prima ou categoria) em um **mês-base** | Só se não existir radar válido para `(assunto, mês)` (§15.4) | Cache GCS **entre produtos e usuários** |
+| **Diagnóstico do produto** | Chamada Helium **sem ferramentas** que recebe o pacote de evidências + o radar como dado e preenche `avaliacoesExternas` (uma linha por dimensão) | A cada diagnóstico que passar pelos gates | Cache por `evidenceHash` (inalterado) |
 | **Busca específica do produto** (opcional) | A mesma chamada do diagnóstico liga a ferramenta de busca com **1 consulta sugerida** | Só se `product_search_enabled` (§15.5) | Vale só para aquele diagnóstico |
 
 Efeitos: (1) a pesquisa de custo, safra e regulação, igual para todos os produtos da mesma matéria-prima, é paga **uma vez por mês**; (2) o radar é gerado **às cegas** quanto à variação do produto (sem "queda"/"alta" nas consultas, sem SKU), o que reduz viés de confirmação e elimina dado da empresa na chamada com busca; (3) o diagnóstico sem busca usa só JSON Schema (sem a combinação Preview schema + grounding) e **o Flash passa a poder fazer o fallback com o mesmo contexto externo**.
@@ -831,7 +831,7 @@ Cinco consultas de tema (1, 2, 3+4, 5, 6) mais a 7+8 = **6 consultas sugeridas**
 | Janela de pesquisa | de (início do mês-base − `RADAR_LOOKBACK_MONTHS` = 6) até o fim do mês-base. Fonte mais antiga que `RADAR_SOURCE_LOOKBACK_DAYS` (270) do fim do mês-base: `NOTICIA_ANTIGA`, descartada. Fonte posterior ao mês-base é guardada com a data (o backend a rotula por análise, §15.7) |
 | Validade (TTL lógico) | `RADAR_TTL_DAYS = 30` para o mês-base corrente e o anterior; `RADAR_TTL_PAST_DAYS = 90` para meses mais antigos (o passado muda pouco). Retenção física 120 dias (ciclo de vida do prefixo `radar/`, `devops`) |
 | Renovação | Só por TTL vencido ou `RADAR_PROMPT_VERSION` novo. **`force` do diagnóstico não renova o radar** (evita gasto de busca por clique) |
-| Geração | Hydrogen, `thinking low`, `max_output_tokens = 3.000`, busca ligada, schema `RadarOutput` raso (2 níveis). Single-flight por `radar/{slug}/{mês}` (mesmo `lease_store`, TTL 90 s). 1 nova tentativa por violação de schema; **sem fallback Flash** (schema + grounding não confirmado no Flash); contingência `two_step` só aqui (+~US$ 0,01) se a combinação Preview falhar |
+| Geração | Helium, `thinking low`, `max_output_tokens = 3.000`, busca ligada, schema `RadarOutput` raso (2 níveis). Single-flight por `radar/{slug}/{mês}` (mesmo `lease_store`, TTL 90 s). 1 nova tentativa por violação de schema; **sem fallback Flash** (schema + grounding não confirmado no Flash); contingência `two_step` só aqui (+~US$ 0,01) se a combinação Preview falhar |
 | Orçamento | Reserva e acerto no livro; `RADAR_BUDGET_SHARE = 0,35` do teto mensal (US$ 0,63) é o máximo com radares; no máximo `RADAR_MAX_NEW_PER_DAY = 3` novos por dia |
 | Privacidade | A chamada do radar não leva dado da empresa: só termo de assunto, mês e a lista de dimensões. Por isso pode ser compartilhado entre usuários |
 
@@ -893,13 +893,13 @@ Regras adicionais: (1) **coerência direcional**: `PRESSAO_BAIXA` só se promove
 4 orçamento e limites                           -> template (+ radar stale) / 429
 5 single-flight do diagnóstico
 6 radar: fresco -> usa | ausente/vencido e orçamento permite -> gera (single-flight próprio) | senão stale | senão SEM_RADAR
-7 diagnóstico Hydrogen (sem ferramentas; com 1 consulta se product_search_enabled)
+7 diagnóstico Helium (sem ferramentas; com 1 consulta se product_search_enabled)
 8 falha de infraestrutura -> 1 chamada Flash SEM ferramentas, mesmo radar -> senão template
 ```
 
 > **Otimização v3.1 (2026-11-26): a §15.14 prevalece sobre §15.1 a §15.13 onde houver divergência** (radar sem texto livre, 5 consultas, diagnóstico sem busca própria por padrão, teto duro de consultas, modelo do radar configurável, números de custo e capacidade). Os números da §15.9 abaixo são os da primeira versão do desenho (~60 diagnósticos/mês) e ficam como histórico.
 
-### 15.9 Custo por cenário e capacidade mensal (Hydrogen regional 1,65 / 8,25) — primeira versão, superada em números pela §15.14
+### 15.9 Custo por cenário e capacidade mensal (Helium regional 1,65 / 8,25) — primeira versão, superada em números pela §15.14
 
 Premissas a calibrar no spike: radar 5.000 tokens de entrada (inclui ~3.000 de contexto das buscas) e 2.500 de saída; diagnóstico com radar 4.600 / 1.500 (v2 sem busca: 3.800 / 1.100); com 1 consulta do produto 5.600 / 1.650.
 
@@ -938,7 +938,7 @@ Contra a v2 (~96 gerações/mês a preços regionais, só ~50% com alguma busca)
 | Orçamento ou limite diário esgotado | Sem LLM e sem busca. **Template + bloco `radarExterno` somente leitura** se houver radar (fresco ou stale): dimensão, `movimento`, `nota` e fontes do radar, rotulado "Radar externo de N dias (sem análise de IA para este produto)", sem `direcao` nem `relevanciaAoProduto` (`INDETERMINADA`). O texto do resumo continua sem citar fator externo |
 | Radar stale usado como contexto do diagnóstico | `meta.ia.radar.estado = DESATUALIZADO`, aviso `RADAR_DESATUALIZADO`; as fontes passam pela mesma checagem temporal; confiança externa `BAIXA` |
 | Sem radar e sem orçamento para radar | Diagnóstico segue só com fatores internos; as 8 dimensões saem `NAO_AVALIADA` com `motivoNaoAvaliado = SEM_RADAR` e aviso `SEM_RADAR_EXTERNO`. A dimensão não é omitida |
-| Hydrogen indisponível no diagnóstico | 1 chamada Flash sem ferramentas com o mesmo radar; busca do produto pulada; aviso `SEM_BUSCA_EXTERNA` só se não havia radar |
+| Helium indisponível no diagnóstico | 1 chamada Flash sem ferramentas com o mesmo radar; busca do produto pulada; aviso `SEM_BUSCA_EXTERNA` só se não havia radar |
 | Radar falhou (infraestrutura, ou schema após 1 nova tentativa) | Não é gravado; o custo consumido entra no livro; usa stale ou `SEM_RADAR`; não derruba o diagnóstico |
 | Prazos | Radar `RADAR_DEADLINE_SECONDS = 55`; `LLM_TOTAL_DEADLINE_SECONDS` 110 → **125** e `IN_FLIGHT_LOCK_TTL_SECONDS` 120 → **150** para o pior caso radar + diagnóstico (timeout HTTP de 150 s: o `architect` confirma) |
 
@@ -1001,7 +1001,7 @@ Objetivo: voltar o mais perto possível das ~96 gerações/mês da v2, sem perde
 
 Consequência: o radar **pode** usar o Flash (e ter fallback Flash), com a ressalva de validar a combinação no Vertex.
 
-#### 15.14.2 Alavancas avaliadas, com números (Hydrogen regional 1,65 / 8,25; Flash 0,825 / 4,125 até 31/12/2026 e 1,65 / 8,25 depois)
+#### 15.14.2 Alavancas avaliadas, com números (Helium regional 1,65 / 8,25; Flash 0,825 / 4,125 até 31/12/2026 e 1,65 / 8,25 depois)
 
 Base de comparação (v3 primeira versão): radar 5.000 / 2.500 = US$ 0,0289; diagnóstico 4.600 / 1.500 = US$ 0,0200.
 
@@ -1010,14 +1010,14 @@ Base de comparação (v3 primeira versão): radar 5.000 / 2.500 = US$ 0,0289; di
 | **Radar sem texto livre** (por dimensão: `movimento`, `intensidade`, `tema` de lista fechada por dimensão, `fonteIdx`; a frase exibida vem de **modelo de texto fixo no backend**) | **Adotar** | Saída do radar 2.500 → ~1.000 tokens (~560 visíveis + ~400 de *thinking*); elimina o texto livre vindo da web (injeção persistente quase zerada, sem dígitos). Economia de ~US$ 0,0124 por radar |
 | **Consultas do radar 6 → 5** (funde 3+4+5: custo, oferta/demanda, câmbio/logística em 1 consulta; 1, 2, 6 e 7+8 mantidas) | **Adotar** (máx. 5 sugeridas, reserva 6) | Entrada do radar 5.000 → ~3.300 (system 500 + usuário 300 + contexto de busca ~2.500). Economia de ~US$ 0,0028 e de 1 consulta de cota |
 | **Prompt do radar comprimido** (system ~500 tokens, em inglês conciso, sem exemplos) | **Adotar** | Incluído na linha acima |
-| *Thinking* mínimo | **Já `low`** (o Hydrogen só tem `low` a `xhigh`; o 3.8 Flash não aceita `minimal`) | Sem ganho adicional |
+| *Thinking* mínimo | **Já `low`** (o Helium só tem `low` a `xhigh`; o 3.8 Flash não aceita `minimal`) | Sem ganho adicional |
 | **Fontes por dimensão no radar: 1** (2 só em dimensão `FORTE`) | **Adotar** | Contexto do radar no diagnóstico 900 → ~450 tokens |
 | **Diagnóstico sem busca própria por padrão** | **Adotar**: a busca do produto só liga se **não houver radar** (`SEM_RADAR`), modo ≠ `QUALITATIVO`, nível `NORMAL`, resíduo ≥ 0,30 e dentro do teto duro | Remove os 30% de diagnósticos com busca: ~US$ 0,0009 por diagnóstico em média |
 | Diagnóstico: contexto do radar ~450 tokens e `avaliacoesExternas` com `nota` (≤ 100) só para relevância ALTA/MEDIA | **Adotar** | Diagnóstico 4.600 / 1.500 → **4.250 / 1.300 = US$ 0,0177** |
 | **Radar em lote** (1 chamada para vários assuntos) | **Rejeitar** | O custo fixo por chamada (~800 tokens de entrada + ~200 de saída ≈ US$ 0,003) só se dilui: lote de 3 assuntos economiza ~US$ 0,002 por radar (~14%), ~US$ 0,03/mês com 15 radares (≈ 1,5 diagnóstico). Em troca: schema maior (risco de `400`), o contexto de busca e a saída crescem linearmente de qualquer forma, o radar sob demanda teria de esperar outros assuntos e uma falha derruba vários |
 | **Radar por categoria** em vez de matéria-prima | **Rejeitar** (híbrido) | Cairia de ~15 para ~8 radares (~US$ 0,07/mês, ~4 diagnósticos), mas perderia custo, safra e câmbio **do insumo**, que é o pedido do usuário. Adotar só a **fusão de famílias de matéria-prima** (ex.: `colageno_pele` e `colageno_tipo2` → "colágeno hidrolisado"), que reduz ~15 para ~12 radares |
 | **TTL por dimensão e refresh incremental** (política 60-90 d, demais 30 d) | **Rejeitar** | Com a chave por mês-base, a única dimensão que seria reaproveitada entre meses é a política: economiza ~1 dimensão (~US$ 0,0016) em ~2 de cada 3 radares, ~US$ 0,016/mês (≈ 1 diagnóstico), e exige radar montado de partes com datas diferentes. Mantém-se TTL único; **`RADAR_TTL_PAST_DAYS` sobe de 90 para 180** (mês passado não muda) |
-| **Flash como modelo do radar** | **Configurável** (`TREND_AI_MODEL_RADAR`), padrão `gemini-4-hydrogen` | Radar no Flash custa US$ 0,0068 até 31/12/2026 e **US$ 0,0137 depois** (igual ao Hydrogen): economia só de ~US$ 0,12 em 15 radares até 31/12. Usar só se a avaliação 7.5 mostrar qualidade equivalente; o fallback Flash do radar passa a ser permitido (combinação confirmada no AI Studio, validar no Vertex) |
+| **Flash como modelo do radar** | **Configurável** (`TREND_AI_MODEL_RADAR`), padrão `gemini-helium` | Radar no Flash custa US$ 0,0068 até 31/12/2026 e **US$ 0,0137 depois** (igual ao Helium): economia só de ~US$ 0,12 em 15 radares até 31/12. Usar só se a avaliação 7.5 mostrar qualidade equivalente; o fallback Flash do radar passa a ser permitido (combinação confirmada no AI Studio, validar no Vertex) |
 | **Prefixo estável para cache implícito (≥ 4.096 tokens)** | **Reordenar de graça, não orçar nem preencher** | Ordem do prompt: system → radar → evidências do produto. O prompt total (~4.250) já passa de 4.096; um acerto cobraria ~1.650 tokens de prefixo a ~US$ 0,08/1M em vez de 1,65: ~US$ 0,0026. Só ocorre se dois produtos do mesmo assunto forem analisados na janela (não documentada) do cache: com 30% de acerto, ~US$ 0,0008 (4%) |
 
 #### 15.14.3 Teto duro de busca (mantém o grounding na cota grátis)
@@ -1031,9 +1031,9 @@ Base de comparação (v3 primeira versão): radar 5.000 / 2.500 = US$ 0,0289; di
 | Cenário | Tokens (ent./saída) | **Custo** |
 | :--- | :-: | :-: |
 | Acerto de cache do diagnóstico, template | — | **0,0000** |
-| **Radar v3.1** (Hydrogen, 5 consultas na cota grátis) | 3.300 / 1.000 | **0,0137** |
+| **Radar v3.1** (Helium, 5 consultas na cota grátis) | 3.300 / 1.000 | **0,0137** |
 | Radar v3.1 no Flash, até 31/12/2026 / depois | 3.300 / 1.000 | 0,0068 / 0,0137 |
-| **Diagnóstico com radar em cache** (Hydrogen, sem busca) | 4.250 / 1.300 | **0,0177** |
+| **Diagnóstico com radar em cache** (Helium, sem busca) | 4.250 / 1.300 | **0,0177** |
 | Diagnóstico sem radar, com 1 consulta do produto (`SEM_RADAR`) | ~4.800 / 1.400 | 0,0195 |
 | **Radar novo + diagnóstico** | — | **0,0314** |
 | Fallback Flash do diagnóstico (sem ferramentas) | 4.250 / 1.300 | 0,0089 até 31/12/2026; 0,0177 depois |
@@ -1060,7 +1060,7 @@ Resultado: **de ~60 para ~83 diagnósticos/mês (+38%), 86% da capacidade da v2,
 
 | Ação | Item |
 | :--- | :--- |
-| Novas | `GROUNDING_HARD_CAP_QUERIES = 1.500`, `TREND_AI_MODEL_RADAR = gemini-4-hydrogen`, `RADAR_THEMES` (lista fechada de temas por dimensão) e `RADAR_THEME_TEXTS` (frases fixas pt-BR) |
+| Novas | `GROUNDING_HARD_CAP_QUERIES = 1.500`, `TREND_AI_MODEL_RADAR = gemini-helium`, `RADAR_THEMES` (lista fechada de temas por dimensão) e `RADAR_THEME_TEXTS` (frases fixas pt-BR) |
 | Alteradas | `RADAR_MAX_SEARCH_QUERIES_SUGGESTED` 6 → **5**; `RADAR_RESERVATION_QUERIES` 8 → **6**; `RADAR_MAX_OUTPUT_TOKENS` 3.000 → **1.500**; `RADAR_TTL_PAST_DAYS` 90 → **180**; `RADAR_BUDGET_SHARE` 0,35 → **0,25**; `MAX_RADAR_CONTEXT_CHARS` 3.000 → **2.000**; busca do produto: só com `SEM_RADAR` (P-180.1 revista) |
 | Contrato | `radar.dimensoes[].nota` passa a ser texto fixo gerado pelo backend a partir de `tema`; `fatoresExternos[].fontes` ≤ 1 por padrão (2 em dimensão `FORTE`); novo campo `tema` (enum) |
 | Fallback do radar | Flash permitido (substitui "sem Flash" da §15.4) após validar a combinação no Vertex |

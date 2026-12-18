@@ -70,7 +70,7 @@ def test_run_spike_report_and_fields():
 
 
 def test_cost_formula():
-    cost = spike.estimate_cost(PRICING, "gemini-4-hydrogen",
+    cost = spike.estimate_cost(PRICING, "gemini-helium",
                                {"input": 1_000_000, "tool": 0, "output": 100_000, "thinking": 100_000}, 2, TODAY)
     assert cost == pytest.approx(1.0 + 1.0 + 0.002)
 

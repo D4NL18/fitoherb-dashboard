@@ -9,7 +9,7 @@ from src.modules.trend_insights.domain import constants
 from src.modules.trend_insights.domain.exceptions import SettingsError
 from src.modules.trend_insights.llm.pricing import PricingTable, parse_pricing
 
-PRIMARY_MODEL = "gemini-4-hydrogen"
+PRIMARY_MODEL = "gemini-helium"
 FALLBACK_MODEL = "gemini-3.8-flash"
 ALLOWED_MODELS = (PRIMARY_MODEL, FALLBACK_MODEL)
 DEFAULT_MONTHLY_BUDGET_USD = 1.80

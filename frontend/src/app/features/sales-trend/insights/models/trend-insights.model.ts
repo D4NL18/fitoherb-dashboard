@@ -43,7 +43,7 @@ export type TemplateReason =
   | 'IA_DESLIGADA'
   | 'IA_INDISPONIVEL';
 export type GenerationOrigin = 'cache' | 'template' | 'llm' | 'fallback';
-export type AiModel = 'gemini-4-hydrogen' | 'gemini-3.8-flash';
+export type AiModel = 'gemini-helium' | 'gemini-3.8-flash';
 export type HypothesisReason =
   | 'SEM_FONTE'
   | 'FONTE_NAO_CITADA'
