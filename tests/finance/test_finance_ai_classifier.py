@@ -1,4 +1,4 @@
-"""Testes TDD do classificador LLM gemini-4-hydrogen e overlay GCS (ADR-009 D2/D9; P-153/P-165)."""
+"""Testes TDD do classificador LLM gemini-helium e overlay GCS (ADR-009 D2/D9; P-153/P-165)."""
 import json
 from pathlib import Path
 import httpx
@@ -14,7 +14,7 @@ from src.modules.finance.service.mapping_store import FinanceMappingStore
 
 
 @pytest.mark.asyncio
-async def test_gemini_hydrogen_batch_classification_sanitizes_pii_and_parses_structured_output(monkeypatch):
+async def test_gemini_helium_batch_classification_sanitizes_pii_and_parses_structured_output(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
 
@@ -69,8 +69,8 @@ async def test_gemini_hydrogen_batch_classification_sanitizes_pii_and_parses_str
         ]
     )
 
-    # Verifica modelo padrão gemini-4-hydrogen, API key no header (nunca na URL) e temperature 0.0
-    assert "gemini-4-hydrogen:generateContent" in captured_request["url"]
+    # Verifica modelo padrão gemini-helium, API key no header (nunca na URL) e temperature 0.0
+    assert "gemini-helium:generateContent" in captured_request["url"]
     assert "test-secret-key" not in captured_request["url"]
     assert captured_request["headers"].get("x-goog-api-key") == "test-secret-key"
     assert captured_request["body"]["generationConfig"]["temperature"] == 0.0
@@ -83,7 +83,7 @@ async def test_gemini_hydrogen_batch_classification_sanitizes_pii_and_parses_str
     assert "cliente@email.com" not in user_text
 
     # Verifica saída estruturada e rebaixamento seguro de confiança BAIXA
-    assert result.modelo == "gemini-4-hydrogen"
+    assert result.modelo == "gemini-helium"
     assert len(result.sugestoes) == 2
     assert result.sugestoes[0].linha_dre == "administrativas"
     assert result.sugestoes[0].status == "PENDENTE_APROVACAO"
@@ -92,7 +92,7 @@ async def test_gemini_hydrogen_batch_classification_sanitizes_pii_and_parses_str
 
 
 @pytest.mark.asyncio
-async def test_gemini_hydrogen_http_503_raises_unavailable_error(monkeypatch):
+async def test_gemini_helium_http_503_raises_unavailable_error(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key")
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -183,11 +183,11 @@ async def test_vertex_ai_adc_without_gemini_api_key_calls_vertex_endpoint(monkey
     # Assert
     assert (
         captured_request["url"]
-        == "https://us-central1-aiplatform.googleapis.com/v1/projects/proj-fitoherb/locations/us-central1/publishers/google/models/gemini-4-hydrogen:generateContent"
+        == "https://us-central1-aiplatform.googleapis.com/v1/projects/proj-fitoherb/locations/us-central1/publishers/google/models/gemini-helium:generateContent"
     )
     assert captured_request["headers"].get("authorization") == "Bearer fake-adc-token"
     assert "x-goog-api-key" not in captured_request["headers"]
-    assert result.modelo == "gemini-4-hydrogen"
+    assert result.modelo == "gemini-helium"
     assert len(result.sugestoes) == 1
     assert result.sugestoes[0].linha_dre == "administrativas"
     assert result.sugestoes[0].status == "PENDENTE_APROVACAO"
@@ -271,7 +271,7 @@ async def test_model_fallback_to_gemini_3_8_flash_on_primary_failure(monkeypatch
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         called_urls.append(url)
-        if "gemini-4-hydrogen:generateContent" in url:
+        if "gemini-helium:generateContent" in url:
             return httpx.Response(primary_status, json={"error": "model unavailable"})
         if "gemini-3.8-flash:generateContent" in url:
             payload = {
@@ -301,7 +301,7 @@ async def test_model_fallback_to_gemini_3_8_flash_on_primary_failure(monkeypatch
 
     # Assert
     assert len(called_urls) == 2
-    assert "gemini-4-hydrogen:generateContent" in called_urls[0]
+    assert "gemini-helium:generateContent" in called_urls[0]
     assert "gemini-3.8-flash:generateContent" in called_urls[1]
     assert result.modelo == "gemini-3.8-flash"
     assert len(result.sugestoes) == 1
@@ -482,7 +482,7 @@ def test_mapping_store_remove_ai_suggestions_prunes_approved_keys(tmp_path: Path
     store.save_ai_suggestions_cache(
         {
             "version": "1.0.0",
-            "modelo": "gemini-4-hydrogen",
+            "modelo": "gemini-helium",
             "items": {
                 "HISTORICO:20112": {"fingerprint": "DIVERSOS|S", "codigo": 20112},
                 "HISTORICO:20113": {"fingerprint": "OUTRO|S", "codigo": 20113},

@@ -20,7 +20,7 @@ const IA: InsightAiState = {
 
 const DIAG: AiDiagnosis = {
   direcao: 'QUEDA', diagnosticoMercado: 'MISTO', resumo: 'ok', fatores: [], hipotesesNaoConfirmadas: [],
-  recomendacoes: [], sugestoesBuscaHtml: null, origem: 'llm', modelo: 'gemini-4-hydrogen',
+  recomendacoes: [], sugestoesBuscaHtml: null, origem: 'llm', modelo: 'gemini-helium',
   geradoEm: '2026-11-24T14:10:27.530Z', promptVersion: 'tia-v2',
 };
 
@@ -50,7 +50,7 @@ function meta(ia: Partial<InsightAiState> = {}): InsightMeta {
 }
 
 function genMeta(over: Partial<GenerateMeta> = {}): GenerateMeta {
-  return { ...meta(), origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-4-hydrogen', geradoEm: DIAG.geradoEm, ...over };
+  return { ...meta(), origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-helium', geradoEm: DIAG.geradoEm, ...over };
 }
 
 describe('TrendInsightsStore', () => {

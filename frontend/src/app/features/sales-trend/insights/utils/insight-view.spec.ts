@@ -77,7 +77,7 @@ const AI_STATE: InsightAiState = {
 const DIAG: AiDiagnosis = {
   direcao: 'QUEDA', diagnosticoMercado: 'PERDA_DE_PARTICIPACAO', resumo: 'Resumo <b>x</b>', fatores: [],
   hipotesesNaoConfirmadas: [], recomendacoes: [], sugestoesBuscaHtml: null, origem: 'llm',
-  modelo: 'gemini-4-hydrogen', geradoEm: '2026-11-24T14:10:27.530Z', promptVersion: 'tia-v2',
+  modelo: 'gemini-helium', geradoEm: '2026-11-24T14:10:27.530Z', promptVersion: 'tia-v2',
 };
 
 function genMeta(over: Partial<GenerateMeta>): GenerateMeta {
@@ -85,7 +85,7 @@ function genMeta(over: Partial<GenerateMeta>): GenerateMeta {
     timestamp: '', version: '1.1.0', dataReferencia: '2026-11-24', ultimoDiaCoberto: '2026-11-23', mesBase: '2026-10',
     metrica: 'revenue', janela: 3, modoComparacao: 'point', promptVersion: 'tia-v2',
     indiceAfinidade: { disponivel: true, lastSyncAt: null }, avisos: [], ia: AI_STATE,
-    origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-4-hydrogen', geradoEm: DIAG.geradoEm, ...over,
+    origem: 'llm', motivoTemplate: null, reutilizado: false, modelo: 'gemini-helium', geradoEm: DIAG.geradoEm, ...over,
   };
 }
 

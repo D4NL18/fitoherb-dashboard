@@ -29,8 +29,8 @@ A Fitoherb acompanha vendas, estoque e preço no app, mas não enxerga **caixa, 
 | `architect` | ✅ | Contratos REST, módulo, ADR-009 |
 | `designer` | ✅ | Três telas novas, Design Plan em `.agents/docs/design/plans/financeiro.md` |
 | `dba` | ⏭️ Bypass | Somente leitura, sem DDL. O de-para fica em arquivo versionado (D2) |
-| `ai_specialist` | ✅ | Classificação assistida via `gemini-4-hydrogen` (D9) para entradas sem classificação no ERP (Balanço, DRE e DFC), com batching, prompt anti-injection e saída estruturada |
-| `privacy_officer` | ✅ | Revisão da allowlist zero-PII e sanitização de textos do ERP enviados ao `gemini-4-hydrogen` (P-165); reacionar para RIPD completo se houver drill-down nominal |
+| `ai_specialist` | ✅ | Classificação assistida via `gemini-helium` (D9) para entradas sem classificação no ERP (Balanço, DRE e DFC), com batching, prompt anti-injection e saída estruturada |
+| `privacy_officer` | ✅ | Revisão da allowlist zero-PII e sanitização de textos do ERP enviados ao `gemini-helium` (P-165); reacionar para RIPD completo se houver drill-down nominal |
 | `security` | ✅ | Dados financeiros sob credencial Basic única (D8) |
 | `tester`, `developer`, `reviewer`, `ux_reviewer` | ✅ | Etapas 3 e 4 |
 | `devops` | ✅ | Release |
@@ -51,7 +51,7 @@ A Fitoherb acompanha vendas, estoque e preço no app, mas não enxerga **caixa, 
 **Backend** (`src/modules/finance/`, mesmo layout de `sales_trend`):
 - `domain/` funções puras e testáveis, tudo em `Decimal`: `income_statement.py`, `cash_flow.py`, `balance_sheet.py`, `working_capital.py`, `account_mapping.py`, `reconciliation.py`.
 - `repository/` consultas SQL agregadas (`CAST` para `DECIMAL(18,2)`), sem trazer linhas brutas.
-- `service/` orquestra, aplica o de-para determinístico, aciona o classificador LLM (`classification_ai_client.py` via `httpx.AsyncClient` + `gemini-4-hydrogen`, padrão `ADR-010 DA-04`) em batch para chaves sem classificação e mantém cache por período fechado e por chave classificada.
+- `service/` orquestra, aplica o de-para determinístico, aciona o classificador LLM (`classification_ai_client.py` via `httpx.AsyncClient` + `gemini-helium`, padrão `ADR-010 DA-04`) em batch para chaves sem classificação e mantém cache por período fechado e por chave classificada.
 - `api/` rotas e schemas, envelope `data`/`meta`, validação Pydantic de todo `query param`.
 - `config/finance_mapping.yaml` (de-para determinístico) e `config/finance_manual_balances.yaml` (imobilizado, empréstimos, capital).
 
@@ -65,7 +65,7 @@ A Fitoherb acompanha vendas, estoque e preço no app, mas não enxerga **caixa, 
 | `GET /balance-sheet?date&company` | Balanço na data + resíduo de PL (com marcação de itens classificados por IA) |
 | `GET /working-capital?date` | PMR, PMP, PME, ciclo e NCG |
 | `GET /reconciliation?from&to` | Resultado dos controles (P-159, P-161, P-153) e lista de itens classificados por IA pendentes de revisão |
-| `POST /classifications/suggest` | Aciona **sob demanda** classificação em batch via `gemini-4-hydrogen` para entradas sem classificação no ERP (Caixa, DRE e Balanço) |
+| `POST /classifications/suggest` | Aciona **sob demanda** classificação em batch via `gemini-helium` para entradas sem classificação no ERP (Caixa, DRE e Balanço) |
 | `POST /classifications/approve` | Persiste no overlay **GCS** (mesclado ao `finance_mapping.yaml`) as classificações revisadas e aprovadas pelo usuário |
 
 **Frontend** (`features/finance/`): rota lazy `financeiro` com abas **Fluxo de Caixa · DRE · Balanço** e faixa de KPIs (caixa atual, saldo mínimo projetado, margem bruta, EBITDA, ciclo financeiro). Estados de carregamento, vazio e erro; selo "Gerencial — não contábil"; painel "Premissas e controles" sempre visível.
@@ -93,7 +93,7 @@ A Fitoherb acompanha vendas, estoque e preço no app, mas não enxerga **caixa, 
 
 ### F3 — Balanço e capital de giro
 - [ ] **US-F3.1** Balanço na data, com PDD e PL como resíduo (P-162, P-163).
-- [ ] **US-F3.1b** Classificador assistido por LLM (`gemini-4-hydrogen`, ADR-009 D9) em batch para entradas do Balanço (e DRE/DFC) sem classificação no ERP/YAML, com sanitização zero-PII, selo *"Classificado por IA"* e fallback seguro para *"Não classificado"*.
+- [ ] **US-F3.1b** Classificador assistido por LLM (`gemini-helium`, ADR-009 D9) em batch para entradas do Balanço (e DRE/DFC) sem classificação no ERP/YAML, com sanitização zero-PII, selo *"Classificado por IA"* e fallback seguro para *"Não classificado"*.
 - [ ] **US-F3.2** Indicadores de capital de giro (P-164).
 - [ ] **US-F3.3** Tela Balanço + KPIs + revisão de classificações sugeridas pela IA; arquivo de saldos manuais.
 - [ ] **US-F3.4** Decisão sobre histórico: reconstrução por movimentos ou snapshot mensal (ADR-009 §3).
@@ -110,7 +110,7 @@ Vêm dos *Quality Gates* da skill `tech-finance-expert`:
 - [ ] "Não classificado" ≤ 2% ou alerta visível.
 - [ ] Capex versus Opex classificados de forma explícita no de-para, com efeito no EBITDA mostrado.
 - [ ] Nenhum `float` em cálculo monetário; testes com casos de centavos e arredondamento.
-- [ ] Nenhuma PII em resposta, log ou payload enviado ao `gemini-4-hydrogen`; testes de contrato cobrindo o envelope `data`/`meta` e mock de `httpx.MockTransport` para sucesso, baixa confiança e fallback em indisponibilidade do LLM.
+- [ ] Nenhuma PII em resposta, log ou payload enviado ao `gemini-helium`; testes de contrato cobrindo o envelope `data`/`meta` e mock de `httpx.MockTransport` para sucesso, baixa confiança e fallback em indisponibilidade do LLM.
 - [ ] Specs Karma das três abas, `ng build` limpo, `pytest` do módulo verde.
 
 ## 7. Estratégia de testes (TDD)
@@ -124,7 +124,7 @@ Vêm dos *Quality Gates* da skill `tech-finance-expert`:
 
 1. ✅ **Escopo e ordem:** 100% gerencial (não contábil), ordem **Caixa → DRE → Balanço**.
 2. ✅ **Controle de acesso (D8):** perímetro único (quem acessa o dashboard acessa o Financeiro), acompanhado de **auditoria e hardening da autenticação global** na Etapa 4 (`security`: rate limiting / proteção contra brute-force ou Cloud IAP).
-3. ✅ **Classificação via `gemini-4-hydrogen` (D9):** abrangência unificada nas **3 demonstrações**, acionamento **sob demanda** por botão com **revisão humana obrigatória** antes de consolidar.
+3. ✅ **Classificação via `gemini-helium` (D9):** abrangência unificada nas **3 demonstrações**, acionamento **sob demanda** por botão com **revisão humana obrigatória** antes de consolidar.
 4. ✅ **Persistência das aprovações (D2):** overlay JSON/YAML salvo em **bucket GCS**, mesclado sobre o `config/finance_mapping.yaml` base do Git (aprovação direto na tela, sem deploy).
 5. ✅ **Regime tributário (H2/H4):** configurável (`Simples` / `Presumido` / `Real`) e confirmado no Spike F0.
 6. ✅ **Saldos fora do ERP (D4):** imobilizado, empréstimos e capital ficam **"não disponível" no MVP** (100% foco nos dados automáticos do ERP).
@@ -141,4 +141,4 @@ Vêm dos *Quality Gates* da skill `tech-finance-expert`:
 | Balanço histórico não reconstruível | Só posição atual | Snapshot mensal em GCS (US-F3.4) |
 | Exposição de dado financeiro | Vazamento interno | Decisão de acesso (§8.1), `security` na Etapa 4 |
 | Consultas pesadas em `MovimentoContasReceber` (≈1,5 mi) | Lentidão no SQL Server 2008 R2 | Agregar no SQL, filtros por data (chave), cache por período fechado |
-| Classificação incorreta ou vazamento de PII no fallback LLM (`gemini-4-hydrogen`) | Grupo errado no Balanço/DRE ou exposição de dados de terceiros | Classificar apenas chaves únicas sanitizadas (sem PII/valores nominais), `temperature=0.0`, schema fechado Pydantic, selo *"Classificado por IA"* para revisão humana e fallback para *"Não classificado"* |
+| Classificação incorreta ou vazamento de PII no fallback LLM (`gemini-helium`) | Grupo errado no Balanço/DRE ou exposição de dados de terceiros | Classificar apenas chaves únicas sanitizadas (sem PII/valores nominais), `temperature=0.0`, schema fechado Pydantic, selo *"Classificado por IA"* para revisão humana e fallback para *"Não classificado"* |

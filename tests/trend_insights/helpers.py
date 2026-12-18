@@ -16,14 +16,14 @@ from typing import Any, Callable, Dict, List, Optional
 
 PKG = "src.modules.trend_insights"
 BRT = timezone(timedelta(hours=-3))
-HYDROGEN = "gemini-4-hydrogen"
+HELIUM = "gemini-helium"
 FLASH = "gemini-3.8-flash"
 
 PRICING_JSON = json.dumps(
     {
         "search_per_query": 0.014,
         "models": {
-            HYDROGEN: [{"from": "2026-01-01", "input_per_million": 1.5, "output_per_million": 7.5}],
+            HELIUM: [{"from": "2026-01-01", "input_per_million": 1.5, "output_per_million": 7.5}],
             FLASH: [
                 {"from": "2026-01-01", "input_per_million": 0.75, "output_per_million": 3.75},
                 {"from": "2027-01-01", "input_per_million": 1.5, "output_per_million": 7.5},
@@ -204,7 +204,7 @@ def valid_llm_text(**over) -> str:
     return json.dumps(body)
 
 
-def make_llm_response(text: Optional[str] = None, *, model: str = HYDROGEN, input_tokens: int = 4000,
+def make_llm_response(text: Optional[str] = None, *, model: str = HELIUM, input_tokens: int = 4000,
                       output_tokens: int = 800, thinking_tokens: int = 300, queries: int = 0, citations=()):
     client = mod("llm.client")
     return client.LlmResponse(

@@ -83,7 +83,7 @@ def test_key_object_path_follows_adr():
 
 def _stored(**over):
     cls = mod("store.insight_store").StoredInsight
-    data = dict(diagnostico={"resumo": "x"}, modelo="gemini-4-hydrogen", origem="llm",
+    data = dict(diagnostico={"resumo": "x"}, modelo="gemini-helium", origem="llm",
                 gerado_em="2026-11-24T15:00:00+00:00", prompt_version="tia-v2", evidence_hash="abc",
                 has_external_factor=True, cost_usd=0.014, input_tokens=4000, output_tokens=1100, queries=2,
                 sugestoes_busca_html=None)
@@ -101,7 +101,7 @@ def test_put_get_roundtrip_and_stored_json_has_no_person_data():
     objects, clock = FakeObjectStore(), FakeClock()
     store = mod("store.insight_store").InsightStore(store=objects, clock=clock)
     store.put(_key(), _stored())
-    assert store.get(_key()).modelo == "gemini-4-hydrogen"
+    assert store.get(_key()).modelo == "gemini-helium"
     text = json.dumps(objects.objects[_key().object_path()]).lower()
     assert not any(w in text for w in ("usuario", "user", "email", "ip\"", "cod cliente", "customer"))
 

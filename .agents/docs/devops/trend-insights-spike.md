@@ -14,7 +14,7 @@ Sem variaveis o script sai com codigo 2; sem ADC/SDK, com codigo 3, sempre com m
 ## O que mede
 1. Campos do SDK (`usage_metadata.*`, `grounding_metadata.*`) presentes, em `fields_present`; compare com `llm/gemini_client.py`.
 2. Tokens de entrada/saida/thinking/tool e consultas de grounding do radar e do diagnostico.
-3. `schema_plus_search` por modelo (`gemini-3.8-flash`, `gemini-4-hydrogen`): `google_search` + JSON Schema + thinking `LOW` na mesma chamada.
+3. `schema_plus_search` por modelo (`gemini-3.8-flash`, `gemini-helium`): `google_search` + JSON Schema + thinking `LOW` na mesma chamada.
 4. Custo estimado com `TREND_AI_PRICING_JSON`; aborta acima de US$ 0,10 apos cada chamada (o dry-run mostra o pior caso).
 
 ## Seguranca

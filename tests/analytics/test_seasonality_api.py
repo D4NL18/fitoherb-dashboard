@@ -50,7 +50,7 @@ def _mock_ai_client_result() -> seasonality_ai_client.AiClientResult:
     return seasonality_ai_client.AiClientResult(
         payload=payload,
         fontes=[seasonality_ai_client.AiSourceItem(titulo="Fiocruz", url="https://info.gripe.fiocruz.br/")],
-        modelo="gemini-4-hydrogen",
+        modelo="gemini-helium",
     )
 
 
@@ -292,7 +292,7 @@ def test_post_seasonality_ai_insights_success_and_cache_and_cooldown(monkeypatch
     assert body1["meta"]["version"] == "2.0.0"
     assert body1["data"]["sku"] == 1042
     assert body1["data"]["cached"] is False
-    assert body1["data"]["modelo"] == "gemini-4-hydrogen"
+    assert body1["data"]["modelo"] == "gemini-helium"
     assert body1["data"]["perfilProduto"]["resumo"]
     assert len(body1["data"]["fatoresExplicativos"]) == 1
     assert len(body1["data"]["fontes"]) == 1

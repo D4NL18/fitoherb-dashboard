@@ -3,7 +3,7 @@ import copy
 
 import pytest
 
-from tests.trend_insights.helpers import HYDROGEN, mod
+from tests.trend_insights.helpers import HELIUM, mod
 from tests.trend_insights.radar_helpers import (
     DEFAULT_SLUG, BASE_MONTH, SOURCE_URL, make_radar_rig, plant_radar, radar_doc, radar_path, seed_ledger,
 )
@@ -74,7 +74,7 @@ def test_monthly_reserve_applies_from_first_day_without_radar():
     rig = make_radar_rig()
     seed_ledger(rig, month=1.60)  # 1,60 + diagnostico (~0,02) + folga 0,22 > 1,80, sem radar no mes
     with pytest.raises(exc.BudgetDenied):
-        rig.ledger.reserve(HYDROGEN, with_search=False)
+        rig.ledger.reserve(HELIUM, with_search=False)
 
 
 def test_budget_caps_live_in_domain_budget():

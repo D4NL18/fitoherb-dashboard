@@ -32,7 +32,7 @@ class FinanceInvalidApprovalError(FinanceError):
 class FinanceAiUnavailableError(FinanceError):
     code = "FIN-004"
     status_code = 503
-    default_message = "Serviço de classificação por IA (gemini-4-hydrogen) indisponível no momento."
+    default_message = "Serviço de classificação por IA (gemini-helium) indisponível no momento."
 
 
 class FinanceDatabaseUnavailableError(FinanceError):

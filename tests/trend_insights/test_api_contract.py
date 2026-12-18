@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tests.trend_insights.helpers import (
-    FORBIDDEN_COST_KEYS, FLASH, HYDROGEN, FakeLlm, collect_keys, make_evidence, make_llm_response, make_rig, mod,
+    FORBIDDEN_COST_KEYS, FLASH, HELIUM, FakeLlm, collect_keys, make_evidence, make_llm_response, make_rig, mod,
 )
 
 BASE = "/api/v1/sales-trend/insights"
@@ -104,10 +104,10 @@ def test_post_llm_then_cache_flow():
     r1 = _post(client)
     assert r1.status_code == 200
     m1 = r1.json()["meta"]
-    assert m1["origem"] == "llm" and m1["modelo"] == HYDROGEN and m1["reutilizado"] is False
+    assert m1["origem"] == "llm" and m1["modelo"] == HELIUM and m1["reutilizado"] is False
     assert m1["geradoEm"] and m1["motivoTemplate"] is None and m1["ia"]["diagnosticoSalvo"] is True
     d = r1.json()["data"]["diagnosticoIa"]
-    assert d["resumo"] and d["origem"] == "llm" and d["modelo"] == HYDROGEN and d["promptVersion"] == "tia-v3"
+    assert d["resumo"] and d["origem"] == "llm" and d["modelo"] == HELIUM and d["promptVersion"] == "tia-v3"
     assert r1.json()["data"].get("resumoAutomatico") is None
     r2 = _post(client)
     assert r2.json()["meta"]["origem"] == "cache" and r2.json()["meta"]["reutilizado"] is True
@@ -166,7 +166,7 @@ def test_post_deep_field_is_ignored_and_invalid_body_is_400():
     rig = make_rig()
     client = _app(rig)
     assert client.post(GEN, json={**BODY, "deep": True}).status_code == 200
-    assert set(rig.llm.models) == {HYDROGEN}
+    assert set(rig.llm.models) == {HELIUM}
     assert client.post(GEN, json={**BODY, "force": "talvez"}).status_code == 400
     assert client.post(GEN, content="{nao json", headers={"Content-Type": "application/json"}).status_code == 400
 
@@ -200,7 +200,7 @@ def test_health_has_ia_state_and_budget_level_only():
     r = _app(rig).get(BASE + "/health")
     data = r.json()["data"]
     assert r.status_code == 200 and data["ia"]["ligada"] is True
-    assert data["ia"]["modeloPadrao"] == HYDROGEN and data["ia"]["modeloFallback"] == FLASH
+    assert data["ia"]["modeloPadrao"] == HELIUM and data["ia"]["modeloFallback"] == FLASH
     assert data["orcamento"]["nivel"] == "NORMAL" and "credencial" not in str(data).lower()
     off = _app(make_rig(settings_env={"TREND_AI_ENABLED": "false"})).get(BASE + "/health")
     assert off.json()["data"]["ia"]["ligada"] is False

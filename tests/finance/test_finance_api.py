@@ -94,7 +94,7 @@ class _FakeMappingStore:
 class _FakeAiClient:
     async def suggest_classifications(self, entries):
         return AiClassificationResult(
-            modelo="gemini-4-hydrogen",
+            modelo="gemini-helium",
             sugestoes=[
                 AiSuggestionItem(
                     chave=f"{e.fonte}:{e.codigo}",
@@ -169,7 +169,7 @@ def test_ai_suggest_and_approve_endpoints_and_validation_errors():
         json={"chaves": [{"fonte": "HISTORICO", "codigo": 20112, "descricao": "DIVERSOS", "tipoMovimento": "SAIDA"}]},
     )
     assert r_sug.status_code == 200
-    assert r_sug.json()["data"]["modelo"] == "gemini-4-hydrogen"
+    assert r_sug.json()["data"]["modelo"] == "gemini-helium"
 
     r_app = client.post(
         "/api/v1/finance/classifications/approve",

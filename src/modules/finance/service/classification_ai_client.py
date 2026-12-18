@@ -1,5 +1,5 @@
 """
-Cliente assíncrono de classificação financeira via LLM (`gemini-4-hydrogen` com fallback `gemini-3.8-flash`, ADR-009 D9; P-153/P-165).
+Cliente assíncrono de classificação financeira via LLM (`gemini-helium` com fallback `gemini-3.8-flash`, ADR-009 D9; P-153/P-165).
 
 Suporta Gemini API (`GEMINI_API_KEY`) e Vertex AI via ADC / Metadata Server no Cloud Run.
 Otimizado para Tokenomics Extrema (FinOps):
@@ -34,7 +34,7 @@ from src.modules.finance.domain.exceptions import FinanceAiUnavailableError
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL = "gemini-helium"
 FALLBACK_GEMINI_MODEL = "gemini-3.8-flash"
 SUGGESTION_CACHE_VERSION = "1.1.0"
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"

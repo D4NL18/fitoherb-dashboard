@@ -633,7 +633,7 @@ class FinanceService:
                     }
                 )
 
-            # Identifica chaves distintas sem mapeamento para sugerir via gemini-4-hydrogen
+            # Identifica chaves distintas sem mapeamento para sugerir via gemini-helium
             pending_acc: Dict[int, Dict[str, Any]] = {}
             abs_total = Decimal("0.00")
             abs_unclassified = Decimal("0.00")

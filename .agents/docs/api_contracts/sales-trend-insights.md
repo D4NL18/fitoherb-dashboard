@@ -23,7 +23,7 @@
 | Versão | Mudanças |
 | :--- | :--- |
 | 1.0.0 | Primeira versão do desenho (nunca implantada). |
-| **1.1.0** | **Removidos:** `deep` no corpo do `POST`, `meta.tipoAnalise`, `meta.escalonadoAutomaticamente`, `meta.ia.escalonamentoPrevisto`, aviso `ESCALONAMENTO_NEGADO_POR_ORCAMENTO`, o modelo `gemini-4-neon`, o botão "Análise aprofundada", `diagnosticoIa.desatualizado`, aviso `DIAGNOSTICO_DESATUALIZADO`, `503 TIA-004` de IA (viram `200` com template), `credencialConfigurada` e valores em dólar de `meta.ia.orcamento` e de `health`. **Acrescentados:** `meta.origem` (`llm`\|`cache`\|`template`\|`fallback`) no `POST`, `diagnosticoIa.origem`, `meta.motivoTemplate`, `meta.ia.{geraComIa, motivoTemplate, podeForcar, diagnosticoVencido, orcamento.nivel}`, `diagnosticoIa.explicacao` (≤ 160), aviso `SEM_BUSCA_EXTERNA`, motivo `LIMITE_DIARIO` em `429 TIA-004`, códigos oficiais `TIA-006` (401) e `TIA-007` (409). **Alterados:** `modelo` ∈ {`gemini-4-hydrogen`, `gemini-3.8-flash`}; `promptVersion = "tia-v2"`; chave do diagnóstico com `evidenceHash` no lugar de `dataReferencia`; limites do diagnóstico (5 fatores, 2 fontes por fator, 3 hipóteses, 3 recomendações, `resumo` ≤ 400); texto da IA **sem números**; migração lida **sempre** com 4 datas. Mudança incompatível com a 1.0.0, que nunca teve consumidor. |
+| **1.1.0** | **Removidos:** `deep` no corpo do `POST`, `meta.tipoAnalise`, `meta.escalonadoAutomaticamente`, `meta.ia.escalonamentoPrevisto`, aviso `ESCALONAMENTO_NEGADO_POR_ORCAMENTO`, o modelo `gemini-4-neon`, o botão "Análise aprofundada", `diagnosticoIa.desatualizado`, aviso `DIAGNOSTICO_DESATUALIZADO`, `503 TIA-004` de IA (viram `200` com template), `credencialConfigurada` e valores em dólar de `meta.ia.orcamento` e de `health`. **Acrescentados:** `meta.origem` (`llm`\|`cache`\|`template`\|`fallback`) no `POST`, `diagnosticoIa.origem`, `meta.motivoTemplate`, `meta.ia.{geraComIa, motivoTemplate, podeForcar, diagnosticoVencido, orcamento.nivel}`, `diagnosticoIa.explicacao` (≤ 160), aviso `SEM_BUSCA_EXTERNA`, motivo `LIMITE_DIARIO` em `429 TIA-004`, códigos oficiais `TIA-006` (401) e `TIA-007` (409). **Alterados:** `modelo` ∈ {`gemini-helium`, `gemini-3.8-flash`}; `promptVersion = "tia-v2"`; chave do diagnóstico com `evidenceHash` no lugar de `dataReferencia`; limites do diagnóstico (5 fatores, 2 fontes por fator, 3 hipóteses, 3 recomendações, `resumo` ≤ 400); texto da IA **sem números**; migração lida **sempre** com 4 datas. Mudança incompatível com a 1.0.0, que nunca teve consumidor. |
 | **1.2.0** | **Investigação externa v3 (ADR-009 DA-13), aditiva e compatível com a 1.1.x. Acrescentados:** `diagnosticoIa.fatoresExternos[8]` (uma linha fixa por dimensão externa, com `direcao`, `confianca`, `relevanciaAoProduto`, `relacaoTemporal`, `rotulo`, `origemEvidencia`, `tema`, `notaRadar`, `nota` e `fontes` por id, incluindo o estado explícito `SEM_EVIDENCIA`); `diagnosticoIa.radar` (origem `GERADO_AGORA`\|`CACHE`, idade e `desatualizado`); `meta.ia.radar` (`estado`, `geradoEm`); `data.radarExterno` somente leitura (GET e `POST` em template, sem `direcao`); `fonte.id`; `fatores[].dimensao`; motivos de hipótese `POSTERIOR_AO_PERIODO` e `SEM_COERENCIA_DIRECIONAL`; `motivoNaoAvaliado` `SEM_RADAR`, `SEM_TERMO_BUSCA`, `DIMENSAO_OMITIDA_PELA_IA`; avisos `RADAR_DESATUALIZADO` e `SEM_RADAR_EXTERNO`; `health.radar` e `ia.modeloRadar`. **Alterados:** `promptVersion = "tia-v3"`; `SEM_BUSCA_EXTERNA` passa a significar "sem radar e sem busca do produto"; `origemData` aceita `SEM_DATA`; prazo de IA de 110 s para **125 s** (HTTP 150 s inalterado). **Inalterado:** custo, tokens, consultas e orçamento seguem fora da API (4.4); a chave do diagnóstico não inclui o radar. |
 | 1.1.1 | **Renomeadas** as chaves que continham `preco` para nao colidir com a varredura de custos do 4.4 (T-7.2.9), sem expor preco de IA: `afins[].precoAtual` -> `valorVendaAtual`; `detalhe` do fator `PRECO`: `precoMedioAnterior`/`precoMedioAtual`/`variacaoPrecoPct` -> `valorMedioAnterior`/`valorMedioAtual`/`variacaoValorPct`. Sao preco de venda do produto (dado de negocio), nao custo de IA. Sem consumidor implantado. |
 
@@ -55,7 +55,7 @@
 7. Só no `POST`: gates de não chamada (P-188: variação ínfima, base insuficiente, delta financeiro < R$ 1.000, resíduo < 0,20 sem `REGIONAL` e sem diagnóstico de mercado) → `200` com `origem = "template"` (`GATE_*`).
 8. Só no `POST`: rate limit (2/min, 10/dia por usuário) → `429 TIA-004`; reserva no livro de gastos negada (mês, dia ou saldo) ou livro indisponível → `200` com `origem = "template"` (`ORCAMENTO_ESGOTADO`).
 9. Só no `POST`: dedup em voo (aguarda o resultado do pedido em curso para a mesma chave).
-10. Só no `POST`: chamada ao Hydrogen; falha de infraestrutura após 2 tentativas → 1 chamada ao `gemini-3.8-flash` (`origem = "fallback"`); falha geral → `200` com `origem = "template"` e aviso `IA_FALHOU` (P-183.3). Nada é salvo em caso de falha (P-175.5).
+10. Só no `POST`: chamada ao Helium; falha de infraestrutura após 2 tentativas → 1 chamada ao `gemini-3.8-flash` (`origem = "fallback"`); falha geral → `200` com `origem = "template"` e aviso `IA_FALHOU` (P-183.3). Nada é salvo em caso de falha (P-175.5).
 
 Fontes internas que falham (afinidade, sazonalidade, elasticidade, churn, estoque, promoção, UF) **não** geram erro: a parcela fica `NAO_AVALIADO` (P-173).
 
@@ -100,9 +100,9 @@ Fontes internas que falham (afinidade, sazonalidade, elasticidade, churn, estoqu
 
 | Campo | Tipo | Descrição | Regra |
 | :--- | :--- | :--- | :--- |
-| `origem` | `"cache"` \| `"template"` \| `"llm"` \| `"fallback"` | Como esta resposta foi obtida: `cache` = diagnóstico salvo reaproveitado (custo zero; inclui aguardar pedido em voo); `template` = resumo determinístico sem LLM (`diagnosticoIa = null`, tela rotula "Resumo automático (sem IA)"); `llm` = gerado agora pelo `gemini-4-hydrogen`; `fallback` = gerado agora pelo `gemini-3.8-flash` | P-174, P-175, P-177, P-188 |
+| `origem` | `"cache"` \| `"template"` \| `"llm"` \| `"fallback"` | Como esta resposta foi obtida: `cache` = diagnóstico salvo reaproveitado (custo zero; inclui aguardar pedido em voo); `template` = resumo determinístico sem LLM (`diagnosticoIa = null`, tela rotula "Resumo automático (sem IA)"); `llm` = gerado agora pelo `gemini-helium`; `fallback` = gerado agora pelo `gemini-3.8-flash` | P-174, P-175, P-177, P-188 |
 | `motivoTemplate` | enum de `meta.ia.motivoTemplate` \| `null` | Preenchido só quando `origem = "template"` | P-188 |
-| `modelo` | `"gemini-4-hydrogen"` \| `"gemini-3.8-flash"` \| `null` | Modelo que gerou o diagnóstico devolvido; `null` no `template`. Em `cache`, o modelo que o gerou | P-177 |
+| `modelo` | `"gemini-helium"` \| `"gemini-3.8-flash"` \| `null` | Modelo que gerou o diagnóstico devolvido; `null` no `template`. Em `cache`, o modelo que o gerou | P-177 |
 | `geradoEm` | string ISO-8601 UTC \| `null` | Momento da geração do diagnóstico devolvido; `null` no `template` | P-175.1 |
 | `reutilizado` | boolean | `true` quando `origem = "cache"` (atalho de `origem` para a tela) | P-175.1, P-176.2 |
 
@@ -173,7 +173,7 @@ A tela decide pelo `codigo`, nunca pelo texto.
 | `motivoTemplate` | `GATE_VARIACAO`, `GATE_RESIDUO_BAIXO`, `GATE_VALOR_BAIXO`, `ORCAMENTO_ESGOTADO`, `IA_DESLIGADA`, `IA_INDISPONIVEL` |
 | `meta.origem` (`POST`) | `cache`, `template`, `llm`, `fallback` (minúsculas, exceção à convenção de enums de domínio por decisão do coordenador) |
 | `diagnosticoIa.origem` | `llm`, `fallback` |
-| `modelo` | `gemini-4-hydrogen`, `gemini-3.8-flash` (nunca `gemini-4-neon`) |
+| `modelo` | `gemini-helium`, `gemini-3.8-flash` (nunca `gemini-4-neon`) |
 | `meta.ia.orcamento.nivel` | `NORMAL`, `ALERTA`, `ESGOTADO` |
 | `hipotese.motivo` (inclui `SEM_DATA`) | ver linha acima; `SEM_DATA` = fonte sem data de publicação confiável, nunca vira fator |
 
@@ -275,7 +275,7 @@ O estado do botão de IA fica em `meta.ia` (2.1).
 | `fatoresExternos` | `FatorExterno[8]` (3.1.6.1) | **Novo (1.2.0).** Sempre 8 itens na ordem fixa de `dimensao`; dimensão nunca omitida |
 | `radar` | `RadarRef \| null` (3.1.6.2) | **Novo (1.2.0).** Origem e idade do radar usado; `null` quando as dimensões saíram `NAO_AVALIADA` por `SEM_RADAR` |
 | `sugestoesBuscaHtml` | string \| `null` | **Opcional e pendente do checkpoint (ADR-009 CP-10).** HTML das *Search Suggestions* exigido pelos Termos do *grounding*. Se o checkpoint aprovar, a tela o renderiza **só** em `<iframe sandbox>` (sem `allow-scripts` do nosso domínio, sem `innerHTML` na página); caso contrário, o campo vem sempre `null` |
-| `origem`, `modelo`, `geradoEm`, `promptVersion` | | Backend. `origem` ∈ `llm`, `fallback`; `modelo` ∈ `gemini-4-hydrogen`, `gemini-3.8-flash` |
+| `origem`, `modelo`, `geradoEm`, `promptVersion` | | Backend. `origem` ∈ `llm`, `fallback`; `modelo` ∈ `gemini-helium`, `gemini-3.8-flash` |
 
 #### 3.1.6.1 `FatorExterno` (`diagnosticoIa.fatoresExternos[8]`)
 
@@ -572,12 +572,12 @@ Campo `deep` enviado por cliente antigo é ignorado (parâmetros desconhecidos),
 | :--- | :--- |
 | Diagnóstico salvo para a chave e `force = false` | `200`, `meta.origem = "cache"`, `reutilizado = true`, sem LLM, sem contar no rate limit, custo zero |
 | Outro pedido em voo para a mesma chave (qualquer instância) | Aguarda e devolve o mesmo resultado (`origem = "cache"`) |
-| Geração bem-sucedida no Hydrogen | `200`, `origem = "llm"`, `diagnosticoIa` preenchido, salvo no GCS |
-| Falha de infraestrutura do Hydrogen e sucesso do `gemini-3.8-flash` | `200`, `origem = "fallback"`, `modelo = "gemini-3.8-flash"`, `diagnosticoIa` preenchido e salvo |
+| Geração bem-sucedida no Helium | `200`, `origem = "llm"`, `diagnosticoIa` preenchido, salvo no GCS |
+| Falha de infraestrutura do Helium e sucesso do `gemini-3.8-flash` | `200`, `origem = "fallback"`, `modelo = "gemini-3.8-flash"`, `diagnosticoIa` preenchido e salvo |
 | Gate de não chamada (variação ínfima, base insuficiente, delta < R$ 1.000, resíduo < 0,20 sem região/mercado) | `200`, `origem = "template"`, `motivoTemplate = GATE_*`, `diagnosticoIa = null`; nada é salvo |
 | Kill-switch ligado, Vertex indisponível desde o início | `200`, `origem = "template"`, `motivoTemplate = IA_DESLIGADA` ou `IA_INDISPONIVEL` |
 | Orçamento do mês ou do dia sem saldo, ou livro de gastos indisponível | `200`, `origem = "template"`, `motivoTemplate = ORCAMENTO_ESGOTADO` |
-| Hydrogen e Flash falham (schema ou prazo total de 125 s) | `200`, `origem = "template"`, aviso `IA_FALHOU`; nada é salvo (P-175.5); o custo já consumido é acertado no livro |
+| Helium e Flash falham (schema ou prazo total de 125 s) | `200`, `origem = "template"`, aviso `IA_FALHOU`; nada é salvo (P-175.5); o custo já consumido é acertado no livro |
 | Radar do assunto fresco no GCS | Usado como contexto do diagnóstico; `diagnosticoIa.radar.origem = "CACHE"`; sem nova pesquisa. `force` **não** renova o radar |
 | Radar ausente ou vencido e a geração é permitida | O backend gera o radar (única chamada com busca, sem dado da empresa) e depois o diagnóstico: `radar.origem = "GERADO_AGORA"`. Pedidos simultâneos do mesmo assunto compartilham a geração |
 | Radar vencido e a geração não é permitida (limite de uso, orçamento em `ALERTA`, limite diário de radares) | Usa o radar desatualizado: `meta.ia.radar.estado = "DESATUALIZADO"`, aviso `RADAR_DESATUALIZADO`, confiança externa `BAIXA` |
@@ -702,7 +702,7 @@ Campo `deep` enviado por cliente antigo é ignorado (parâmetros desconhecidos),
       ],
       "sugestoesBuscaHtml": null,
       "origem": "llm",
-      "modelo": "gemini-4-hydrogen",
+      "modelo": "gemini-helium",
       "geradoEm": "2026-11-24T14:10:27.530Z",
       "promptVersion": "tia-v3"
     }
@@ -714,7 +714,7 @@ Campo `deep` enviado por cliente antigo é ignorado (parâmetros desconhecidos),
     "indiceAfinidade": { "disponivel": true, "lastSyncAt": "2026-11-24T03:00:41.512Z" },
     "avisos": [],
     "ia": { "podeGerar": true, "motivoBloqueio": null, "diagnosticoSalvo": true, "diagnosticoSalvoEm": "2026-11-24T14:10:27.530Z", "geracaoEmAndamento": false, "diagnosticoVencido": false, "geraComIa": true, "motivoTemplate": null, "podeForcar": true, "orcamento": { "nivel": "NORMAL" } },
-    "origem": "llm", "motivoTemplate": null, "reutilizado": false, "modelo": "gemini-4-hydrogen", "geradoEm": "2026-11-24T14:10:27.530Z"
+    "origem": "llm", "motivoTemplate": null, "reutilizado": false, "modelo": "gemini-helium", "geradoEm": "2026-11-24T14:10:27.530Z"
   }
 }
 ```
@@ -744,10 +744,10 @@ Conferência dos números (para o `tester`): `Σ parcelas = −2.400 − 1.161,6
   "data": {
     "ia": {
       "ligada": true,
-      "modeloPadrao": "gemini-4-hydrogen",
+      "modeloPadrao": "gemini-helium",
       "modeloFallback": "gemini-3.8-flash",
       "promptVersion": "tia-v3",
-      "modeloRadar": "gemini-4-hydrogen"
+      "modeloRadar": "gemini-helium"
     },
     "radar": { "radarVersion": "radar-v1", "radaresEmCache": 11, "radaresGeradosMes": 7 },
     "orcamento": { "mes": "2026-11", "nivel": "NORMAL" },
@@ -932,7 +932,7 @@ export interface InsightWarning { codigo: string; mensagem: string; }
 
 export type TemplateReason = 'GATE_VARIACAO' | 'GATE_RESIDUO_BAIXO' | 'GATE_VALOR_BAIXO' | 'ORCAMENTO_ESGOTADO' | 'IA_DESLIGADA' | 'IA_INDISPONIVEL';
 export type GenerationOrigin = 'cache' | 'template' | 'llm' | 'fallback';
-export type AiModel = 'gemini-4-hydrogen' | 'gemini-3.8-flash';
+export type AiModel = 'gemini-helium' | 'gemini-3.8-flash';
 
 export interface InsightMeta {
   timestamp: string; version: string; dataReferencia: string; ultimoDiaCoberto: string; mesBase: string;

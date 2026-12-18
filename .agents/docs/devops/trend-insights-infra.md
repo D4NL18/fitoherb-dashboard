@@ -40,7 +40,7 @@ O passo "Configurar variáveis da F7" do `deploy-cloud-run.yml` só roda se `TRE
 | `TREND_AI_ENABLED` | `true`/`false` (padrão `true`) | idem (kill-switch) |
 | `TREND_AI_LOCATION` | `us-central1` (padrão) | idem (A-2: `global` é recusado pelo código) |
 | `TREND_AI_MONTHLY_BUDGET_USD` / `TREND_AI_DAILY_BUDGET_USD` | `1.80` / `0.20` | idem |
-| `TREND_AI_MODEL_RADAR` | `gemini-4-hydrogen` (padrão) | idem (radar externo, ADR-009 DA-13) |
+| `TREND_AI_MODEL_RADAR` | `gemini-helium` (padrão) | idem (radar externo, ADR-009 DA-13) |
 | `TREND_AI_GROUNDING_HARD_CAP_QUERIES` | `1500` (padrão) | idem (teto duro mensal de consultas de busca) |
 | `TREND_AI_GROUNDING_FREE_QUERIES` | `1500` (padrão; cota real confirmada: 5.000) | idem (lido por `config.py`) |
 | `TREND_AI_LLM_TOTAL_DEADLINE_SECONDS` / `TREND_AI_IN_FLIGHT_LOCK_TTL_SECONDS` | `125` / `150` | idem |
@@ -50,7 +50,7 @@ Pontos de atenção: (a) o `gcloud run deploy --set-env-vars` existente recria o
 
 ## 4. Região do Vertex (A-2) e consequência de custo
 
-`TREND_AI_LOCATION=us-central1` (código e `.env.example` já recusam `global`). **Achado FinOps:** a página oficial de preços do Vertex cobra endpoints **não-globais 10% acima do global** (Hydrogen US$ 1,65 / 8,25 por 1M tokens, contra 1,50 / 7,50; Flash 3.8: 0,825 / 4,125 até 31/12/2026, 1,65 / 8,25 depois). `pricing.json` e `.env.example` foram atualizados para os preços regionais; sem isso o livro de gastos subestimaria o custo em 10%. Registrar a região escolhida no ADR-009 (pendência do `architect`; A-3 também fica com ele).
+`TREND_AI_LOCATION=us-central1` (código e `.env.example` já recusam `global`). **Achado FinOps:** a página oficial de preços do Vertex cobra endpoints **não-globais 10% acima do global** (Helium US$ 1,65 / 8,25 por 1M tokens, contra 1,50 / 7,50; Flash 3.8: 0,825 / 4,125 até 31/12/2026, 1,65 / 8,25 depois). `pricing.json` e `.env.example` foram atualizados para os preços regionais; sem isso o livro de gastos subestimaria o custo em 10%. Registrar a região escolhida no ADR-009 (pendência do `architect`; A-3 também fica com ele).
 
 ## 5. FinOps: preços reconfirmados (páginas oficiais, 2026-11-25)
 
@@ -60,7 +60,7 @@ Pontos de atenção: (a) o `gcloud run deploy --set-env-vars` existente recria o
 | GCS operações (Standard, região única) | Classe A US$ 0,005/1.000; Classe B US$ 0,0004/1.000; armazenamento ~US$ 0,02/GiB-mês (US$ 0,000027397/GiB-h no grupo em que a página lista São Paulo; confira a linha exata no console) | cloud.google.com/storage/pricing | Confirma o "de memória" da §14.11: < US$ 0,01/mês |
 | GCS Always Free | 5 GB, 5.000 Classe A, 50.000 Classe B, **só us-west1/us-central1/us-east1** | idem | **Não** vale em `southamerica-east1`; irrelevante pelo volume |
 | Vertex Grounding Google Search (reconfirmado 2026-11-26) | 5.000 consultas grátis/mês **por conta de faturamento**, agregadas entre todos os modelos Gemini 3 e 4; depois US$ 14/1.000; tokens da busca não são cobrados | cloud.google.com/vertex-ai/generative-ai/pricing | Resolve a dúvida "projeto ou conta": é a conta. Outro projeto da conta que use grounding consome a mesma cota |
-| Vertex Hydrogen / Flash 3.8 | ver seção 4 | idem | +10% no custo por geração |
+| Vertex Helium / Flash 3.8 | ver seção 4 | idem | +10% no custo por geração |
 | Cloud Run (free tier request-based, base us-central1) | 180.000 vCPU-s, 360.000 GiB-s, 2 mi requisições/mês | cloud.google.com/run/pricing | Cobertura do acordar diário do sync |
 | Billing Budget | alertas por e-mail sem custo; **só alerta, não corta** gasto | cloud.google.com/billing/docs/how-to/budgets | Trava real = livro + kill-switch |
 
@@ -68,20 +68,20 @@ Pontos de atenção: (a) o `gcloud run deploy --set-env-vars` existente recria o
 
 Confirmado em cloud.google.com/vertex-ai/generative-ai/pricing: *Grounding with Google Search*: **5.000 consultas grátis/mês por conta de faturamento, agregadas entre todos os modelos Gemini 3 e Gemini 4**; acima disso **US$ 14 por 1.000 consultas**; cobrança **por consulta executada** (não por *prompt*); tokens de entrada vindos da busca **não** são cobrados. O aviso de 13/11/2026 na página trata de requisições com falha por timeout de cliente/servidor, não do preço da busca.
 
-**Incertezas que permanecem (verificar no Billing real):** (a) a página não distingue endpoint regional de global para o preço da busca (assumido US$ 14 sem acréscimo de 10%); (b) combinação busca + JSON Schema no Vertex em `gemini-4-hydrogen`/`gemini-3.8-flash` não é tratada na página de preços; (c) o `usage` pode não refletir todas as consultas internas. Mitigação: `TREND_AI_GROUNDING_HARD_CAP_QUERIES=1500` e livro com `TREND_AI_GROUNDING_FREE_QUERIES=1500` (30% da cota real); a cota é da conta: outro projeto com *grounding* a consome.
+**Incertezas que permanecem (verificar no Billing real):** (a) a página não distingue endpoint regional de global para o preço da busca (assumido US$ 14 sem acréscimo de 10%); (b) combinação busca + JSON Schema no Vertex em `gemini-helium`/`gemini-3.8-flash` não é tratada na página de preços; (c) o `usage` pode não refletir todas as consultas internas. Mitigação: `TREND_AI_GROUNDING_HARD_CAP_QUERIES=1500` e livro com `TREND_AI_GROUNDING_FREE_QUERIES=1500` (30% da cota real); a cota é da conta: outro projeto com *grounding* a consome.
 
 ### Tabela de custo atualizada (teto US$ 2,00/mês)
 
 | Cenário (Vertex regional) | Custo/geração (US$) | Gerações/mês no teto de 1,80 |
 | :--- | :-: | :-: |
-| Hydrogen sem grounding (3.800/1.100 tokens) | 0,0154 | |
-| Hydrogen com grounding, cota grátis (5.300/1.300) | 0,0195 | |
+| Helium sem grounding (3.800/1.100 tokens) | 0,0154 | |
+| Helium com grounding, cota grátis (5.300/1.300) | 0,0195 | |
 | Média (50/50, +8% retentativas), cota grátis | ~0,0188 | **~96** (era ~104) |
 | Pior caso, grounding todo cobrado (2 × 0,014) | ~0,0340 | **~53** (era ~55) |
 | Fallback Flash sem grounding | 0,0077 até 31/12/2026; 0,0154 depois | |
 | Infra F7 (GCS, Scheduler, Cloud Run extra, Budget) | ~0,00 a 0,11 (Scheduler 0 se ≤ 3 jobs; senão 0,10) | |
 
-**Radar externo v3.1 (DA-13):** ~15 a 25 radares/mês x 5 consultas = 75 a 125 consultas (1,5% a 2,5% da cota grátis; 5% a 8% do teto duro de 1.500); custo de busca esperado **US$ 0,00**; pior caso impedido pelo teto duro (nunca se paga busca de propósito). Radar no Hydrogen regional ~US$ 0,02 cada; o Flash só difere até 31/12/2026 (0,825/4,125; depois 1,65/8,25). Retenção física do prefixo `radar/`: 210 dias (`lifecycle.json`), custo de armazenamento desprezível (< 1 MB/mês).
+**Radar externo v3.1 (DA-13):** ~15 a 25 radares/mês x 5 consultas = 75 a 125 consultas (1,5% a 2,5% da cota grátis; 5% a 8% do teto duro de 1.500); custo de busca esperado **US$ 0,00**; pior caso impedido pelo teto duro (nunca se paga busca de propósito). Radar no Helium regional ~US$ 0,02 cada; o Flash só difere até 31/12/2026 (0,825/4,125; depois 1,65/8,25). Retenção física do prefixo `radar/`: 210 dias (`lifecycle.json`), custo de armazenamento desprezível (< 1 MB/mês).
 
 Conclusão: continua cabendo em US$ 2 (LLM 1,80 + infra ≤ 0,11 + margem). A margem de ~US$ 0,10 do livro cobre a diferença de 10%; recalibrar `GROUNDING_FREE_QUERIES_ASSUMED` após uma semana (Cenário 3 da 7.2-B). Atualizar `trend-insights-llm.md` §14.1/§14.10 (pendência do `ai_specialist`/`architect`).
 

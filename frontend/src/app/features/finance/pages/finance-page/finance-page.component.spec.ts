@@ -225,7 +225,7 @@ describe('FinancePageComponent', () => {
       of({
         meta: mockMeta,
         data: {
-          modelo: 'gemini-4-hydrogen',
+          modelo: 'gemini-helium',
           sugestoes: [
             {
               chave: 'HISTORICO:20112',
@@ -358,7 +358,7 @@ describe('FinancePageComponent', () => {
       of({
         meta: mockMeta,
         data: {
-          modelo: 'gemini-4-hydrogen',
+          modelo: 'gemini-helium',
           sugestoes: [
             {
               chave: 'HISTORICO:20112',

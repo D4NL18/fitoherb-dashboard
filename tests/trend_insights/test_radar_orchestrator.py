@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from tests.trend_insights.helpers import FLASH, HYDROGEN, make_evidence, make_llm_response, mod
+from tests.trend_insights.helpers import FLASH, HELIUM, make_evidence, make_llm_response, mod
 from tests.trend_insights.radar_helpers import (
     COST_DIM, RoutedLlm, avaliacao, ledger_doc, make_radar_rig, make_radar_response, month_spent, plant_radar,
     radar_doc, request_text, seed_ledger, valid_diag_text,
@@ -29,7 +29,7 @@ def test_new_radar_then_diagnosis_in_order_with_eight_dimensions():
     assert [c.request_tag == "radar" for c in rig.llm.calls] == [True, False]
     radar_req, diag_req = rig.llm.calls
     assert radar_req.use_search_grounding is True and radar_req.model_id == rig.settings.model_radar
-    assert diag_req.use_search_grounding is False and diag_req.model_id == HYDROGEN
+    assert diag_req.use_search_grounding is False and diag_req.model_id == HELIUM
     assert out.origem == "llm" and len(out.diagnostico["fatoresExternos"]) == 8
     assert out.radar["origem"] == "GERADO_AGORA" and out.diagnostico["promptVersion"] == "tia-v3"
     doc = ledger_doc(rig)
@@ -180,7 +180,7 @@ def test_radar_falls_back_to_flash_on_infra_failure_with_grounding():
 def test_radar_model_is_configurable():
     rig = make_radar_rig(settings_env={"TREND_AI_MODEL_RADAR": FLASH})
     _go(rig)
-    assert rig.llm.radar_calls[0].model_id == FLASH and rig.llm.diag_calls[0].model_id == HYDROGEN
+    assert rig.llm.radar_calls[0].model_id == FLASH and rig.llm.diag_calls[0].model_id == HELIUM
 
 
 def test_diagnosis_flash_fallback_uses_same_radar_without_tools():
@@ -189,8 +189,8 @@ def test_diagnosis_flash_fallback_uses_same_radar_without_tools():
     flash = rig.llm.diag_calls[-1]
     assert out.origem == "fallback" and flash.model_id == FLASH and flash.use_search_grounding is False
     assert _radar_block(flash) and len(rig.llm.radar_calls) == 1
-    hydrogen_block = re.sub(r"[0-9a-f]{8}", "N", _radar_block(rig.llm.diag_calls[0]))
-    assert re.sub(r"[0-9a-f]{8}", "N", _radar_block(flash)) == hydrogen_block
+    helium_block = re.sub(r"[0-9a-f]{8}", "N", _radar_block(rig.llm.diag_calls[0]))
+    assert re.sub(r"[0-9a-f]{8}", "N", _radar_block(flash)) == helium_block
     assert "SEM_BUSCA_EXTERNA" not in out.avisos
 
 
@@ -237,8 +237,8 @@ def test_radar_has_its_own_55s_deadline():
 
 def test_reservation_ttl_covers_new_deadline():
     rig = make_radar_rig()
-    res = rig.ledger.reserve(HYDROGEN, with_search=False)
+    res = rig.ledger.reserve(HELIUM, with_search=False)
     rig.clock.advance(170)
-    rig.ledger.reserve(HYDROGEN, with_search=False)
+    rig.ledger.reserve(HELIUM, with_search=False)
     assert len(ledger_doc(rig)["reservado"]) == 2  # a primeira ainda vale aos 170 s (TTL 180)
     assert res.amount_usd > 0

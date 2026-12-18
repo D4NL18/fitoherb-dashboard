@@ -2,7 +2,7 @@
 Cliente assíncrono para investigação qualitativa de sazonalidade via LLM (P-170 a P-172; ADR-010 DA-04).
 
 Usa exclusivamente `httpx.AsyncClient` (zero novas dependências pesadas no container Cloud Run).
-- Provedor padrão: Google Gemini (`gemini-4-hydrogen`) com Google Search Grounding e header `x-goog-api-key`.
+- Provedor padrão: Google Gemini (`gemini-helium`) com Google Search Grounding e header `x-goog-api-key`.
 - Provedor opcional: OpenAI (`LLM_PROVIDER=openai`).
 - Validação estrita de saída via Pydantic v2 e tradução de qualquer falha para `SeasonalityAiUnavailableError` (`SEA-004`).
 """
@@ -24,7 +24,7 @@ from src.modules.analytics.domain.seasonality import LLM_REQUEST_TIMEOUT_SECONDS
 logger = logging.getLogger(__name__)
 
 DEFAULT_LLM_PROVIDER = "gemini"
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+DEFAULT_GEMINI_MODEL = "gemini-helium"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_GEMINI_ENABLE_SEARCH = True
 

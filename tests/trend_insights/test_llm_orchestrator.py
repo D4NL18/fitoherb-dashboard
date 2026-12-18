@@ -6,7 +6,7 @@ import threading
 import pytest
 
 from tests.trend_insights.helpers import (
-    FLASH, HYDROGEN, FakeLlm, make_evidence, make_llm_response, make_rig, mod, seed_budget, valid_llm_text,
+    FLASH, HELIUM, FakeLlm, make_evidence, make_llm_response, make_rig, mod, seed_budget, valid_llm_text,
 )
 
 CALLER = "usuario-1"
@@ -30,11 +30,11 @@ def _insights(rig):
 
 
 # --- caminho feliz, cache, custo zero
-def test_success_uses_hydrogen_saves_and_settles_real_cost():
+def test_success_uses_helium_saves_and_settles_real_cost():
     rig = make_rig()
     out = _go(rig)
-    assert out.origem == "llm" and out.modelo == HYDROGEN and out.diagnostico["resumo"]
-    assert rig.llm.models == [HYDROGEN] and len(_insights(rig)) == 1
+    assert out.origem == "llm" and out.modelo == HELIUM and out.diagnostico["resumo"]
+    assert rig.llm.models == [HELIUM] and len(_insights(rig)) == 1
     assert _spent(rig) == pytest.approx(0.01425)
     assert out.diagnostico["promptVersion"] == "tia-v3"  # revisado v3.1 (DA-13 item 9) and out.diagnostico["direcao"] == "QUEDA"
 
@@ -182,7 +182,7 @@ def test_transient_failures_then_single_flash_call_is_fallback_and_saved():
     err = _ex().LlmTransientError
     rig = make_rig(llm=FakeLlm([err(), err(), make_llm_response(model=FLASH)]))
     out = _go(rig)
-    assert rig.llm.models == [HYDROGEN, HYDROGEN, FLASH]
+    assert rig.llm.models == [HELIUM, HELIUM, FLASH]
     assert (out.origem, out.modelo) == ("fallback", FLASH) and len(_insights(rig)) == 1
     assert _go(rig).origem == "cache"  # chave nao inclui o modelo
 
@@ -190,14 +190,14 @@ def test_transient_failures_then_single_flash_call_is_fallback_and_saved():
 def test_one_transient_failure_retries_same_model():
     rig = make_rig(llm=FakeLlm([_ex().LlmTransientError(), make_llm_response()]))
     out = _go(rig)
-    assert rig.llm.models == [HYDROGEN, HYDROGEN] and out.origem == "llm"
+    assert rig.llm.models == [HELIUM, HELIUM] and out.origem == "llm"
 
 
 def test_flash_failure_ends_in_template_with_ia_falhou_and_nothing_saved():
     err = _ex().LlmTransientError
     rig = make_rig(llm=FakeLlm([err(), err(), err()]))
     out = _go(rig)
-    assert rig.llm.models == [HYDROGEN, HYDROGEN, FLASH]
+    assert rig.llm.models == [HELIUM, HELIUM, FLASH]
     assert out.origem == "template" and "IA_FALHOU" in out.avisos and _insights(rig) == []
 
 
@@ -205,7 +205,7 @@ def test_digits_in_text_trigger_one_retry_on_same_model_with_violation_codes():
     bad = make_llm_response(valid_llm_text(resumo="Caiu 30 por cento."))
     rig = make_rig(llm=FakeLlm([bad, make_llm_response()]))
     out = _go(rig)
-    assert rig.llm.models == [HYDROGEN, HYDROGEN] and out.origem == "llm"
+    assert rig.llm.models == [HELIUM, HELIUM] and out.origem == "llm"
     assert "DIGITO_NO_TEXTO" in rig.llm.calls[1].user_prompt
 
 
@@ -213,7 +213,7 @@ def test_schema_failure_twice_never_goes_to_flash():
     bad = make_llm_response("nao e json")
     rig = make_rig(llm=FakeLlm([bad, bad]))
     out = _go(rig)
-    assert rig.llm.models == [HYDROGEN, HYDROGEN] and FLASH not in rig.llm.models
+    assert rig.llm.models == [HELIUM, HELIUM] and FLASH not in rig.llm.models
     assert out.origem == "template" and "IA_FALHOU" in out.avisos and _insights(rig) == []
     assert _spent(rig) == pytest.approx(2 * 0.01425)  # tokens das duas respostas acertados
 
@@ -225,7 +225,7 @@ def test_digit_only_in_recommendation_on_second_try_drops_snippet():
     assert out.origem == "llm" and out.diagnostico["recomendacoes"] == ["Revisar o estoque."]
 
 
-def test_request_params_hydrogen_low_thinking_no_temperature():
+def test_request_params_helium_low_thinking_no_temperature():
     rig = make_rig()
     _go(rig)
     req = rig.llm.calls[0]

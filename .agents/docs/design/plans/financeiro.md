@@ -9,5 +9,5 @@
    - **Fluxo de Caixa:** composição por conta bancária + gráfico visual de barras da projeção 13 semanas (Nominal vs Conservador) + tabela DFC mensal com **drill-down expansível** por linha.
    - **DRE Gerencial (Cascata Vertical):** linhas = estrutura contábil/gerencial hierárquica com `% AV` (análise vertical sobre ROL) e **expand/collapse** em Despesas Operacionais; colunas = meses (destacando mês parcial).
    - **Balanço e Capital de Giro:** barras proporcionais de composição do Ativo e Passivo + equação visual do Ciclo Financeiro (`PME + PMR − PMP = Ciclo`) + aging PDD.
-   - **Reconciliação & IA (`gemini-4-hydrogen`):** remove a poluição do rodapé das 3 demonstrações; concentra controles de fechamento (`DFC × Saldo`, `DFC × DRE`), lista prévia de chaves sem classificação do ERP, acionamento sob demanda da IA e **edição/aprovação** dos grupos antes de salvar no overlay GCS.
+   - **Reconciliação & IA (`gemini-helium`):** remove a poluição do rodapé das 3 demonstrações; concentra controles de fechamento (`DFC × Saldo`, `DFC × DRE`), lista prévia de chaves sem classificação do ERP, acionamento sob demanda da IA e **edição/aprovação** dos grupos antes de salvar no overlay GCS.
 3. **Interpretabilidade Nativa:** `<app-info-help>` em cada KPI e demonstração (`utils/finance-help-copy.ts`), explicando *o que é*, *como analisar* e *insight prático*.

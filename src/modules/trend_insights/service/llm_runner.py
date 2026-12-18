@@ -1,5 +1,5 @@
 """
-Execucao das chamadas do DIAGNOSTICO ao LLM (P-183): Hydrogen com ate 2 tentativas por falha de infraestrutura
+Execucao das chamadas do DIAGNOSTICO ao LLM (P-183): Helium com ate 2 tentativas por falha de infraestrutura
 (backoff), 1 nova tentativa por violacao de schema (mesmo modelo, com os codigos no prompt), uma unica chamada ao
 Flash (sem ferramentas, com o MESMO radar) e prazo total de 125 s contado desde o inicio do radar. O radar entra no
 prompt como dado (bloco com nonce) e a busca do produto so existe sem radar (1 consulta). Cada tentativa reserva no livro e acerta com o `usage` real; tentativas que
@@ -200,7 +200,7 @@ class LlmRunner:
     def _remaining(self, started_at: datetime) -> float:
         return self._settings.llm_total_deadline_seconds - (self._clock() - started_at).total_seconds()
 
-    # ---------------------------------------------------------------- Hydrogen
+    # ---------------------------------------------------------------- Helium
     def _primary(self, inputs, with_search, started_at, totals) -> Tuple[Optional[_Attempt], Optional[str]]:
         """Devolve `(tentativa valida, None)`, `(None, "INFRA")` para ir ao fallback ou `(None, "FALHOU")`."""
         model_id = self._settings.model_default
