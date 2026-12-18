@@ -5,8 +5,11 @@ import pytest
 
 from src.core.database import is_readonly_query
 from src.modules.seller.domain.churn import (
+    AT_RISK_RATIO_THRESHOLD,
     CHURN_STATUS_AT_RISK,
     CHURN_STATUS_INACTIVE,
+    INACTIVE_MIN_DAYS,
+    INACTIVE_RATIO_THRESHOLD,
     SellerCustomerHistory,
     evaluate_seller_churn,
 )
@@ -171,18 +174,74 @@ def test_build_suggested_sale_plan_summary_agrega_contadores_e_total():
     assert plan.summary.estimated_order_total == 500.0
 
 
+def _history_with_cadence(code: str, name: str, days_since: int, cadence_days: int, revenue_12m: float = 20000.0):
+    return SellerCustomerHistory(
+        code=code,
+        name=name,
+        city="Salvador",
+        uf="BA",
+        order_dates=(
+            REF - timedelta(days=days_since),
+            REF - timedelta(days=days_since + cadence_days),
+            REF - timedelta(days=days_since + 2 * cadence_days),
+        ),
+        revenue_12m=revenue_12m,
+    )
+
+
 def test_evaluate_seller_churn_separa_saudavel_risco_e_inativo():
     histories = [
-        SellerCustomerHistory("S1", "Saudavel", "Salvador", "BA", (REF - timedelta(days=10), REF - timedelta(days=40), REF - timedelta(days=70)), 30000.0),
-        SellerCustomerHistory("R1", "Em Risco", "Salvador", "BA", (REF - timedelta(days=52), REF - timedelta(days=82), REF - timedelta(days=112)), 20000.0),
-        SellerCustomerHistory("I1", "Inativo", "Feira", "BA", (REF - timedelta(days=130), REF - timedelta(days=160), REF - timedelta(days=190)), 15000.0),
+        # < 1.5x da média (cadência 30d, 44d sem comprar = 1.47x) -> saudável
+        _history_with_cadence("S1", "Saudavel Abaixo 1.5x", days_since=44, cadence_days=30, revenue_12m=30000.0),
+        # >= 60d mas < 1.5x da média (cadência 50d, 65d sem comprar = 1.3x) -> saudável
+        _history_with_cadence("S2", "Saudavel Cadencia Longa", days_since=65, cadence_days=50, revenue_12m=25000.0),
+        # >= 1.5x e < 2.0x (cadência 30d, 45d sem comprar = 1.5x) -> AT_RISK
+        _history_with_cadence("R1", "Em Risco 1.5x", days_since=45, cadence_days=30, revenue_12m=20000.0),
+        # >= 2.0x mas < 60d (cadência 20d, 59d sem comprar = 2.95x) -> AT_RISK (não vira churn antes de 60d)
+        _history_with_cadence("R2", "Em Risco Acima 2x Antes 60d", days_since=59, cadence_days=20, revenue_12m=18000.0),
+        # >= 2.0x e >= 60d (cadência 30d, 60d sem comprar = 2.0x) -> INACTIVE (churn no limite exato)
+        _history_with_cadence("I1", "Inativo Limite 60d 2x", days_since=60, cadence_days=30, revenue_12m=15000.0),
+        # >= 2.0x e >= 60d (cadência 30d, 130d sem comprar = 4.33x) -> INACTIVE
+        _history_with_cadence("I2", "Inativo Antigo", days_since=130, cadence_days=30, revenue_12m=12000.0),
     ]
     results = evaluate_seller_churn(histories, reference_date=REF)
     by_code = {r.code: r for r in results}
+
+    assert INACTIVE_MIN_DAYS == 60
+    assert INACTIVE_RATIO_THRESHOLD == 2.0
+    assert AT_RISK_RATIO_THRESHOLD == 1.5
+
     assert "S1" not in by_code
+    assert "S2" not in by_code
+
     assert by_code["R1"].status == CHURN_STATUS_AT_RISK
+    assert 45 <= by_code["R1"].risk_score < 80
+
+    assert by_code["R2"].status == CHURN_STATUS_AT_RISK
+    assert 45 <= by_code["R2"].risk_score < 80
+    assert by_code["R2"].risk_score >= by_code["R1"].risk_score
+
     assert by_code["I1"].status == CHURN_STATUS_INACTIVE
-    assert by_code["I1"].risk_score >= by_code["R1"].risk_score
+    assert 80 <= by_code["I1"].risk_score <= 100
+
+    assert by_code["I2"].status == CHURN_STATUS_INACTIVE
+    assert 80 <= by_code["I2"].risk_score <= 100
+    assert by_code["I2"].risk_score >= by_code["I1"].risk_score
+    assert by_code["I1"].risk_score > by_code["R2"].risk_score
+
+
+def test_evaluate_seller_churn_limite_60_dias_e_2x_media():
+    histories = [
+        # Média 40d, 75d sem comprar -> 1.875x (>= 60d, mas < 2.0x) -> AT_RISK
+        _history_with_cadence("R_60D", "Risco Acima 60d", days_since=75, cadence_days=40),
+        # Média 40d, 80d sem comprar -> 2.0x (>= 60d e >= 2.0x) -> INACTIVE
+        _history_with_cadence("I_80D", "Churn 2x 80d", days_since=80, cadence_days=40),
+    ]
+    results = evaluate_seller_churn(histories, reference_date=REF)
+    by_code = {r.code: r for r in results}
+
+    assert by_code["R_60D"].status == CHURN_STATUS_AT_RISK
+    assert by_code["I_80D"].status == CHURN_STATUS_INACTIVE
 
 
 def test_todas_queries_do_seller_repository_sao_estritamente_readonly():

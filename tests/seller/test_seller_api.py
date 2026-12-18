@@ -87,7 +87,7 @@ def seller_hub_env(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", PUBLIC_BASE)
 
     test_service = SellerService(
-        erp_repo=_AlwaysUnavailableErpRepo(),
+        erp_repo=SimulatedSellerProvider(),
         simulated_provider=SimulatedSellerProvider(),
         today_fn=lambda: FIXED_TODAY,
     )
@@ -108,12 +108,12 @@ def client():
 def test_seller_acessa_proprio_dashboard_e_recebe_200(seller_hub_env, client):
     r = client.get(
         "/api/v1/seller/dashboard?month=2026-12",
-        headers=_cookie(_token(role="SELLER", sub="carlos@fitoherb.example", cod_vendedor="v100")),
+        headers=_cookie(_token(role="VENDEDOR", sub="carlos@fitoherb.example", cod_vendedor="v100")),
     )
     assert r.status_code == 200
     body = r.json()
     assert body["meta"]["seller_code"] == "V100"
-    assert body["meta"]["data_source"] == "SIMULATED"
+    assert body["meta"]["data_source"] == "ERP"
     assert body["data"]["seller"]["code"] == "V100"
     assert body["data"]["period"]["month"] == "2026-12"
     assert body["data"]["goal"]["target"] > 0
@@ -122,7 +122,7 @@ def test_seller_acessa_proprio_dashboard_e_recebe_200(seller_hub_env, client):
 
 
 def test_seller_tentando_ver_outro_seller_code_recebe_403_anti_idor(seller_hub_env, client):
-    headers = _cookie(_token(role="SELLER", cod_vendedor="V100"))
+    headers = _cookie(_token(role="VENDEDOR", cod_vendedor="V100"))
     for path in (
         "/api/v1/seller/dashboard?seller_code=V101",
         "/api/v1/seller/customers?seller_code=V101",
@@ -134,7 +134,7 @@ def test_seller_tentando_ver_outro_seller_code_recebe_403_anti_idor(seller_hub_e
 
 
 def test_seller_passando_proprio_codigo_case_insensitive_recebe_200(seller_hub_env, client):
-    headers = _cookie(_token(role="SELLER", cod_vendedor="V100"))
+    headers = _cookie(_token(role="VENDEDOR", cod_vendedor="V100"))
     r = client.get("/api/v1/seller/dashboard?seller_code=v100", headers=headers)
     assert r.status_code == 200
     assert r.json()["meta"]["seller_code"] == "V100"
@@ -144,7 +144,7 @@ def test_seller_sem_cod_vendedor_no_jwt_recebe_403_aut_002(seller_hub_env, clien
     for bad_cod in (None, "", "   "):
         r = client.get(
             "/api/v1/seller/dashboard",
-            headers=_cookie(_token(role="SELLER", cod_vendedor=bad_cod)),
+            headers=_cookie(_token(role="VENDEDOR", cod_vendedor=bad_cod)),
         )
         assert r.status_code == 403
         assert r.json()["code"] == "AUT-002"
@@ -153,7 +153,7 @@ def test_seller_sem_cod_vendedor_no_jwt_recebe_403_aut_002(seller_hub_env, clien
 def test_seller_tentando_listar_vendedores_recebe_403(seller_hub_env, client):
     r = client.get(
         "/api/v1/seller/list",
-        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")),
     )
     assert r.status_code == 403
 
@@ -161,7 +161,7 @@ def test_seller_tentando_listar_vendedores_recebe_403(seller_hub_env, client):
 def test_seller_continua_bloqueado_no_dashboard_executivo_admin(seller_hub_env, client):
     r = client.get(
         "/api/v1/dashboard/overview",
-        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")),
     )
     assert r.status_code == 403
     assert r.json()["code"] == "AUT-002"
@@ -170,7 +170,7 @@ def test_seller_continua_bloqueado_no_dashboard_executivo_admin(seller_hub_env, 
 def test_user_comum_recebe_403_na_area_do_vendedor(seller_hub_env, client):
     r = client.get(
         "/api/v1/seller/dashboard",
-        headers=_cookie(_token(role="USER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="USUARIO", cod_vendedor="V100")),
     )
     assert r.status_code == 403
     assert r.json()["code"] == "AUT-002"
@@ -186,13 +186,13 @@ def test_seller_tentando_ver_cliente_de_outro_vendedor_recebe_404_sem_confirmar_
     # Cliente 2010 pertence a V101; V100 não pode acessá-lo
     r = client.get(
         "/api/v1/seller/customers/2010/suggested-sale",
-        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")),
     )
     assert r.status_code == 404
     assert r.json()["code"] == "SLR-005"
     inexistente = client.get(
         "/api/v1/seller/customers/999999/suggested-sale",
-        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")),
     )
     assert inexistente.json()["code"] == r.json()["code"]  # indistinguível de um cliente que não existe
 
@@ -200,7 +200,7 @@ def test_seller_tentando_ver_cliente_de_outro_vendedor_recebe_404_sem_confirmar_
 def test_cliente_inexistente_retorna_404(seller_hub_env, client):
     r = client.get(
         "/api/v1/seller/customers/999999/suggested-sale",
-        headers=_cookie(_token(role="SELLER", cod_vendedor="V100")),
+        headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")),
     )
     assert r.status_code == 404
     assert r.json()["code"] == "SLR-005"
@@ -230,7 +230,7 @@ def test_admin_lista_vendedores_e_seleciona_qualquer_vendedor(seller_hub_env, cl
 
 
 def test_contrato_customers_suggested_sale_churn_e_cross_sell(seller_hub_env, client):
-    headers = _cookie(_token(role="SELLER", cod_vendedor="V100"))
+    headers = _cookie(_token(role="VENDEDOR", cod_vendedor="V100"))
 
     # 1. Lista de clientes com filtro q
     r_cust = client.get("/api/v1/seller/customers?q=Vida&limit=10", headers=headers)
@@ -278,13 +278,20 @@ def test_mes_invalido_retorna_400(seller_hub_env, client):
 
 
 def test_producao_falha_fechado_503_quando_erp_indisponivel(seller_hub_env, client, monkeypatch):
-    monkeypatch.setenv("ENVIRONMENT", "production")
-    r = client.get(
-        "/api/v1/seller/dashboard",
-        headers=_cookie(_token(role="ADMIN")),
+    offline_service = SellerService(
+        erp_repo=_AlwaysUnavailableErpRepo(),
+        simulated_provider=SimulatedSellerProvider(),
+        today_fn=lambda: FIXED_TODAY,
     )
-    assert r.status_code == 503
-    assert r.json()["code"] == "SLR-503"
+    app.dependency_overrides[get_seller_service] = lambda: offline_service
+    for env in ("development", "production"):
+        monkeypatch.setenv("ENVIRONMENT", env)
+        r = client.get(
+            "/api/v1/seller/dashboard",
+            headers=_cookie(_token(role="ADMIN")),
+        )
+        assert r.status_code == 503
+        assert r.json()["code"] == "SLR-503"
 
 
 # ------------------------------------------------------------------ Carteira paginada no servidor
@@ -292,7 +299,7 @@ def test_producao_falha_fechado_503_quando_erp_indisponivel(seller_hub_env, clie
 def _clientes_pagina(client, query):
     return client.get(
         f"/api/v1/seller/customers?{query}",
-        headers=_cookie(_token(role="SELLER", sub="carlos@fitoherb.example", cod_vendedor="v100")),
+        headers=_cookie(_token(role="VENDEDOR", sub="carlos@fitoherb.example", cod_vendedor="v100")),
     )
 
 
@@ -334,7 +341,7 @@ def test_carteira_sem_page_mantem_o_formato_antigo(seller_hub_env, client):
 def _get(client, path):
     return client.get(
         path,
-        headers=_cookie(_token(role="SELLER", sub="carlos@fitoherb.example", cod_vendedor="v100")),
+        headers=_cookie(_token(role="VENDEDOR", sub="carlos@fitoherb.example", cod_vendedor="v100")),
     )
 
 
@@ -376,6 +383,17 @@ def test_cross_sell_sem_page_mantem_formato_antigo(seller_hub_env, client):
     assert data["pagination"] is None and data["suppliers"] is None
 
 
+def test_cross_sell_group_by_product_global(seller_hub_env, client):
+    resp = _get(client, "/api/v1/seller/cross-sell?group_by=product&page=1&page_size=20")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["opportunities"] == []
+    assert data["products"]
+    first = data["products"][0]
+    assert first["related_products_count"] == len(first["related_products"]) > 0
+    assert all(r["sku"] != first["sku"] for r in first["related_products"])
+
+
 @pytest.mark.parametrize(
     "caminho",
     [
@@ -387,5 +405,119 @@ def test_cross_sell_sem_page_mantem_formato_antigo(seller_hub_env, client):
     ],
 )
 def test_seller_nao_alcanca_dashboard_da_empresa_nem_lista_de_vendedores(seller_hub_env, client, caminho):
-    r = client.get(caminho, headers=_cookie(_token(role="SELLER", cod_vendedor="V100")))
+    r = client.get(caminho, headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")))
     assert r.status_code == 403
+
+
+# ------------------------------------------------------------------ GERENTE e visão ALL
+
+
+def test_gerente_lista_vendedores_e_acessa_dashboard_consolidado_all(seller_hub_env, client):
+    headers = _cookie(_token(role="GERENTE", sub="gerente@fitoherb.example"))
+
+    r_list = client.get("/api/v1/seller/list", headers=headers)
+    assert r_list.status_code == 200
+    sellers = r_list.json()["data"]["sellers"]
+    assert {s["code"] for s in sellers} >= {"V100", "V101", "V102"}
+
+    # Aceita ALL e TODOS (case-insensitive) normalizando para ALL
+    for alias in ("ALL", "todos"):
+        r_dash = client.get(f"/api/v1/seller/dashboard?month=2026-12&seller_code={alias}", headers=headers)
+        assert r_dash.status_code == 200
+        body = r_dash.json()
+        assert body["meta"]["seller_code"] == "ALL"
+        assert body["data"]["seller"] == {"code": "ALL", "name": "Todos os vendedores"}
+        # Soma das metas e faturamentos de V100 (120k*0.57), V101 (95k*0.64), V102 (80k*0.51)
+        assert body["data"]["goal"]["target"] == 295000.0
+        assert body["data"]["goal"]["invoiced"] == round(120000.0 * 0.57 + 95000.0 * 0.64 + 80000.0 * 0.51, 2)
+        assert body["data"]["goal"]["gap"] == round(
+            body["data"]["goal"]["target"] - body["data"]["goal"]["invoiced"], 2
+        )
+        assert body["data"]["positivation"]["customers_total"] == 189
+        assert body["data"]["positivation"]["customers_positivated"] == 98
+        assert body["data"]["highlights"]["churn_at_risk_count"] >= 1
+        assert body["data"]["highlights"]["churn_inactive_count"] >= 1
+
+
+def test_gerente_acessa_churn_cross_sell_customers_suggested_sale_e_purchases_com_all(seller_hub_env, client):
+    headers = _cookie(_token(role="GERENTE", sub="gerente@fitoherb.example"))
+
+    # Customers consolidado (contém clientes de V100, V101 e V102 sem duplicação)
+    r_cust = client.get("/api/v1/seller/customers?seller_code=ALL&page=1&page_size=50", headers=headers)
+    assert r_cust.status_code == 200
+    cust_codes = [c["code"] for c in r_cust.json()["data"]["customers"]]
+    assert len(cust_codes) == len(set(cust_codes))
+    assert {"1042", "2010", "3001"} <= set(cust_codes)
+
+    # Churn consolidado
+    r_churn = client.get("/api/v1/seller/churn?seller_code=ALL&status=ALL", headers=headers)
+    assert r_churn.status_code == 200
+    churn_codes = {c["code"] for c in r_churn.json()["data"]["customers"]}
+    assert "1140" in churn_codes  # V100
+    assert "2045" in churn_codes  # V101
+
+    # Cross-sell consolidado
+    r_xs = client.get("/api/v1/seller/cross-sell?seller_code=ALL&limit=40", headers=headers)
+    assert r_xs.status_code == 200
+    opps = r_xs.json()["data"]["opportunities"]
+    assert len(opps) >= 1
+    assert any(o["customer_code"] == "2010" for o in opps)
+
+    # Suggested-sale de cliente de qualquer vendedor (ex: 2010 pertence a V101)
+    r_sug = client.get("/api/v1/seller/customers/2010/suggested-sale?seller_code=ALL", headers=headers)
+    assert r_sug.status_code == 200
+    assert r_sug.json()["meta"]["seller_code"] == "ALL"
+    assert r_sug.json()["data"]["customer"]["code"] == "2010"
+
+    # Purchases de cliente de qualquer vendedor
+    r_pur = client.get("/api/v1/seller/customers/2010/purchases?seller_code=ALL", headers=headers)
+    assert r_pur.status_code == 200
+    assert r_pur.json()["meta"]["seller_code"] == "ALL"
+    assert r_pur.json()["data"]["customer"]["code"] == "2010"
+
+
+def test_gerente_recebe_403_no_dashboard_executivo(seller_hub_env, client):
+    r = client.get(
+        "/api/v1/dashboard/overview?period=MES&date=2026-12-11",
+        headers=_cookie(_token(role="GERENTE", sub="gerente@fitoherb.example")),
+    )
+    assert r.status_code == 403
+    assert r.json()["code"] == "AUT-002"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/seller/dashboard?seller_code=ALL",
+        "/api/v1/seller/dashboard?seller_code=todos",
+        "/api/v1/seller/churn?seller_code=ALL",
+        "/api/v1/seller/cross-sell?seller_code=ALL",
+        "/api/v1/seller/customers?seller_code=ALL",
+        "/api/v1/seller/customers/1042/suggested-sale?seller_code=ALL",
+        "/api/v1/seller/customers/1042/purchases?seller_code=ALL",
+    ],
+)
+def test_vendedor_recebe_403_slr_003_ao_tentar_seller_code_all(seller_hub_env, client, path):
+    r = client.get(path, headers=_cookie(_token(role="VENDEDOR", cod_vendedor="V100")))
+    assert r.status_code == 403
+    assert r.json()["detail"]["code"] == "SLR-003"
+
+
+def test_simulated_provider_agrega_all_sem_duplicar_clientes():
+    provider = SimulatedSellerProvider()
+    snap_v100 = provider.get_monthly_snapshot("V100", date(2026, 12, 1), date(2026, 12, 31), FIXED_TODAY)
+    snap_v101 = provider.get_monthly_snapshot("V101", date(2026, 12, 1), date(2026, 12, 31), FIXED_TODAY)
+    snap_v102 = provider.get_monthly_snapshot("V102", date(2026, 12, 1), date(2026, 12, 31), FIXED_TODAY)
+    snap_all = provider.get_monthly_snapshot("ALL", date(2026, 12, 1), date(2026, 12, 31), FIXED_TODAY)
+
+    assert snap_all is not None
+    assert snap_all.seller.code == "ALL"
+    assert snap_all.seller.name == "Todos os vendedores"
+    assert snap_all.target == round(snap_v100.target + snap_v101.target + snap_v102.target, 2)
+    assert snap_all.invoiced == round(snap_v100.invoiced + snap_v101.invoiced + snap_v102.invoiced, 2)
+
+    customers = provider.list_customers("ALL", FIXED_TODAY)
+    codes = [c.code for c in customers]
+    assert len(codes) == len(set(codes)) == 8
+    revs = [c.revenue_90d for c in customers]
+    assert revs == sorted(revs, reverse=True)

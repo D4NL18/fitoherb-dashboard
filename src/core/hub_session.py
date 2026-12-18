@@ -34,7 +34,8 @@ MAX_TOKEN_LENGTH = 8192
 MAX_RETURN_URL_LENGTH = 2048
 MAX_PRINCIPAL_ID_LENGTH = 254
 ADMIN_ROLE = "ADMIN"
-SELLER_ROLE = "SELLER"
+MANAGER_ROLE = "GERENTE"
+SELLER_ROLE = "VENDEDOR"
 
 DEFAULT_COOKIE_NAME = "fh_access"
 DEFAULT_LOGIN_URL = "https://fitoherb.com.br/login"
@@ -246,8 +247,13 @@ def is_admin(principal: AuthPrincipal) -> bool:
 
 
 def is_seller_or_admin(principal: AuthPrincipal) -> bool:
-    """Autoriza ADMIN ou SELLER exclusivamente nas rotas da Área do Vendedor (/api/v1/seller/*)."""
-    return principal.role in (ADMIN_ROLE, SELLER_ROLE)
+    """Autoriza ADMIN, GERENTE ou VENDEDOR exclusivamente nas rotas da Área do Vendedor (/api/v1/seller/*)."""
+    return principal.role in (ADMIN_ROLE, MANAGER_ROLE, SELLER_ROLE)
+
+
+def is_manager_or_admin(principal: AuthPrincipal) -> bool:
+    """Autoriza ADMIN ou GERENTE (visão gerencial/consolidada na Área do Vendedor)."""
+    return principal.role in (ADMIN_ROLE, MANAGER_ROLE)
 
 
 def is_secure_auth_url(url: str) -> bool:

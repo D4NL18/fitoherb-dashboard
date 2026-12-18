@@ -131,6 +131,29 @@ def test_admin_herdado_nao_vale_so_a_claim_role(hub_env, client):
     assert r.status_code == 403
 
 
+def test_helpers_de_cargo_para_admin_gerente_e_vendedor():
+    admin = hub_session.AuthPrincipal(user_id="a@fitoherb.example", role=hub_session.ADMIN_ROLE, method="hub")
+    gerente = hub_session.AuthPrincipal(user_id="g@fitoherb.example", role=hub_session.MANAGER_ROLE, method="hub")
+    vendedor = hub_session.AuthPrincipal(
+        user_id="v@fitoherb.example", role=hub_session.SELLER_ROLE, method="hub", cod_vendedor="V100"
+    )
+    usuario = hub_session.AuthPrincipal(user_id="u@fitoherb.example", role="USUARIO", method="hub")
+
+    assert hub_session.is_admin(admin) is True
+    assert hub_session.is_admin(gerente) is False
+    assert hub_session.is_admin(vendedor) is False
+
+    assert hub_session.is_manager_or_admin(admin) is True
+    assert hub_session.is_manager_or_admin(gerente) is True
+    assert hub_session.is_manager_or_admin(vendedor) is False
+    assert hub_session.is_manager_or_admin(usuario) is False
+
+    assert hub_session.is_seller_or_admin(admin) is True
+    assert hub_session.is_seller_or_admin(gerente) is True
+    assert hub_session.is_seller_or_admin(vendedor) is True
+    assert hub_session.is_seller_or_admin(usuario) is False
+
+
 # ------------------------------------------------------------------ sem sessão (P-202, P-203)
 
 def test_api_sem_cookie_recebe_401_json_padronizado(hub_env, client):

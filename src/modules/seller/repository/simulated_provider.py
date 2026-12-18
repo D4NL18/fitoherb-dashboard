@@ -16,12 +16,17 @@ from src.modules.seller.domain.suggested_sale import (
     CustomerSkuPurchase,
 )
 from src.modules.seller.repository.records import (
+    CampaignSellerProgressRecord,
+    CampaignTotalsRecord,
     ProductPositivationRecord,
     SellerCustomerRecord,
     SellerInfoRecord,
     SellerMonthlySnapshot,
     SupplierPositivationRecord,
 )
+
+ALL_SELLERS_CODE = "ALL"
+ALL_SELLERS_NAME = "Todos os vendedores"
 
 SIMULATED_SELLERS: tuple[SellerInfoRecord, ...] = (
     SellerInfoRecord(code="V100", name="Carlos Almeida"),
@@ -69,6 +74,8 @@ class SimulatedSellerProvider:
 
     def get_seller_info(self, seller_code: str) -> Optional[SellerInfoRecord]:
         norm = seller_code.strip().upper()
+        if norm == ALL_SELLERS_CODE:
+            return SellerInfoRecord(code=ALL_SELLERS_CODE, name=ALL_SELLERS_NAME)
         for seller in SIMULATED_SELLERS:
             if seller.code == norm:
                 return seller
@@ -76,6 +83,15 @@ class SimulatedSellerProvider:
 
     def _build_customers(self, seller_code: str, reference_date: date) -> List[dict]:
         norm = seller_code.strip().upper()
+        if norm == ALL_SELLERS_CODE:
+            seen_codes: set[str] = set()
+            consolidated: List[dict] = []
+            for seller in SIMULATED_SELLERS:
+                for item in self._build_customers(seller.code, reference_date):
+                    if item["code"] not in seen_codes:
+                        seen_codes.add(item["code"])
+                        consolidated.append(item)
+            return consolidated
         if norm == "V100":
             return [
                 {
@@ -200,6 +216,61 @@ class SimulatedSellerProvider:
         if seller is None:
             return None
 
+        if seller.code == ALL_SELLERS_CODE:
+            snapshots = [
+                snap
+                for s in SIMULATED_SELLERS
+                if (snap := self.get_monthly_snapshot(s.code, month_start, month_end, reference_date)) is not None
+            ]
+            supplier_acc: Dict[str, List[float]] = {}
+            product_acc: Dict[str, dict] = {}
+            for snap in snapshots:
+                for sup in snap.by_supplier:
+                    entry = supplier_acc.setdefault(sup.supplier, [0, 0.0])
+                    entry[0] += sup.customers_count
+                    entry[1] += sup.revenue
+                for prod in snap.by_product:
+                    p_entry = product_acc.setdefault(
+                        prod.sku,
+                        {
+                            "sku": prod.sku,
+                            "name": prod.name,
+                            "supplier": prod.supplier,
+                            "customers_count": 0,
+                            "quantity": 0.0,
+                            "revenue": 0.0,
+                        },
+                    )
+                    p_entry["customers_count"] += prod.customers_count
+                    p_entry["quantity"] += prod.quantity
+                    p_entry["revenue"] += prod.revenue
+
+            by_supplier_all = tuple(
+                SupplierPositivationRecord(sup, int(vals[0]), round(vals[1], 2))
+                for sup, vals in sorted(supplier_acc.items(), key=lambda kv: kv[1][1], reverse=True)
+            )
+            by_product_all = tuple(
+                ProductPositivationRecord(
+                    sku=p["sku"],
+                    name=p["name"],
+                    supplier=p["supplier"],
+                    customers_count=int(p["customers_count"]),
+                    quantity=round(p["quantity"], 2),
+                    revenue=round(p["revenue"], 2),
+                )
+                for p in sorted(product_acc.values(), key=lambda item: item["revenue"], reverse=True)
+            )
+            return SellerMonthlySnapshot(
+                seller=seller,
+                target=round(sum(s.target for s in snapshots), 2),
+                goal_source="SIMULATED",
+                invoiced=round(sum(s.invoiced for s in snapshots), 2),
+                customers_total=sum(s.customers_total for s in snapshots),
+                customers_positivated=sum(s.customers_positivated for s in snapshots),
+                by_supplier=by_supplier_all,
+                by_product=by_product_all,
+            )
+
         target = _SELLER_TARGETS.get(seller.code, 90000.0)
         factor = 0.57 if seller.code == "V100" else (0.64 if seller.code == "V101" else 0.51)
         invoiced = round(target * factor, 2)
@@ -250,6 +321,8 @@ class SimulatedSellerProvider:
                     avg_ticket=round(rev_12m / orders_12m, 2) if orders_12m > 0 else 0.0,
                 )
             )
+        if seller_code.strip().upper() == ALL_SELLERS_CODE:
+            records.sort(key=lambda r: (r.revenue_90d, r.revenue_12m), reverse=True)
         return records
 
     def get_customer_recent_orders(
@@ -307,3 +380,76 @@ class SimulatedSellerProvider:
 
     def get_cooccurrence_rules(self, seller_code: str, reference_date: date) -> List[CoOccurrenceRule]:
         return list(SIMULATED_RULES)
+
+    def _compute_seller_campaign(
+        self,
+        seller: SellerInfoRecord,
+        start_date: date,
+        end_date: date,
+        norm_suppliers: set[str],
+        reference_date: date,
+    ) -> tuple[CampaignSellerProgressRecord, set[str]]:
+        revenue = 0.0
+        units = 0.0
+        positivated: set[str] = set()
+        for item in self._build_customers(seller.code, reference_date):
+            for sku, offsets, qtys in item["skus"]:
+                product = SIMULATED_CATALOG[sku]
+                if product.supplier.strip().upper() not in norm_suppliers:
+                    continue
+                for offset, qty in zip(offsets, qtys, strict=True):
+                    purchase_date = reference_date - timedelta(days=offset)
+                    if start_date <= purchase_date <= end_date:
+                        line_total = float(qty) * product.unit_price
+                        revenue += line_total
+                        units += float(qty)
+                        if line_total > 0:
+                            positivated.add(item["code"])
+        return (
+            CampaignSellerProgressRecord(
+                seller_code=seller.code,
+                seller_name=seller.name,
+                revenue=round(revenue, 2),
+                positivation=len(positivated),
+                units=round(units, 2),
+            ),
+            positivated,
+        )
+
+    def get_seller_campaign_progress(
+        self,
+        seller_code: str,
+        start_date: date,
+        end_date: date,
+        suppliers: List[str],
+        reference_date: Optional[date] = None,
+    ) -> CampaignSellerProgressRecord:
+        norm_code = seller_code.strip().upper()
+        seller = self.get_seller_info(norm_code) or SellerInfoRecord(code=norm_code, name=norm_code)
+        ref = reference_date or date.today()
+        norm_suppliers = {s.strip().upper() for s in suppliers if s and s.strip()}
+        record, _ = self._compute_seller_campaign(seller, start_date, end_date, norm_suppliers, ref)
+        return record
+
+    def get_team_campaign_progress(
+        self,
+        start_date: date,
+        end_date: date,
+        suppliers: List[str],
+        reference_date: Optional[date] = None,
+    ) -> tuple[List[CampaignSellerProgressRecord], CampaignTotalsRecord]:
+        ref = reference_date or date.today()
+        norm_suppliers = {s.strip().upper() for s in suppliers if s and s.strip()}
+        sellers_progress: List[CampaignSellerProgressRecord] = []
+        global_positivated: set[str] = set()
+        for seller in SIMULATED_SELLERS:
+            record, positivated = self._compute_seller_campaign(seller, start_date, end_date, norm_suppliers, ref)
+            sellers_progress.append(record)
+            global_positivated.update(positivated)
+        sellers_progress.sort(key=lambda s: (-s.revenue, s.seller_name))
+        totals = CampaignTotalsRecord(
+            revenue=round(sum(s.revenue for s in sellers_progress), 2),
+            positivation=len(global_positivated),
+            units=round(sum(s.units for s in sellers_progress), 2),
+        )
+        return sellers_progress, totals
